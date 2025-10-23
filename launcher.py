@@ -3,6 +3,7 @@ from colorama import Fore, Back, Style
 from pygame import Vector2
 
 COLOR_STYLE_BTN = ("white", (13, 19, 33), "white", (62, 92, 118), "white", (29, 45, 68))
+TITLE_COLOR  = 102, 21, 21
 TITLE_FONT_PATH = "./ressources/fonts/unutterable-regular.ttf"
 NORMAL_FONT_PATH = "./ressources/fonts/black-pixel.ttf"
 
@@ -21,7 +22,7 @@ def blit_on_multiple_lines(surface: pygame.Surface, start_pos: Vector2, font: py
         y_offset -= space
 
 
-class MultipleLineText(pygame.sprite.Sprite):
+class UIText(pygame.sprite.Sprite):
     def __init__(self, text, font, pos, color=(255, 255, 255),
                  max_width=None, align="left", line_spacing=1.2, anchor="topleft"):
         """
@@ -55,10 +56,10 @@ class MultipleLineText(pygame.sprite.Sprite):
         current_line = ""
 
         for word in words:
-            if "\n" in word:  # gestion des retours à la ligne
+            if "\n" in word:  # If we are on the end of the line
                 parts = word.split("\n")
                 for i, part in enumerate(parts):
-                    test_line = f"{current_line} {part}".strip()
+                    test_line = f"{current_line} {part}".strip() # Removing space (at the end)
                     if self.font.size(test_line)[0] > self.max_width:
                         lines.append(current_line)
                         current_line = part
@@ -261,7 +262,7 @@ class MenuManager:
             self.current_menu.draw(screen)
 
 
-class PlayMenu(Menu):
+class MainMenu(Menu):
     def __init__(self, manager: MenuManager):
         super().__init__(manager)
 
@@ -275,7 +276,7 @@ class PlayMenu(Menu):
         self.btn_groups.add(
             Button(self.rect.center + Vector2(0, 100), (200, 75), "Credit", self.font_btn, *COLOR_STYLE_BTN,
                    callback_pressed=self.on_credit_btn)) # Credit btn
-        self.render_text = self.font_title.render("Haunted Spot", True, "white")
+        self.render_text = self.font_title.render("Haunted Spot", True, TITLE_COLOR)
 
     def on_play_btn(self):
         print("Play btn pressed")
@@ -302,18 +303,17 @@ class CreditMenu(Menu):
         self.credit_font = pygame.font.Font(NORMAL_FONT_PATH, 32)
         self.rect = pygame.display.get_surface().get_rect()
         self.btn_groups.add(
-            Button(self.rect.center + Vector2(0, 300), (100, 50), "Quit", self.text_font, *COLOR_STYLE_BTN,
+            Button(self.rect.center + Vector2(0, 300), (200, 75), "Go Back", self.text_font, *COLOR_STYLE_BTN,
                    callback_pressed=self.on_quit_btn))  # Quit btn
         self.credit_text = "Haunted Spot\n" \
                            "- Credit -\n\n" \
-                           "Adrien Dumontet (Developper/Marketing)\n" \
-                           "Naomi Ivanissevich Machado Zhao (Graphist/UI/Music)\n" \
-                           "Julien Allane-Allion (Music/SE/Lore)\n" \
-                           "Marwan Yousef (Developper/Marketing)\n" \
-                           "Marin Parent (Graphist/Lore)" \
+                           "- Adrien Dumontet (Developper/Marketing)\n" \
+                           "- Naomi Ivanissevich Machado Zhao (Graphist/UI/Music)\n" \
+                           "- Julien Allane-Allion (Music/SE/Lore)\n" \
+                           "- Marwan Yousef (Developper/Marketing)\n" \
+                           "- Marin Parent (Graphist/Lore)" \
                            "\nWe are glad to see you in our game!"
-
-        self.text = MultipleLineText(self.credit_text, self.credit_font, pos=self.rect.center, color="white", max_width=600, align="center", anchor="center")
+        self.mlt_credit = UIText(self.credit_text, self.credit_font, pos=self.rect.center, color="white", max_width=600, align="left", anchor="center")
 
     def on_quit_btn(self):
         self.manager.set_menu("main")
@@ -326,7 +326,7 @@ class CreditMenu(Menu):
         self.btn_groups.update(event)
 
     def draw(self, screen: pygame.Surface):
-        self.text.draw(screen)
+        self.mlt_credit.draw(screen)
         self.btn_groups.draw(screen)
 
 class QuitMenu(Menu):
@@ -382,7 +382,7 @@ class Launcher:
         self.screen = pygame.display.set_mode(self.screen_size)
         self.rect = self.screen.get_rect()
 
-        self.menu_manager.add_menu("main", PlayMenu(self.menu_manager))
+        self.menu_manager.add_menu("main", MainMenu(self.menu_manager))
         self.menu_manager.add_menu("credit", CreditMenu(self.menu_manager))
         self.menu_manager.add_menu("quit", QuitMenu(self.menu_manager))
         self.menu_manager.set_menu("main")
@@ -391,12 +391,15 @@ class Launcher:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     Launcher.is_launched = False
-                self.menu_manager.handle_event(event)
                 if event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE and self.menu_manager.current_name == "main":
+                        print(self.menu_manager.current_name)
                         self.menu_manager.set_menu("quit")
 
-            self.screen.fill((116, 140, 171))
+
+                self.menu_manager.handle_event(event)
+
+            self.screen.fill("black")
 
             self.menu_manager.update()
             self.menu_manager.draw(self.screen)
