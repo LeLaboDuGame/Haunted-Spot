@@ -1,0 +1,391 @@
+import pygame
+from pygame import Vector2
+
+
+def get_center_text_pos(text_surface: pygame.Surface) -> Vector2:
+    rect = text_surface.get_rect()
+    return Vector2(rect.bottomright) / 2
+
+
+class UIText(pygame.sprite.Sprite):
+    def __init__(self, text: str, font: pygame.font.Font, pos: Vector2, color=(255, 255, 255),
+                 max_width: int = None, align: str = "left", line_spacing: float = 1.2, anchor: str = "topleft"):
+
+        """
+        Simple component that create and manage a text
+        :param text: The text
+        :param font: The font
+        :param pos: Position
+        :param color: The color of the text
+        :param max_width: Max width, over that the text will be lined
+        :param align: The text alignement: left, right, center
+        :param line_spacing: The spacing factor
+        :param anchor: The anchor of the position
+        """
+        super().__init__()
+        self.anchor = anchor
+        if text == "":
+            text = " "
+        self.text = text
+        self.font = font
+        self.pos = pos
+        self.color = color
+        self.max_width = max_width
+        self.align = align
+        self.line_spacing = line_spacing
+
+        self.lines = self._wrap_text()
+        self.image, self.rect = self._render_block()
+
+    def _wrap_text(self):
+        if not self.max_width:
+            return self.text.splitlines()
+
+        words = self.text.split(' ')
+        lines = []
+        current_line = ""
+
+        for word in words:
+            if "\n" in word:  # If we are on the end of the line
+                parts = word.split("\n")
+                for i, part in enumerate(parts):
+                    test_line = f"{current_line} {part}".strip()  # Removing space (at the end)
+                    if self.font.size(test_line)[0] > self.max_width:
+                        lines.append(current_line)
+                        current_line = part
+                    else:
+                        current_line = test_line
+                    if i < len(parts) - 1:
+                        lines.append(current_line)
+                        current_line = ""
+            else:
+                test_line = f"{current_line} {word}".strip()
+                if self.font.size(test_line)[0] > self.max_width:
+                    lines.append(current_line)
+                    current_line = word
+                else:
+                    current_line = test_line
+        lines.append(current_line)
+        return lines
+
+    def _render_block(self):
+        line_surfs = [self.font.render(line, True, self.color) for line in self.lines]
+        max_width = max(surf.get_width() for surf in line_surfs)
+        total_height = int(sum(surf.get_height() * self.line_spacing for surf in line_surfs))
+
+        surface = pygame.Surface((max_width, total_height), pygame.SRCALPHA)
+
+        y = 0
+        for surf in line_surfs:
+            rect = surf.get_rect()
+            if self.align == "center":
+                rect.centerx = max_width // 2
+            elif self.align == "right":
+                rect.right = max_width
+            else:
+                rect.x = 0
+            rect.y = int(y)
+            surface.blit(surf, rect)
+            y += surf.get_height() * self.line_spacing
+
+        rect = surface.get_rect(**{self.anchor: self.pos})
+        return surface, rect
+
+    def set_text(self, new_text):
+        if new_text == "":
+            new_text = " "
+        self.text = new_text
+        self.lines = self._wrap_text()
+        self.image, self.rect = self._render_block()
+
+    def set_color(self, new_color):
+        self.color = new_color
+        self.image, self.rect = self._render_block()
+
+    def draw(self, surface):
+        surface.blit(self.image, self.rect)
+
+
+class UIButton(pygame.sprite.Sprite):
+    def __init__(self, pos: tuple | Vector2, size: tuple | Vector2, text: str, font: pygame.font.Font,
+                 text_color: str | tuple[int, int, int],
+                 bg_color: str | tuple[int, int, int], text_hover_color: str | tuple[int, int, int],
+                 bg_hover_color: str | tuple[int, int, int], text_click_color: str | tuple[int, int, int],
+                 bg_click_color: str | tuple[int, int, int], callback_pressed=None, *callback_args, **callback_kwargs):
+        """
+        Simple sprite class that create a button
+        :param pos: The center position
+        :param size: The size box
+        :param text: The text of the button
+        :param font: The font
+        :param text_color: The color text
+        :param bg_color: The bg color
+        :param text_hover_color: The text color when the mouse hover the btn
+        :param bg_hover_color: The bg color when the mouse hover the btn
+        :param text_click_color: The text color when the mouse click the btn
+        :param bg_click_color: The bg color when the mouse click the btn
+        :param callback_pressed: Callback function that is call when the button is pressed
+        :param callback_args: Args of the callback
+        :param callback_kwargs: Kwargs of the callback
+        """
+        # Params
+        self.callback_pressed = callback_pressed
+        self.bg_click_color = bg_click_color
+        self.text_click_color = text_click_color
+        self.bg_hover_color = bg_hover_color
+        self.text_hover_color = text_hover_color
+        self.bg_color = bg_color
+        self.pos = pos
+        self.text = text
+        self.text_color = text_color
+        self.size = Vector2(size)
+        self.font = font
+        self.callback_args = callback_args
+        self.callback_kwargs = callback_kwargs
+
+        pygame.sprite.Sprite.__init__(self)
+
+        self.image = pygame.Surface(size)
+        self.rect = self.image.get_rect()
+        self.rect.center = self.pos
+
+        # Color as default
+        self.image.fill(self.bg_color)  # Fill the bg color
+        # Adding the text
+        self.text_surface = self.font.render(self.text, True, text_color)
+        self.text_rect = self.text_surface.get_rect(center=self.rect.center)
+        self.image.blit(self.text_surface, self.rect.size - get_center_text_pos(self.text_surface))
+
+    def update(self, event, *args, **kwargs):
+        if self.is_hovered():
+            if self.is_mouse_clicked(event):
+                self.image.fill(self.bg_click_color)
+                self.text_surface = self.font.render(self.text, True, self.text_click_color)
+
+                if self.callback_pressed is not None:
+                    self.callback_pressed(*self.callback_args, **self.callback_kwargs)
+            else:
+                self.image.fill(self.bg_hover_color)
+                self.text_surface = self.font.render(self.text, True, self.text_hover_color)
+        else:
+            self.image.fill(self.bg_color)
+            self.text_surface = self.font.render(self.text, True, self.text_color)
+
+        self.image.blit(self.text_surface, Vector2(self.rect.size) / 2 - get_center_text_pos(self.text_surface))
+
+    def is_btn_pressed(self, event):
+        """
+        Check if the mouse is hovering and clicking the button
+        :param event: The pygame event
+        :return: True if it's the case else False
+        :return: True if it's the case else False
+        """
+        return self.is_mouse_clicked(event) and self.is_hovered()
+
+    def is_mouse_clicked(self, event):
+        """
+        Check if the mouse is clicking
+        :param event: The pygame event
+        :return: True if it's the case else False
+        """
+        return event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
+
+    def is_hovered(self):
+        """
+        Check if the mouse hover the btn
+        :return: True if it's the case else False
+        """
+        mouse_pos = pygame.mouse.get_pos()
+        return self.rect.collidepoint(mouse_pos)
+
+
+class UIInputField(pygame.sprite.Sprite):
+    def __init__(self, font, pos: Vector2, size: Vector2, default_text="", is_multiline=False, text_color="black",
+                 bg_text="Enter something...", bg_color="white",
+                 bg_text_color="grey", cursor_color="white", border_color="red", anchor="center",
+                 confirmation_callback=None):
+
+        pygame.sprite.Sprite.__init__(self)
+
+        self.is_multiline = is_multiline
+        self.border_color = border_color
+        self.confirmation_callback = confirmation_callback
+        self.cursor_color = cursor_color
+        self.font = font
+        self.bg_text_color = bg_text_color
+        self.bg_color = bg_color
+        self.bg_text = bg_text
+        self.text_color = text_color
+        self.text = default_text
+
+        self.image = pygame.Surface(size)
+        self.rect: pygame.Rect = self.image.get_rect(**{anchor: pos})
+
+        self.ui_bg_text = UIText(self.bg_text, self.font, (0, self.rect.height // 2), anchor="midleft")
+        self.ui_bg_text.set_color(text_color)
+        self.is_editing = False
+
+    def is_hovered(self):
+        """
+        Check if the mouse hover the btn
+        :return: True if it's the case else False
+        """
+        mouse_pos = pygame.mouse.get_pos()
+        return self.rect.collidepoint(mouse_pos)
+
+    def update(self, event: pygame.event.Event):
+        if self.is_hovered() and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self.is_editing = True
+
+        if not self.is_hovered() and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self.is_editing = False
+
+        if self.text != "":
+            self.ui_bg_text.set_text(self.text)
+            self.ui_bg_text.set_color(self.text_color)
+        else:
+            self.ui_bg_text.set_text(self.bg_text)
+            self.ui_bg_text.set_color(self.bg_text_color)
+
+        if self.is_editing and event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_RETURN:  # if enter key pressed
+                if self.confirmation_callback is not None:
+                    self.confirmation_callback()
+            elif event.key == pygame.K_BACKSPACE:  # Remove
+                self.text = self.text[:-1]
+            else:  # else add the character !
+                self.text += event.unicode
+
+    def draw(self, surface: pygame.Surface):
+        self.image.fill(self.bg_color)
+        pygame.draw.rect(self.image, self.border_color, self.rect)
+        self.ui_bg_text.draw(self.image)
+        surface.blit(self.image, self.rect)
+
+
+class UIScrollableZone:
+    def __init__(self, rects: list[pygame.Rect], zone: pygame.Rect, scroll_limit: tuple[int, int] = (-500, 500),
+                 scroll_factor=30, bg_color="white"):
+        """
+        Simple class to make a zone scrollable !
+        :param rects: Rects that will be scrolled
+        :param zone: Zone of scrolling
+        :param scroll_limit: The limit of scrolling
+        :param scroll_factor: Number of pixel by one scroll
+        :param bg_color: The background color
+        """
+        self.scroll_limit = scroll_limit
+        self.scroll_factor = scroll_factor
+        self.bg_color = bg_color
+        self.zone = zone
+        self.rects = rects
+        self.actual_scroll = self.scroll_limit[0]
+        self.surface = pygame.Surface(self.zone.size)
+        self.surface.get_rect().topleft = self.zone.topleft
+        for rect in self.rects:
+            rect.y = self.actual_scroll
+
+    def is_mouse_hover(self):
+        mouse_pos = pygame.mouse.get_pos()
+        return self.zone.collidepoint(mouse_pos)
+
+    def on_event(self, event: pygame.event.Event):
+        if self.is_mouse_hover():
+            if event.type == pygame.MOUSEWHEEL:
+                self.actual_scroll -= event.y * self.scroll_factor
+                self.actual_scroll = sorted((-self.scroll_limit[1], self.actual_scroll, self.scroll_limit[0]))[
+                    1]  # Clamping
+
+                for rect in self.rects:
+                    rect.y = self.actual_scroll
+
+    def draw(self, elements: list, surface: pygame.Surface):
+        self.surface.fill(self.bg_color)
+
+        for e in elements:
+            e.draw(self.surface)
+
+        surface.blit(self.surface, self.zone.topleft)
+
+
+class Menu:
+    def __init__(self, manager):
+        """
+        Simple class to create Menu
+        :param manager: The MenuManager
+        """
+        self.manager = manager
+
+    def update(self):
+        """
+        Override to update
+        """
+        pass
+
+    def draw(self, screen: pygame.Surface):
+        """
+        Override to draw
+        :param screen: The screen Surface
+        """
+        pass
+
+    def handle_event(self, event):
+        """
+        Override to handle event
+        :param event: The pygame event        """
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                self.manager.quit_menu()
+
+    def on_quitting(self):
+        """
+        Override this function that is called when the menu is quitting
+        """
+
+    def on_opening(self):
+        """
+        Override this function that is called when the menu is opening
+        """
+
+
+class MenuManager:
+    def __init__(self):
+        self.menus = {}
+        self.current_menu: Menu = None
+        self.current_name = None
+        self.open_menus = []
+        self.default_menu = None
+
+    def set_default(self, menu):
+        self.default_menu = menu
+
+    def add_menu(self, name, menu: Menu):
+        self.menus[name] = menu
+
+    def set_menu(self, name, append=True):
+        if self.default_menu is None:
+            raise Exception("You should pass a default menu before setting one !")
+        else:
+            self.current_menu = self.menus[name]
+            self.current_menu.on_opening()
+            self.current_name = name
+            if append:
+                self.open_menus.append(name)
+
+    def quit_menu(self):
+        if self.current_menu != self.default_menu:
+            self.current_menu.on_quitting()
+            self.open_menus.pop(len(self.open_menus) - 1)
+            self.set_menu(self.open_menus[-1], append=False)
+
+    def handle_event(self, event):
+        if self.current_menu:
+            self.current_menu.handle_event(event)
+
+    def update(self):
+        if self.current_menu:
+            self.current_menu.update()
+
+    def draw(self, surface: pygame.Surface):
+        if self.current_menu:
+            self.current_menu.draw(surface)
