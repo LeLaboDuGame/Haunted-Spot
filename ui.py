@@ -192,7 +192,7 @@ class UIButton(pygame.sprite.Sprite):
 
     def is_hovered(self):
         """
-        Check if the mouse hover the btn
+        Check if the mouse hovers the btn
         :return: True if it's the case else False
         """
         mouse_pos = pygame.mouse.get_pos()

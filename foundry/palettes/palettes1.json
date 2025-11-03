@@ -1,0 +1,20 @@
+{
+  "size": 64,
+  "tiles": [
+    {
+      "id": 0,
+      "file": "./ressources/textures/tiles/Void.png",
+      "orient": 0
+    },
+    {
+      "id": 1,
+      "file": "./ressources/textures/tiles/TiledStone.png",
+      "orient": 0
+    },
+    {
+      "id": 2,
+      "file": "./ressources/textures/tiles/Watter.png",
+      "orient": 0
+    }
+  ]
+}

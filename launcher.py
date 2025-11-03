@@ -1,4 +1,5 @@
 import time
+import pygame.image
 from colorama import Fore, Back, Style
 
 from ui import *
@@ -293,6 +294,8 @@ class Launcher:
                 self.menu_manager.handle_event(event)
 
             self.screen.fill("black")
+            image_bg = pygame.transform.scale(pygame.image.load("ressources/textures/ui/main_menu_background"), self.screen_size)
+            self.screen.blit(image_bg, image_bg.get_rect())
 
             self.menu_manager.update()
             self.menu_manager.draw(self.screen)
