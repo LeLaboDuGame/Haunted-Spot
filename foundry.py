@@ -1,9 +1,9 @@
 """
 Foundry is the map creator!
 """
+import base64
 import json
 import os
-import base64
 
 import numpy as np
 import pygame
@@ -54,19 +54,19 @@ class Palette:
 
 
 class Foundry:
-    def __init__(self, screen_size=(1280, 720), tile_size=64, grid_size=(20, 20), folder="./ressources/rooms/"):
-        self.folder = folder
+    def __init__(self, screen_size=(1280, 720), grid_size=(20, 20), saving_folder="./ressources/rooms/"):
+        self.saving_folder = saving_folder
         self.grid_size = grid_size
         self.grid = np.zeros(self.grid_size)
-        self.tile_size = tile_size
+        self.tile_size = 64
         self.screen_size = screen_size
         self.is_launched = False
         self.screen: pygame.Surface = None
         self.rect: pygame.Rect = None
         self.palette: Palette = None
 
-        self.grid_surface = pygame.Surface(Vector2(self.grid_size) * self.tile_size, pygame.SRCALPHA)
-        self.tiles_surface = pygame.Surface(Vector2(self.grid_size) * self.tile_size)
+        self.grid_surface: pygame.Surface = None
+        self.tiles_surface: pygame.Surface = None
 
         self.offset = Vector2(0, 0)
         self.zoom = 1
@@ -117,13 +117,15 @@ class Foundry:
 
         image_bytes = pygame.image.tobytes(image, "RGBA")
         json.dump({"image": base64.b64encode(image_bytes).decode("utf8"), "grid": grid},
-                  open(self.folder + f"/{name}.fdy", "w"))
-        print(f"File: '{name}' save in {self.folder + f"/{name}.fdy"} | {image.get_size()=}")
+                  open(self.saving_folder + f"/{name}.fdy", "w"))
+        print(f"File: '{name}' save in {self.saving_folder + f"/{name}.fdy"} | {image.get_size()=}")
 
     def start(self):
         self.is_launched = True
 
         choice = int(input("1-New\n2-Edit\n>>> "))
+
+        # Init the palette
         print("\nChoose your palette:")
         file_palette_list = self.list_all_all_file_in_folder("./foundry/palettes/")
         for i, f in enumerate(file_palette_list):
@@ -135,20 +137,27 @@ class Foundry:
         id_palette = int(id_palette)
         palette_name = file_palette_list[id_palette]
         self.palette = Palette(palette_name)
+
+        self.tile_size = self.palette.size
+        self.grid_surface = pygame.Surface(Vector2(self.grid_size) * self.tile_size, pygame.SRCALPHA)
+        self.tiles_surface = pygame.Surface(Vector2(self.grid_size) * self.tile_size, pygame.SRCALPHA)
+
         name = ""
-        if choice == 1:  # New room
+
+        # New room
+        if choice == 1:
             name = input("Enter the name >>> ")
 
         # Loading a room
         if choice == 2:
-            file_room_list = self.list_all_all_file_in_folder(self.folder)
+            file_room_list = self.list_all_all_file_in_folder(self.saving_folder)
             for i, f in enumerate(file_room_list):
                 print(f"{i} - {f}")
 
             id_room = int(input("\nChoose the index of the room >>> "))
             name = file_room_list[id_room]
             print("Loading the room...")
-            content = json.load(open(f"{self.folder}/{name}"))
+            content = json.load(open(f"{self.saving_folder}/{name}"))
             self.grid = np.array(content["grid"])
             self.grid_size = self.grid.shape
             self.tiles_surface = pygame.image.fromstring(base64.b64decode(content["image"]),
@@ -219,5 +228,7 @@ class Foundry:
 
 if __name__ == "__main__":
     pygame.init()
-    foundry = Foundry(grid_size=(3, 3))
+    pygame.display.set_caption("Foundry")
+    pygame.display.set_icon(pygame.image.load("./foundry/Icon.png"))
+    foundry = Foundry(grid_size=(3, 3), screen_size=(1280, 720), saving_folder="./ressources/rooms/")
     foundry.start()
