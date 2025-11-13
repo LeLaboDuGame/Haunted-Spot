@@ -3,7 +3,13 @@ import pygame.image
 from PyReverb.reverb import *
 from ui import *
 
-COLOR_STYLE_BTN = ("white", (13, 19, 33), "white", (62, 92, 118), "white", (29, 45, 68))
+COLOR_STYLE_BTN = ("white", (13, 19, 33, 0), "light grey", (62, 92, 118, 0), (100, 100, 100), (29, 45, 68, 0))
+""" - text_color: The color text
+- bg_color: The bg color
+- text_hover_color: The text color when the mouse hover the btn
+- bg_hover_color: The bg color when the mouse hover the btn
+- text_click_color: The text color when the mouse click the btn
+- bg_click_color: The bg color when the mouse click the btn"""
 TITLE_COLOR = 102, 21, 21
 TITLE_FONT_PATH = "./ressources/fonts/unutterable-regular.ttf"
 NORMAL_FONT_PATH = "./ressources/fonts/black-pixel.ttf"
@@ -105,7 +111,7 @@ class CreditMenu(Menu):
                                   align="center", anchor="center")
 
         self.scrollable = UIScrollableZone([self.credit_text.rect],
-                                           scroll_rect, bg_color="black", scroll_limit=(0, 2000))
+                                           scroll_rect, bg_color=(0, 0, 0, 100), scroll_limit=(0, 2000))
 
     def handle_event(self, event):
         super().handle_event(event)

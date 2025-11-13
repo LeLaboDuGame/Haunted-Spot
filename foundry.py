@@ -118,7 +118,7 @@ class Foundry:
         image_bytes = pygame.image.tobytes(image, "RGBA")
         json.dump({"image": base64.b64encode(image_bytes).decode("utf8"), "grid": grid},
                   open(self.saving_folder + f"/{name}.fdy", "w"))
-        print(f"File: '{name}' save in {self.saving_folder + f"/{name}.fdy"} | {image.get_size()=}")
+        print(f"File: '{name}' save in {self.saving_folder + f" /{name}.fdy"} | {image.get_size()=}")
 
     def start(self):
         self.is_launched = True

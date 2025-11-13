@@ -1,5 +1,5 @@
 import pygame
-from pygame import Vector2
+from pygame import Vector2, SRCALPHA
 
 
 def get_center_text_pos(text_surface: pygame.Surface) -> Vector2:
@@ -145,7 +145,7 @@ class UIButton(pygame.sprite.Sprite):
 
         pygame.sprite.Sprite.__init__(self)
 
-        self.image = pygame.Surface(size)
+        self.image = pygame.Surface(size, SRCALPHA)
         self.rect = self.image.get_rect()
         self.rect.center = self.pos
 
@@ -156,15 +156,21 @@ class UIButton(pygame.sprite.Sprite):
         self.text_rect = self.text_surface.get_rect(center=self.rect.center)
         self.image.blit(self.text_surface, self.rect.size - get_center_text_pos(self.text_surface))
 
+        self.was_pressed = False
+
     def update(self, event, *args, **kwargs):
         if self.is_hovered():
-            if self.is_mouse_clicked(event):
+            is_clicked = self.is_mouse_clicked(event)
+
+            if self.callback_pressed is not None and not is_clicked and self.was_pressed:
+                self.callback_pressed(*self.callback_args, **self.callback_kwargs)
+            if is_clicked:
+                self.was_pressed = True
                 self.image.fill(self.bg_click_color)
                 self.text_surface = self.font.render(self.text, True, self.text_click_color)
-
-                if self.callback_pressed is not None:
-                    self.callback_pressed(*self.callback_args, **self.callback_kwargs)
             else:
+                if self.was_pressed:
+                    self.was_pressed = False
                 self.image.fill(self.bg_hover_color)
                 self.text_surface = self.font.render(self.text, True, self.text_hover_color)
         else:
@@ -280,7 +286,7 @@ class UIScrollableZone:
         self.zone = zone
         self.rects = rects
         self.actual_scroll = self.scroll_limit[0]
-        self.surface = pygame.Surface(self.zone.size)
+        self.surface = pygame.Surface(self.zone.size, pygame.SRCALPHA)
         self.surface.get_rect().topleft = self.zone.topleft
         for rect in self.rects:
             rect.y = self.actual_scroll
