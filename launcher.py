@@ -1,7 +1,6 @@
-import time
 import pygame.image
-from colorama import Fore, Back, Style
 
+from PyReverb.reverb import *
 from ui import *
 
 COLOR_STYLE_BTN = ("white", (13, 19, 33), "white", (62, 92, 118), "white", (29, 45, 68))
@@ -294,7 +293,8 @@ class Launcher:
                 self.menu_manager.handle_event(event)
 
             self.screen.fill("black")
-            image_bg = pygame.transform.scale(pygame.image.load("ressources/textures/ui/main_menu_background"), self.screen_size)
+            image_bg = pygame.transform.scale(pygame.image.load("ressources/textures/ui/main_menu_background"),
+                                              self.screen_size)
             self.screen.blit(image_bg, image_bg.get_rect())
 
             self.menu_manager.update()
