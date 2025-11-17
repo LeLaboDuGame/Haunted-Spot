@@ -1,6 +1,7 @@
 import pygame.image
+from colorama.ansi import Fore, Back, Style
 
-from PyReverb.reverb import *
+from pyreverb import reverb
 from ui import *
 
 COLOR_STYLE_BTN = ("white", (13, 19, 33, 0), "light grey", (62, 92, 118, 0), (100, 100, 100), (29, 45, 68, 0))
@@ -236,7 +237,10 @@ class HostMenu(Menu):
         self.manager.quit_menu()
 
     def on_opening(self):
-        print("OPEN")
+        reverb.ReverbManager.IS_HOST = True
+
+    def on_quitting(self):
+        reverb.ReverbManager.IS_HOST = False
 
     def on_start_game_btn(self):
         print("STARTING THE GAME !")
