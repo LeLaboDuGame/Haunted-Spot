@@ -111,7 +111,7 @@ class UIButton(pygame.sprite.Sprite):
                  text_color: str | tuple[int, int, int],
                  bg_color: str | tuple[int, int, int], text_hover_color: str | tuple[int, int, int],
                  bg_hover_color: str | tuple[int, int, int], text_click_color: str | tuple[int, int, int],
-                 bg_click_color: str | tuple[int, int, int], callback_pressed=None, *callback_args, **callback_kwargs):
+                 bg_click_color: str | tuple[int, int, int], callback_pressed=None, anchor="center", *callback_args, **callback_kwargs):
         """
         Simple sprite class that create a button
         :param pos: The center position
@@ -146,8 +146,7 @@ class UIButton(pygame.sprite.Sprite):
         pygame.sprite.Sprite.__init__(self)
 
         self.image = pygame.Surface(size, SRCALPHA)
-        self.rect = self.image.get_rect()
-        self.rect.center = self.pos
+        self.rect = self.image.get_rect(**{anchor: pos})
 
         # Color as default
         self.image.fill(self.bg_color)  # Fill the bg color
@@ -210,6 +209,24 @@ class UIInputField(pygame.sprite.Sprite):
                  bg_text="Enter something...", bg_color="white",
                  bg_text_color="grey", cursor_color="white", border_color="red", anchor="center",
                  confirmation_callback=None):
+        """
+        Initializes an instance of a text input field with customizable appearance and behavior.
+
+        Parameters:
+            font: The font object to be used for rendering text in the input field.
+            pos (Vector2): The position of the input field on the screen.
+            size (Vector2): The dimensions of the input field.
+            default_text (str): The default text to be displayed in the input field. Defaults to an empty string.
+            is_multiline (bool): Indicates whether the input field allows multiple lines of text. Defaults to False.
+            text_color (str): The color of the text inside the input field. Defaults to "black".
+            bg_text (str): The placeholder text displayed when the input field is empty. Defaults to "Enter something...".
+            bg_color (str): The background color of the input field. Defaults to "white".
+            bg_text_color (str): The color of the placeholder text. Defaults to "grey".
+            cursor_color (str): The color of the text cursor. Defaults to "white".
+            border_color (str): The color of the input field's border. Defaults to "red".
+            anchor (str): The position of the input field's rect anchor. Defaults to "center".
+            confirmation_callback: The callback function to execute on text confirmation. Defaults to None.
+        """
 
         pygame.sprite.Sprite.__init__(self)
 
@@ -259,7 +276,7 @@ class UIInputField(pygame.sprite.Sprite):
                     self.confirmation_callback()
             elif event.key == pygame.K_BACKSPACE:  # Remove
                 self.text = self.text[:-1]
-            else:  # else add the character !
+            else:  # else add the character!
                 self.text += event.unicode
 
     def draw(self, surface: pygame.Surface):

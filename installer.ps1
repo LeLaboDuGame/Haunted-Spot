@@ -1,11 +1,16 @@
+Write-Host "Cloning PyReverb..."
 git clone https://github.com/LeLaboDuGame/PyReverb
-echo "PyReverb installed!"
-./.venv/Scripts/activate
-python.exe -m pip install --upgrade pip
-echo "Installing requirements..."
-pip install -r ./PyReverb/requirements.txt
-echo "Adding PyReverb to the venv..."
-pip install -e ./PyReverb
 
-echo "Completed!"
-continue
+Write-Host "Venv activation..."
+& ".\.venv\Scripts\Activate.ps1"
+
+Write-Host "Pip update..."
+python -m pip install --upgrade pip
+
+Write-Host "Dependencies installations..."
+pip install -r ".\PyReverb\requirements.txt"
+
+Write-Host "Installation of PyReverb..."
+pip install -e ".\PyReverb"
+
+Write-Host "`nPyReverb installed !"

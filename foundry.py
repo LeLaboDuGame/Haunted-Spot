@@ -12,7 +12,7 @@ from pygame import Vector2
 
 class Palette:
     def __init__(self, file_path):
-        self.contents = json.load(open(f"./foundry/palettes/{file_path}"))
+        self.contents = json.load(open(f"ressources/foundry/palettes/{file_path}"))
         self.tiles = self.contents["tiles"]
         self.size = self.contents["size"]
         if len(self.tiles) == 0:
@@ -127,7 +127,7 @@ class Foundry:
 
         # Init the palette
         print("\nChoose your palette:")
-        file_palette_list = self.list_all_all_file_in_folder("./foundry/palettes/")
+        file_palette_list = self.list_all_all_file_in_folder("ressources/foundry/palettes/")
         for i, f in enumerate(file_palette_list):
             print(f"{i} - {f}")
 
@@ -229,6 +229,6 @@ class Foundry:
 if __name__ == "__main__":
     pygame.init()
     pygame.display.set_caption("Foundry")
-    pygame.display.set_icon(pygame.image.load("./foundry/Icon.png"))
+    pygame.display.set_icon(pygame.image.load("ressources/foundry/Icon.png"))
     foundry = Foundry(grid_size=(3, 3), screen_size=(1280, 720), saving_folder="./ressources/rooms/")
     foundry.start()
