@@ -1,3 +1,6 @@
+import threading
+import time
+
 import pygame
 from pygame import Vector2, SRCALPHA
 
@@ -36,6 +39,9 @@ class UIText(pygame.sprite.Sprite):
 
         self.lines = self._wrap_text()
         self.image, self.rect = self._render_block()
+
+        self.reset_time = -1
+        self.reset_thread = None
 
     def _wrap_text(self):
         if not self.max_width:
@@ -105,13 +111,36 @@ class UIText(pygame.sprite.Sprite):
     def draw(self, surface):
         surface.blit(self.image, self.rect)
 
+    def _wait_before_reset(self):
+        while self.reset_time > 0 and self.reset_time != -1 and self.reset_thread:
+            self.reset_time -= 0.1
+            time.sleep(0.1)
+        if self.reset_time != -1:
+            self.set_text("")
+
+        self.reset_thread = None
+
+
+    def set_reset_time(self, t: float):
+        """
+        Set the text to: "" after t seconds
+        Set the reset time to -1 cancel the reset!
+        """
+        self.reset_time = t
+        if not self.reset_thread:
+            self.reset_thread = threading.Thread(target=self._wait_before_reset, daemon=True)
+            self.reset_thread.start()
+
+
+
 
 class UIButton(pygame.sprite.Sprite):
     def __init__(self, pos: tuple | Vector2, size: tuple | Vector2, text: str, font: pygame.font.Font,
                  text_color: str | tuple[int, int, int],
                  bg_color: str | tuple[int, int, int], text_hover_color: str | tuple[int, int, int],
                  bg_hover_color: str | tuple[int, int, int], text_click_color: str | tuple[int, int, int],
-                 bg_click_color: str | tuple[int, int, int], callback_pressed=None, anchor="center", *callback_args, **callback_kwargs):
+                 bg_click_color: str | tuple[int, int, int], callback_pressed=None, anchor="center", *callback_args,
+                 **callback_kwargs):
         """
         Simple sprite class that create a button
         :param pos: The center position
@@ -219,7 +248,7 @@ class UIInputField(pygame.sprite.Sprite):
             default_text (str): The default text to be displayed in the input field. Defaults to an empty string.
             is_multiline (bool): Indicates whether the input field allows multiple lines of text. Defaults to False.
             text_color (str): The color of the text inside the input field. Defaults to "black".
-            bg_text (str): The placeholder text displayed when the input field is empty. Defaults to "Enter something...".
+            bg_text (str): The placeholder text is displayed when the input field is empty. Defaults to "Enter something...".
             bg_color (str): The background color of the input field. Defaults to "white".
             bg_text_color (str): The color of the placeholder text. Defaults to "grey".
             cursor_color (str): The color of the text cursor. Defaults to "white".
@@ -247,10 +276,11 @@ class UIInputField(pygame.sprite.Sprite):
         self.ui_bg_text = UIText(self.bg_text, self.font, (0, self.rect.height // 2), anchor="midleft")
         self.ui_bg_text.set_color(text_color)
         self.is_editing = False
+        self.cursor = len(self.text)
 
     def is_hovered(self):
         """
-        Check if the mouse hover the btn
+        Check if the mouse hovers the btn
         :return: True if it's the case else False
         """
         mouse_pos = pygame.mouse.get_pos()
@@ -259,6 +289,7 @@ class UIInputField(pygame.sprite.Sprite):
     def update(self, event: pygame.event.Event):
         if self.is_hovered() and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self.is_editing = True
+            self.cursor = len(self.text)
 
         if not self.is_hovered() and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self.is_editing = False
@@ -270,19 +301,36 @@ class UIInputField(pygame.sprite.Sprite):
             self.ui_bg_text.set_text(self.bg_text)
             self.ui_bg_text.set_color(self.bg_text_color)
 
-        if self.is_editing and event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_RETURN:  # if enter key pressed
-                if self.confirmation_callback is not None:
-                    self.confirmation_callback()
-            elif event.key == pygame.K_BACKSPACE:  # Remove
-                self.text = self.text[:-1]
-            else:  # else add the character!
-                self.text += event.unicode
+        if self.is_editing:
+            # SHOW THE CURSOR
+
+
+            if event.type == pygame.KEYDOWN:
+                # Decrement the cursor of one
+                if event.key == pygame.K_LEFT:
+                    if self.cursor != 0:
+                        self.cursor -= 1
+                # Increment the cursor of one
+                elif event.key == pygame.K_RIGHT:
+                    if self.cursor != len(self.text):
+                        self.cursor += 1
+                elif event.key == pygame.K_RETURN:  # if enter key pressed
+                    if self.confirmation_callback is not None:
+                        self.confirmation_callback()
+                elif event.key == pygame.K_BACKSPACE:  # Remove
+                    if self.cursor > 0:
+                        self.text = self.text[:self.cursor - 1] + self.text[self.cursor:]
+                        self.cursor -= 1
+                else:  # else add the character!
+                    self.text = self.text[:self.cursor] + event.unicode + self.text[self.cursor:]
+                    self.cursor += 1
 
     def draw(self, surface: pygame.Surface):
         self.image.fill(self.bg_color)
         pygame.draw.rect(self.image, self.border_color, self.rect)
         self.ui_bg_text.draw(self.image)
+        char_size = self.ui_bg_text.font.size("".join(self.text[:self.cursor]))
+        pygame.draw.line(self.image, "black", (char_size[0], 0), (char_size[0], char_size[1]))
         surface.blit(self.image, self.rect)
 
 

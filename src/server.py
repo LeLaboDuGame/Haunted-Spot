@@ -51,7 +51,7 @@ rm = RoomManager()
 @server_event_registry.on_event("joining_server")
 def on_joining_server(clt: socket.socket):
     global first_client
-    if not first_client :
+    if not first_client:
         first_client = clt
     i = 1
     while True:

@@ -37,11 +37,6 @@ TITLE_FONT = pygame.font.Font(TITLE_FONT_PATH, 60)
 
 PORT = 8080
 
-
-def remove_text_after_time(text: UIText, t: int):
-    threading.Thread(target=lambda: (time.sleep(t), text.set_text(""))).start()
-
-
 def resize_center(rect: pygame.Rect, reference_rect: pygame.Rect, width: int = None, height: int = None):
     if width is None:
         width = reference_rect.width
@@ -180,35 +175,42 @@ class PlayMenu(Menu):
         client_event_registry.add_event(self.on_server_stop, "server_stop")
 
         self.rect = rect
+        # TITLE
         self.title_text = UIText("Haunted Spot", TITLE_FONT, self.rect.center - Vector2(0, 300), align="center",
                                  anchor="center", color=(120, 6, 6))
+
+        # WHEN CONNECTED, SHOWS THE LIST OF ALL PLAYERS PSEUDO
         self.players_pseudo_text = UIText("", SMALL_TEXT_FONT,
                                           self.rect.center + Vector2(0, -100),
                                           align="center", color="white", anchor="midtop", line_spacing=1)
         ip_pos = self.rect.center - Vector2(0, 200)
 
+        # WHEN NOT CONNECTED, SHOWS THE INPUT FIELD OF THE IP
         self.label_ip_text = UIText("Enter IP:", SMALL_TEXT_FONT, ip_pos + Vector2(-150, 0),
                                     align="center", color="white", anchor="midleft")
 
-        self.change_pseudo_btn = UIButton(self.rect.center + Vector2(-160, -200), (100, 50), "Set", BTN_FONT,
-                                          *COLOR_STYLE_BTN_WITH_BG,
-                                          callback_pressed=self.on_change_pseudo, anchor="midright")
 
         self.ip_input_field = UIInputField(SMALL_TEXT_FONT, ip_pos + Vector2(0, 40), (300, 50),
                                            default_text="localhost", bg_text="Enter the IP...")
 
+        # WHEN CONNECTED, SHOWS THE INPUT FIELD OF THE PSEUDO
         pseudo_pos = self.rect.center - Vector2(0, 200)
 
-        self.label_pseudo_text = UIText("Enter pseudo:", SMALL_TEXT_FONT, pseudo_pos + Vector2(-150, 0),
-                                        align="center", color="white", anchor="midleft")
-        self.pseudo_input_field = UIInputField(SMALL_TEXT_FONT, pseudo_pos + Vector2(0, 40), (300, 50),
-                                               bg_text="Enter your pseudo...")
+        self.pseudo_input_field = UIInputField(SMALL_TEXT_FONT, pseudo_pos, (300, 50),
+                                               bg_text="Enter your pseudo...", anchor="center", confirmation_callback=self.on_change_pseudo)
 
+        self.change_pseudo_btn = UIButton(pseudo_pos + Vector2(-160, 0), (100, 50), "Set", BTN_FONT,
+                                          *COLOR_STYLE_BTN_WITH_BG,
+                                          callback_pressed=self.on_change_pseudo, anchor="midright")
+
+        # ERRORS AND CONNECTION STATU
         self.connecting_status_text = UIText("", SMALL_TEXT_FONT, self.rect.center + Vector2(0, 150), align="left",
                                              color="yellow", anchor="center")
 
+
+        # BTNS
         self.btn_groups = pygame.sprite.Group()
-        self.connection_btn = UIButton(self.rect.center + Vector2(0, 200), (200, 50), "Connect", BTN_FONT,
+        self.connection_btn = UIButton(self.rect.center + Vector2(0, 200), (220, 50), "Connect", BTN_FONT,
                                        *COLOR_STYLE_BTN,
                                        callback_pressed=self.on_connect_btn)
         self.btn_groups.add(self.connection_btn)
@@ -220,10 +222,10 @@ class PlayMenu(Menu):
 
     def on_error(self, clt: socket.socket, error: str):
         self.connecting_status_text.set_text(error)
-        remove_text_after_time(self.connecting_status_text, 5)
+        self.connecting_status_text.set_color("red")
+        self.connecting_status_text.set_reset_time(5)
 
     def on_players_pseudo_update(self, clt: socket.socket, pseudos: list[str]):
-        print(list((f"- {p}\n" for p in pseudos)))
         self.players_pseudo_text.set_text(
             str(list((f"- {p}\n" for p in pseudos))).replace("['", "")
             .replace("', '", "").replace("']", "").replace("\\n", "\n"))
@@ -238,7 +240,6 @@ class PlayMenu(Menu):
     def on_server_stop(self, clt: socket.socket):
         self.on_quit_serv()
 
-
     def on_change_pseudo(self):
         self.client.send("change_pseudo", self.pseudo_input_field.text)
 
@@ -252,23 +253,26 @@ class PlayMenu(Menu):
         if not self.client.is_connected:
             self.connecting_status_text.set_color("red")
             self.connecting_status_text.set_text("CONNECTION ERROR!")
-            remove_text_after_time(self.connecting_status_text, 5)
-            self.btn_groups.add(self.change_pseudo_btn)
-        else:
+            self.connecting_status_text.set_reset_time(5)
             self.btn_groups.remove(self.change_pseudo_btn)
+        else:
+            self.btn_groups.add(self.change_pseudo_btn)
             self.connecting_status_text.set_color("green")
             self.connecting_status_text.set_text("CONNECTED!")
-            remove_text_after_time(self.connecting_status_text, 5)
+
+            self.connecting_status_text.set_reset_time(5)
+
             self.client.send("joining_server")
             self.connection_btn.text = "Disconnect"
+
             self.connection_btn.callback_pressed = self.on_quit_serv
 
     def on_quit_serv(self):
-        print("OKKK")
         if self.client.is_connected:
             self.client.disconnect()
         self.connection_btn.text = "Connect"
         self.connection_btn.callback_pressed = self.on_connect_btn
+        self.btn_groups.remove(self.change_pseudo_btn)
 
     def handle_event(self, event):
         super().handle_event(event)
@@ -288,6 +292,7 @@ class PlayMenu(Menu):
             self.label_ip_text.draw(surface)
         else:
             self.players_pseudo_text.draw(surface)
+            self.pseudo_input_field.draw(surface)
 
 
         self.connecting_status_text.draw(surface)
@@ -305,28 +310,33 @@ class HostMenu(Menu):
         self.rect = rect
         self.btn_groups = pygame.sprite.Group()
 
+        # TITLE
+        self.title_text = UIText("Haunted Spot", TITLE_FONT, self.rect.center - Vector2(0, 300), align="center",
+                                 anchor="center", color=(120, 6, 6))
+
+        # TO SET THE PLAYER PSEUDO
+        self.pseudo_input_field = UIInputField(SMALL_TEXT_FONT, self.rect.center + Vector2(0, -200), (300, 50),
+                                               default_text="Player ", bg_text="Enter your pseudo...",
+                                               anchor="center")
         self.btn_groups.add(
             UIButton(self.rect.center + Vector2(-160, -200), (100, 50), "Set", BTN_FONT,
                      *COLOR_STYLE_BTN_WITH_BG,
                      callback_pressed=self.on_change_pseudo, anchor="midright"))
 
-        self.pseudo_input_field = UIInputField(SMALL_TEXT_FONT, self.rect.center + Vector2(0, -200), (300, 50),
-                                               default_text="Player ", bg_text="Enter your pseudo...",
-                                               anchor="center")
 
-        self.title_text = UIText("Haunted Spot", TITLE_FONT, self.rect.center - Vector2(0, 300), align="center",
-                                 anchor="center", color=(120, 6, 6))
-
+        # LABELS
         self.hosting_label = UIText("You are hosting:", BIG_TEXT_FONT, self.rect.center + Vector2(0, -140),
                                     align="center", color="white", anchor="center")
 
+        # WHEN CONNECTED, SHOWS THE LIST OF PLAYERS PSEUDO
         self.players_pseudo_text = UIText("", SMALL_TEXT_FONT,
                                           self.rect.center + Vector2(0, -100),
                                           align="center", color="white", anchor="midtop", line_spacing=1)
 
+        # ERROR TEXT
         self.error_text = UIText("", SMALL_TEXT_FONT, self.rect.midbottom + Vector2(0, -100),
                                  align="center", color="red", anchor="center")
-
+        # BTNS
         self.btn_groups.add(
             UIButton(self.rect.center + Vector2(0, 150), (400, 50), "Start the game", BTN_FONT, *COLOR_STYLE_BTN,
                      callback_pressed=self.on_start_game_btn))
@@ -345,10 +355,9 @@ class HostMenu(Menu):
     def on_error(self, clt: socket.socket, error: str):
         self.error_text.set_color("red")
         self.error_text.set_text(error)
-        remove_text_after_time(self.error_text, 5)
+        self.error_text.set_reset_time(5)
 
     def on_players_pseudo_update(self, clt: socket.socket, pseudos: list[str]):
-        print(list((f"- {p}\n" for p in pseudos)))
         self.players_pseudo_text.set_text(
             str(list((f"- {p}\n" for p in pseudos))).replace("['", "")
             .replace("', '", "").replace("']", "").replace("\\n", "\n"))
@@ -370,11 +379,12 @@ class HostMenu(Menu):
             if self.client.is_connected:
                 self.error_text.set_color("green")
                 self.error_text.set_text("CONNECTED!")
-                remove_text_after_time(self.error_text, 5)
+                self.error_text.set_reset_time(5)
+
             else:
                 self.error_text.set_color("red")
                 self.error_text.set_text("CONNECTION ERROR! (go back and click on the host btn again)")
-                remove_text_after_time(self.error_text, 5)
+                self.error_text.set_reset_time(5)
 
         # wait 1 sec into a thread to avoid the main thread to freez
         threading.Thread(target=wait_the_connection).start()
