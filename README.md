@@ -47,17 +47,17 @@ An exemple of what a palette should look:
   "tiles": [
     {
       "id": 0, 
-      "file": "./ressources/textures/tiles/Void.png",
+      "file": "./resources/textures/tiles/Void.png",
       "orient": 0
     },
     {
       "id": 1,
-      "file": "./ressources/textures/tiles/TiledStone.png",
+      "file": "./resources/textures/tiles/TiledStone.png",
       "orient": 0
     },
     {
       "id": 2,
-      "file": "./ressources/textures/tiles/Watter.png",
+      "file": "./resources/textures/tiles/Watter.png",
       "orient": 0
     }
   ]

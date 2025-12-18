@@ -10,9 +10,13 @@ import pygame
 from pygame import Vector2
 
 
+FONT:pygame.font.Font = None
+
+
+
 class Palette:
     def __init__(self, file_path):
-        self.contents = json.load(open(f"ressources/foundry/palettes/{file_path}"))
+        self.contents = json.load(open(f"resources/foundry/palettes/{file_path}"))
         self.tiles = self.contents["tiles"]
         self.size = self.contents["size"]
         if len(self.tiles) == 0:
@@ -53,8 +57,25 @@ class Palette:
                 return self.get_tile_image_with_transform(t)
 
 
+class SideMenu(pygame.sprite.Sprite):
+    def __init__(self, palette: Palette, screen:pygame.Surface):
+        super().__init__()
+        self.screen = screen
+        self.tile_selection_factor = 1 / 4
+        self.palette = palette
+        self.starting_pos_x = self.screen.get_size()[0] - self.screen.get_size()[0] / 4
+
+        self.image = pygame.Surface((self.screen.get_size()[0] / 4, self.screen.get_size()[1]))
+        self.rect = self.image.get_rect(**{"topleft": (self.starting_pos_x, 0)})
+
+
+    def draw_side_menu(self):
+        self.image.fill("white")
+        self.screen.blit(self.image, self.rect)
+
 class Foundry:
-    def __init__(self, screen_size=(1280, 720), grid_size=(20, 20), saving_folder="./ressources/rooms/"):
+    def __init__(self, screen_size=(1280, 720), grid_size=(20, 20), working_dir="./", saving_folder="./resources/rooms/"):
+        self.working_dir = working_dir
         self.saving_folder = saving_folder
         self.grid_size = grid_size
         self.grid = np.zeros(self.grid_size)
@@ -71,11 +92,12 @@ class Foundry:
         self.offset = Vector2(0, 0)
         self.zoom = 1
 
-        self.is_middle_mouse_btn_pressed = False
         self.init_mouse_pos = Vector2(0, 0)
         self.init_offset = Vector2(0, 0)
+        self.file_name = ""
+        self.mods_status = {"left_mouse": False, "ctrl": False, "right_mouse": False, "middle_mouse": False}
 
-        self.is_left_mouse_btn_pressed = False
+
 
     def draw_grid(self, surface: pygame.Surface):
         for x in range(self.grid_size[0]):
@@ -120,6 +142,55 @@ class Foundry:
                   open(self.saving_folder + f"/{name}.fdy", "w"))
         print(f"File: '{name}' save in {self.saving_folder + f" /{name}.fdy"} | {image.get_size()=}")
 
+    def on_event(self, event):
+        if event.type == pygame.MOUSEWHEEL:
+            self.zoom = sorted((0.1, self.zoom + event.y / 10, 2))[1]
+
+        # COMPUTING MODS_STATUS
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1:
+                self.mods_status["left_mouse"] = True
+            if event.button == 2:
+                self.init_mouse_pos = Vector2(pygame.mouse.get_pos())
+                self.init_offset = self.offset
+                self.mods_status["middle_mouse"] = True
+            if event.button == 3:
+                self.palette.next_tile()
+                self.mods_status["right_mouse"] = True
+
+        if event.type == pygame.MOUSEBUTTONUP:
+
+            if event.button == 1:
+                self.mods_status["left_mouse"] = False
+
+            if event.button == 2:
+                self.mods_status["middle_mouse"] = False
+
+            if event.button == 3:
+                self.mods_status["right_mouse"] = False
+        if event.type == pygame.KEYUP:
+            if event.key == pygame.K_LCTRL:
+                self.mods_status["ctrl"] = False
+
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_LCTRL:
+                self.mods_status["ctrl"] = True
+
+
+            if event.key == pygame.K_m:
+                self.save(self.file_name, self.grid.tolist(), self.tiles_surface)
+                print("Save finished!")
+
+
+
+
+        if pygame.key.get_pressed()[pygame.K_LCTRL] and self.mods_status["middle_mouse"]:
+            mouse_pos = Vector2(pygame.mouse.get_pos())
+            diff = mouse_pos - self.init_mouse_pos
+            self.offset = self.init_offset + diff
+
+
+
     def start(self):
         self.is_launched = True
 
@@ -127,7 +198,7 @@ class Foundry:
 
         # Init the palette
         print("\nChoose your palette:")
-        file_palette_list = self.list_all_all_file_in_folder("ressources/foundry/palettes/")
+        file_palette_list = self.list_all_all_file_in_folder(f"{self.working_dir}./resources/foundry/palettes/")
         for i, f in enumerate(file_palette_list):
             print(f"{i} - {f}")
 
@@ -142,11 +213,11 @@ class Foundry:
         self.grid_surface = pygame.Surface(Vector2(self.grid_size) * self.tile_size, pygame.SRCALPHA)
         self.tiles_surface = pygame.Surface(Vector2(self.grid_size) * self.tile_size, pygame.SRCALPHA)
 
-        name = ""
+        self.file_name = ""
 
         # New room
         if choice == 1:
-            name = input("Enter the name >>> ")
+            self.file_name = input("Enter the name >>> ")
 
         # Loading a room
         if choice == 2:
@@ -155,9 +226,9 @@ class Foundry:
                 print(f"{i} - {f}")
 
             id_room = int(input("\nChoose the index of the room >>> "))
-            name = file_room_list[id_room]
+            self.file_name = file_room_list[id_room]
             print("Loading the room...")
-            content = json.load(open(f"{self.saving_folder}/{name}"))
+            content = json.load(open(f"{self.saving_folder}/{self.file_name}"))
             self.grid = np.array(content["grid"])
             self.grid_size = self.grid.shape
             self.tiles_surface = pygame.image.fromstring(base64.b64decode(content["image"]),
@@ -168,6 +239,8 @@ class Foundry:
 
         self.screen = pygame.display.set_mode(self.screen_size)
         self.rect = self.screen.get_rect()
+
+        side_menu = SideMenu(self.palette, self.screen)
         while self.is_launched:
             actual_tile = self.palette.get_actual()
             mouse_on_grid_pos = self.get_tile_pos_by_mouse_pos()
@@ -177,36 +250,10 @@ class Foundry:
                     self.is_launched = False
                     print("Quitting...")
 
-                if event.type == pygame.MOUSEWHEEL:
-                    self.zoom = sorted((0.1, self.zoom + event.y / 10, 2))[1]
+                self.on_event(event)
 
-                if event.type == pygame.MOUSEBUTTONDOWN:
-                    if event.button == 2:
-                        self.init_mouse_pos = Vector2(pygame.mouse.get_pos())
-                        self.init_offset = self.offset
-                        self.is_middle_mouse_btn_pressed = True
-                    if event.button == 3:
-                        self.palette.next_tile()
-                    if event.button == 1:
-                        self.is_left_mouse_btn_pressed = True
 
-                if event.type == pygame.MOUSEBUTTONUP:
-                    if event.button == 2:
-                        self.is_middle_mouse_btn_pressed = False
-                    if event.button == 1:
-                        self.is_left_mouse_btn_pressed = False
-
-                if event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_m:
-                        self.save(name, self.grid.tolist(), self.tiles_surface)
-                        print("Save finished!")
-
-            if self.is_middle_mouse_btn_pressed:
-                mouse_pos = Vector2(pygame.mouse.get_pos())
-                diff = mouse_pos - self.init_mouse_pos
-                self.offset = self.init_offset + diff
-
-            if self.is_left_mouse_btn_pressed:
+            if self.mods_status["left_mouse"]:
                 # check if on the bound of the grid
                 if 0 <= mouse_on_grid_pos.x < self.grid_size[0] and 0 <= mouse_on_grid_pos.y < self.grid_size[1]:
                     self.grid[int(mouse_on_grid_pos.x), int(mouse_on_grid_pos.y)] = self.palette.get_actual_id()
@@ -223,12 +270,14 @@ class Foundry:
 
             self.screen.blit(pygame.transform.smoothscale_by(self.tiles_surface, self.zoom), self.offset)
             self.screen.blit(pygame.transform.smoothscale_by(self.grid_surface, self.zoom), self.offset)
+            side_menu.draw_side_menu()
             pygame.display.flip()
 
 
 if __name__ == "__main__":
     pygame.init()
+    FONT = pygame.font.Font(None, 40)
     pygame.display.set_caption("Foundry")
-    pygame.display.set_icon(pygame.image.load("ressources/foundry/Icon.png"))
-    foundry = Foundry(grid_size=(3, 3), screen_size=(1280, 720), saving_folder="./ressources/rooms/")
+    pygame.display.set_icon(pygame.image.load("./resources/foundry/Icon.png"))
+    foundry = Foundry(grid_size=(3, 3), screen_size=(1280, 720), saving_folder="./resources/rooms/")
     foundry.start()

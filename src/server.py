@@ -1,3 +1,4 @@
+import os
 import socket
 import sys
 import time
@@ -7,7 +8,7 @@ from pyreverb.reverb import ReverbManager, ReverbSide
 from pyreverb.reverb_kernel import server_event_registry, Server
 
 TICK_RATE = 60
-pyreverb.reverb.PATH_LOG = "C:/Users/ad/PycharmProjects/Haunted Spot/logs/"
+pyreverb.reverb.PATH_LOG = "./logs/"
 
 is_server_running = True
 is_the_game_start = False
