@@ -1,19 +1,20 @@
 {
+  "dir_path": "../resources/textures/tiles/",
   "size": 64,
   "tiles": [
     {
       "id": 0,
-      "file": "./resources/textures/tiles/Void.png",
+      "file": "Void.png",
       "orient": 0
     },
     {
       "id": 1,
-      "file": "./resources/textures/tiles/TiledStone.png",
+      "file": "AngledWoodFloor.png",
       "orient": 0
     },
     {
       "id": 2,
-      "file": "./resources/textures/tiles/Watter.png",
+      "file": "AngledWoodFloorColorFilter.png",
       "orient": 0
     }
   ]

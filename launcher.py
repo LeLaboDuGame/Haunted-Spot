@@ -1,8 +1,6 @@
 import random
 import socket
 import subprocess
-import threading
-import time
 from warnings import warn
 
 import pygame.image
@@ -36,10 +34,6 @@ BTN_FONT = pygame.font.Font(NORMAL_FONT_PATH, 50)
 TITLE_FONT = pygame.font.Font(TITLE_FONT_PATH, 60)
 
 PORT = 8080
-
-
-def remove_text_after_time(text: UIText, t: int):
-    threading.Thread(target=lambda: (time.sleep(t), text.set_text(""))).start()
 
 
 def resize_center(rect: pygame.Rect, reference_rect: pygame.Rect, width: int = None, height: int = None):
@@ -221,10 +215,9 @@ class PlayMenu(Menu):
 
     def on_error(self, clt: socket.socket, error: str):
         self.connecting_status_text.set_text(error)
-        remove_text_after_time(self.connecting_status_text, 5)
+        self.connecting_status_text.set_reset_time(5)
 
     def on_players_pseudo_update(self, clt: socket.socket, pseudos: list[str]):
-        print(list((f"- {p}\n" for p in pseudos)))
         self.players_pseudo_text.set_text(
             str(list((f"- {p}\n" for p in pseudos))).replace("['", "")
             .replace("', '", "").replace("']", "").replace("\\n", "\n"))
@@ -239,7 +232,6 @@ class PlayMenu(Menu):
     def on_server_stop(self, clt: socket.socket):
         self.on_quit_serv()
 
-
     def on_change_pseudo(self):
         self.client.send("change_pseudo", self.pseudo_input_field.text)
 
@@ -253,12 +245,12 @@ class PlayMenu(Menu):
         if not self.client.is_connected:
             self.connecting_status_text.set_color("red")
             self.connecting_status_text.set_text("CONNECTION ERROR!")
-            remove_text_after_time(self.connecting_status_text, 5)
+            self.connecting_status_text.set_reset_time(5)
             self.btn_groups.remove(self.change_pseudo_btn)
         else:
             self.connecting_status_text.set_color("green")
             self.connecting_status_text.set_text("CONNECTED!")
-            remove_text_after_time(self.connecting_status_text, 5)
+            self.connecting_status_text.set_reset_time(5)
             self.client.send("joining_server")
             self.connection_btn.text = "Disconnect"
             self.connection_btn.callback_pressed = self.on_quit_serv
@@ -288,7 +280,6 @@ class PlayMenu(Menu):
             self.label_ip_text.draw(surface)
         else:
             self.players_pseudo_text.draw(surface)
-
 
         self.connecting_status_text.draw(surface)
 
@@ -345,7 +336,7 @@ class HostMenu(Menu):
     def on_error(self, clt: socket.socket, error: str):
         self.error_text.set_color("red")
         self.error_text.set_text(error)
-        remove_text_after_time(self.error_text, 5)
+        self.error_text.set_reset_time(5)
 
     def on_players_pseudo_update(self, clt: socket.socket, pseudos: list[str]):
         print(list((f"- {p}\n" for p in pseudos)))
@@ -370,11 +361,12 @@ class HostMenu(Menu):
             if self.client.is_connected:
                 self.error_text.set_color("green")
                 self.error_text.set_text("CONNECTED!")
-                remove_text_after_time(self.error_text, 5)
+                self.error_text.set_reset_time(5)
+
             else:
                 self.error_text.set_color("red")
                 self.error_text.set_text("CONNECTION ERROR! (go back and click on the host btn again)")
-                remove_text_after_time(self.error_text, 5)
+                self.error_text.set_reset_time(5)
 
         # wait 1 sec into a thread to avoid the main thread to freez
         threading.Thread(target=wait_the_connection).start()
