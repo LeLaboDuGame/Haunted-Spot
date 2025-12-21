@@ -182,7 +182,7 @@ class UIText(pygame.sprite.Sprite):
 
 
 class UIButton(pygame.sprite.Sprite):
-    def __init__(self, pos: tuple | Vector2, size: tuple | Vector2, text: str, font: pygame.font.Font,
+    def __init__(self, pos: tuple | Vector2, size: tuple | Vector2, content: str | pygame.Surface, font: pygame.font.Font = None,
                  text_color: str | tuple[int, int, int] = "black",
                  bg_color: str | tuple[int, int, int] = "white",
                  text_hover_color: str | tuple[int, int, int] = "black",
@@ -190,13 +190,13 @@ class UIButton(pygame.sprite.Sprite):
                  text_click_color: str | tuple[int, int, int] = "black",
                  bg_click_color: str | tuple[int, int, int] = "gray70", callback_pressed=None, anchor="center",
                  global_pos=None,
-                 *callback_args,
-                 **callback_kwargs):
+                 callback_args=None,
+                 callback_kwargs=None):
         """
         Simple sprite class that create a button
         :param pos: The center position
         :param size: The size box
-        :param text: The text of the button
+        :param content: The content of the button. Can be a Surface or text
         :param font: The font
         :param text_color: The color text
         :param bg_color: The bg color
@@ -205,12 +205,15 @@ class UIButton(pygame.sprite.Sprite):
         :param text_click_color: The text color when the mouse clicks the btn
         :param bg_click_color: The bg color when the mouse clicks the btn
         :param callback_pressed: Callback function that is call when the button is pressed
-        :param global_pos: Default None so that mean that this feature doesn't work,
-        if not None then a Vector2 that represent the global pos base on the screen
+        :param global_pos: Default None so that mean that this feature doesn't work, if not None then a Vector2 that represent the global pos base on the screen
         :param callback_args: Args of the callback
         :param callback_kwargs: Kwargs of the callback
         """
         # Params
+        if callback_kwargs is None:
+            callback_kwargs = {}
+        if callback_args is None:
+            callback_args = []
         self.callback_pressed = callback_pressed
         self.bg_click_color = bg_click_color
         self.text_click_color = text_click_color
@@ -218,7 +221,7 @@ class UIButton(pygame.sprite.Sprite):
         self.text_hover_color = text_hover_color
         self.bg_color = bg_color
         self.pos = pos
-        self.text = text
+        self.content = content
         self.text_color = text_color
         self.size = Vector2(size)
         self.font = font
@@ -233,12 +236,14 @@ class UIButton(pygame.sprite.Sprite):
         # Color as default
         self.image.fill(self.bg_color)  # Fill the bg color
         # Adding the text
-        self.text_surface = self.font.render(self.text, True, text_color)
-        self.text_rect = self.text_surface.get_rect(center=self.rect.center)
+        if isinstance(self.content, str):
+            self.text_surface = self.font.render(self.content, True, text_color)
+            self.text_rect = self.text_surface.get_rect(center=self.rect.center)
+            self.image.blit(self.text_surface, self.rect.size - get_center_text_pos(self.text_surface))
+
         self.collider_rect = self.rect.copy()
         if global_pos:
             self.collider_rect.__setattr__(anchor, global_pos)
-        self.image.blit(self.text_surface, self.rect.size - get_center_text_pos(self.text_surface))
         self.was_pressed = False
 
     def update(self, event, *args, **kwargs):
@@ -251,17 +256,22 @@ class UIButton(pygame.sprite.Sprite):
             if is_clicked:
                 self.was_pressed = True
                 self.image.fill(self.bg_click_color)
-                self.text_surface = self.font.render(self.text, True, self.text_click_color)
+                if isinstance(self.content, str):
+                    self.text_surface = self.font.render(self.content, True, self.text_click_color)
             else:
                 if self.was_pressed:
                     self.was_pressed = False
                 self.image.fill(self.bg_hover_color)
-                self.text_surface = self.font.render(self.text, True, self.text_hover_color)
+                if isinstance(self.content, str):
+                    self.text_surface = self.font.render(self.content, True, self.text_hover_color)
         else:
             self.image.fill(self.bg_color)
-            self.text_surface = self.font.render(self.text, True, self.text_color)
-
-        self.image.blit(self.text_surface, Vector2(self.rect.size) / 2 - get_center_text_pos(self.text_surface))
+            if isinstance(self.content, str):
+                self.text_surface = self.font.render(self.content, True, self.text_color)
+        if isinstance(self.content, str):
+            self.image.blit(self.text_surface, Vector2(self.rect.size) / 2 - get_center_text_pos(self.text_surface))
+        else:
+            self.image.blit(self.content, (0, 0))
 
     def is_btn_pressed(self, event):
         """

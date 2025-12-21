@@ -54,10 +54,22 @@ class SideMenu:
                                         global_pos=rect_pos + tools_anchor.actual)
         self.btn_groups.add(self.toggle_fill_btn)
 
+        tile_size = self.fdconfig.size
+        tiles_anchor = UIAnchor(Vector2(0, self.image.get_size()[1]))
+        tile_factor = self.image.get_size()[1] / tile_size
+        for i in range(len(self.fdconfig.tiles)):
+            if i % tile_factor == 0:
+                tiles_anchor.go_top_reset(tile_size)
+            image: pygame.Surface = self.fdconfig.tiles[i]["image"]
+            pygame.transform.scale(image, (tile_size, tile_size))
+            self.btn_groups.add(UIButton(tiles_anchor.actual, (tile_size, tile_size), image, anchor="topleft",
+                                         global_pos=rect_pos + tiles_anchor.actual, callback_pressed=self.on_tile_click, callback_args=[i]))
+            tiles_anchor.next_right_pos(tile_size)
         self.show_grid = True
         self.randomize_rot = False
         self.fill = False
         self.rot = 0
+        self.actual_tile_id: int = 0
 
     def on_toggle_grid(self):
         self.show_grid = not self.show_grid
@@ -75,6 +87,9 @@ class SideMenu:
     def on_toggle_fill(self):
         self.fill = not self.fill
         self.toggle_fill_btn.text = f"Fill ({'Yes' if self.fill else 'No'})"
+
+    def on_tile_click(self, tile_id):
+        self.actual_tile_id = tile_id
 
     def update(self, event):
         self.btn_groups.update(event)
