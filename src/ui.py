@@ -10,6 +10,56 @@ def get_center_text_pos(text_surface: pygame.Surface) -> Vector2:
     return Vector2(rect.bottomright) / 2
 
 
+class UIAnchor:
+    def __init__(self, base_pos: Vector2):
+        self.base_pos = Vector2(base_pos)
+        self.y_offset = self.base_pos.y
+        self.x_offset = self.base_pos.x
+
+        self.actual = self.base_pos
+
+    def next_high_pos(self, offset: Vector2) -> Vector2:
+        self.y_offset -= offset
+        self.actual = Vector2(self.x_offset, self.y_offset)
+
+        return self.actual
+
+    def next_low_pos(self, offset: Vector2) -> Vector2:
+        self.y_offset += offset
+
+        self.actual = Vector2(self.x_offset, self.y_offset)
+
+        return self.actual
+
+    def next_right_pos(self, offset: Vector2) -> Vector2:
+        self.x_offset += offset
+
+        self.actual = Vector2(self.x_offset, self.y_offset)
+        return self.actual
+
+    def next_left_pos(self, offset: Vector2) -> Vector2:
+        self.x_offset -= offset
+
+        self.actual = Vector2(self.x_offset, self.y_offset)
+
+        return self.actual
+
+    def go_bottom_reset(self, y_offset) -> Vector2:
+        self.x_offset = self.base_pos.x
+        self.y_offset += y_offset
+
+        self.actual = Vector2(self.x_offset, self.y_offset)
+
+        return self.actual
+
+    def go_top_reset(self, y_offset) -> Vector2:
+        self.x_offset = self.x_offset
+        self.y_offset -= y_offset
+        self.actual = Vector2(self.x_offset, self.y_offset)
+
+        return self.actual
+
+
 class UIText(pygame.sprite.Sprite):
     def __init__(self, text: str, font: pygame.font.Font, pos: Vector2, color=(255, 255, 255),
                  max_width: int = None, align: str = "left", line_spacing: float = 1.2, anchor: str = "topleft"):
@@ -120,7 +170,6 @@ class UIText(pygame.sprite.Sprite):
 
         self.reset_thread = None
 
-
     def set_reset_time(self, t: float):
         """
         Set the text to: "" after t seconds
@@ -132,14 +181,16 @@ class UIText(pygame.sprite.Sprite):
             self.reset_thread.start()
 
 
-
-
 class UIButton(pygame.sprite.Sprite):
     def __init__(self, pos: tuple | Vector2, size: tuple | Vector2, text: str, font: pygame.font.Font,
-                 text_color: str | tuple[int, int, int],
-                 bg_color: str | tuple[int, int, int], text_hover_color: str | tuple[int, int, int],
-                 bg_hover_color: str | tuple[int, int, int], text_click_color: str | tuple[int, int, int],
-                 bg_click_color: str | tuple[int, int, int], callback_pressed=None, anchor="center", *callback_args,
+                 text_color: str | tuple[int, int, int] = "black",
+                 bg_color: str | tuple[int, int, int] = "white",
+                 text_hover_color: str | tuple[int, int, int] = "black",
+                 bg_hover_color: str | tuple[int, int, int] = "gray80",
+                 text_click_color: str | tuple[int, int, int] = "black",
+                 bg_click_color: str | tuple[int, int, int] = "gray70", callback_pressed=None, anchor="center",
+                 global_pos=None,
+                 *callback_args,
                  **callback_kwargs):
         """
         Simple sprite class that create a button
@@ -149,11 +200,13 @@ class UIButton(pygame.sprite.Sprite):
         :param font: The font
         :param text_color: The color text
         :param bg_color: The bg color
-        :param text_hover_color: The text color when the mouse hover the btn
-        :param bg_hover_color: The bg color when the mouse hover the btn
-        :param text_click_color: The text color when the mouse click the btn
-        :param bg_click_color: The bg color when the mouse click the btn
+        :param text_hover_color: The text color when the mouse hovers the btn
+        :param bg_hover_color: The bg color when the mouse hovers the btn
+        :param text_click_color: The text color when the mouse clicks the btn
+        :param bg_click_color: The bg color when the mouse clicks the btn
         :param callback_pressed: Callback function that is call when the button is pressed
+        :param global_pos: Default None so that mean that this feature doesn't work,
+        if not None then a Vector2 that represent the global pos base on the screen
         :param callback_args: Args of the callback
         :param callback_kwargs: Kwargs of the callback
         """
@@ -182,11 +235,14 @@ class UIButton(pygame.sprite.Sprite):
         # Adding the text
         self.text_surface = self.font.render(self.text, True, text_color)
         self.text_rect = self.text_surface.get_rect(center=self.rect.center)
+        self.collider_rect = self.rect.copy()
+        if global_pos:
+            self.collider_rect.__setattr__(anchor, global_pos)
         self.image.blit(self.text_surface, self.rect.size - get_center_text_pos(self.text_surface))
-
         self.was_pressed = False
 
     def update(self, event, *args, **kwargs):
+
         if self.is_hovered():
             is_clicked = self.is_mouse_clicked(event)
 
@@ -230,7 +286,7 @@ class UIButton(pygame.sprite.Sprite):
         :return: True if it's the case else False
         """
         mouse_pos = pygame.mouse.get_pos()
-        return self.rect.collidepoint(mouse_pos)
+        return self.collider_rect.collidepoint(mouse_pos)
 
 
 class UIInputField(pygame.sprite.Sprite):
@@ -303,7 +359,6 @@ class UIInputField(pygame.sprite.Sprite):
 
         if self.is_editing:
             # SHOW THE CURSOR
-
 
             if event.type == pygame.KEYDOWN:
                 # Decrement the cursor of one
