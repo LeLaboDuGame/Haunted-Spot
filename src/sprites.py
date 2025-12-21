@@ -8,14 +8,13 @@ class Spritesheet:
     This class is a spritesheet object that implements utilities to use such files
         in an easier way.
     """
-    def __init__(self, file):
+    def __init__(self, file: str):
         """
-
         :param file: The spritesheet image file
         """
         self.sheet = pygame.image.load(file).convert()
 
-    def get_sprite(self, x, y, width, height):
+    def get_sprite(self, x: int, y: int, width: int, height: int) -> pygame.Surface:
         """
         This will get a sprite from a spritesheet image and return it
         :param x: The column of the sprite
@@ -33,7 +32,7 @@ class Player(pygame.sprite.Sprite):
     """
     This class is a player object that will handle all player's functionalities
     """
-    def __init__(self, game, x, y):
+    def __init__(self, game, x: int, y: int):
         """
 
         :param game: The game object that this player belongs to
@@ -101,7 +100,7 @@ class Block(pygame.sprite.Sprite):
     This class is an object that represents a tile that will collide with the player
         (right now it is only one block)
     """
-    def __init__(self, game, x, y):
+    def __init__(self, game, x: int, y: int):
         """
 
         :param game: The game object that this block belongs to
