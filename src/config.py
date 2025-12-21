@@ -1,12 +1,11 @@
 # Dimensions
-TILESIZE = 64 # Be sure it's the right value here
+TILESIZE = 64
 SCREEN_WIDTH = TILESIZE*16
 SCREEN_HEIGHT = TILESIZE*9
 
 FPS = 60
 
-PLAYER_SIZE = 48 # I forgot the number, correct it
-
+PLAYER_SIZE = 48
 PLAYER_SPEED = 3
 
 # Layers
