@@ -14,7 +14,7 @@ class Spritesheet:
         """
         self.sheet = pygame.image.load(file).convert()
 
-    def get_sprite(self, x: int, y: int, width: int, height: int) -> pygame.Surface:
+    def get_sprite(self, x: int, y: int, width: int, height: int) -> pygame.surface.Surface:
         """
         This will get a sprite from a spritesheet image and return it
         :param x: The column of the sprite
@@ -25,7 +25,7 @@ class Spritesheet:
         """
         sprite = pygame.Surface([width, height])
         sprite.blit(self.sheet, (x, y), (x, y, width, height))
-        sprite.set_colorkey(BLACK)
+        sprite.set_colorkey(BLACK) # I don't know if this works with sprites that are using black color
         return sprite
 
 class Player(pygame.sprite.Sprite):
@@ -53,10 +53,13 @@ class Player(pygame.sprite.Sprite):
         self.width = PLAYER_SIZE
         self.height = PLAYER_SIZE
 
-        #image_to_load = pygame.image.load("../resources/textures/Sprites/player.png")
-        image_to_load = pygame.surface.Surface([self.width, self.height]) #Temporary to replace the non-existent image
-        self.image = pygame.Surface([self.width, self.height])
-        self.image.blit(image_to_load, (0, 0))
+        # Check ./game.py:17 to remove the comment on this part
+        # image_to_load = self.game.character_spritesheet.get_sprite(positionX, positionY, self.width, self.height)
+
+        image_to_load = pygame.surface.Surface([self.width, self.height]) # Temporary to replace the non-existent image
+        image_to_load.fill(GRAY) # Temporary
+        self.image = pygame.Surface([self.width, self.height]) # Temporary
+        self.image.blit(image_to_load, (0, 0)) # Temporary
 
         self.rect = self.image.get_rect()
         self.rect.x = self.x * TILESIZE
@@ -71,10 +74,35 @@ class Player(pygame.sprite.Sprite):
         self.movements() # Take movements in consideration
 
         self.rect.x += self.x_change # Apply changes
+        self.block_collisions('x') # Checks for block's collision
         self.rect.y += self.y_change # Apply changes
+        self.block_collisions('y') # Checks for block's collision
 
         self.x_change = 0 # Reset variables
         self.y_change = 0 # Reset variables
+
+    def block_collisions(self, axis: str):
+        """
+        This will check if the player collides with any block, if so
+            the player will be correctly replaced outside the
+            block's collider
+
+        :param axis: The axis to check, either x or y
+        """
+        hits = pygame.sprite.spritecollide(self, self.game.blocks, False)
+        if hits :
+            if axis == 'x':
+                if self.x_change > 0:
+                    self.rect.x = hits[0].rect.left - self.width
+                if self.x_change < 0:
+                    self.rect.x = hits[0].rect.right
+
+            if axis == 'y':
+                if self.y_change > 0:
+                    self.rect.y = hits[0].rect.top - self.height
+                if self.y_change < 0:
+                    self.rect.y = hits[0].rect.bottom
+
 
     def movements(self):
         """
@@ -102,7 +130,6 @@ class Block(pygame.sprite.Sprite):
     """
     def __init__(self, game, x: int, y: int):
         """
-
         :param game: The game object that this block belongs to
         :param x: The initial x coordinate of the block
         :param y: The initial y coordinate of the block
@@ -117,8 +144,32 @@ class Block(pygame.sprite.Sprite):
         self.width = TILESIZE
         self.height = TILESIZE
 
-        self.image = pygame.Surface([self.width, self.height])
-        self.image.fill(GRAY)
+        # Check ./game.py:18 to remove the comment on this part
+        # self.image = self.game.terrain_spritesheet.get_sprite(positionX, positionY, self.width, self.height)
+
+        self.image = pygame.Surface([self.width, self.height]) # Temporary
+        self.image.fill(BROWN) # Temporary
+
+        self.rect = self.image.get_rect()
+        self.rect.x = self.x
+        self.rect.y = self.y
+
+
+class Ground(pygame.sprite.Sprite):
+    def __init__(self, game, x: int, y: int):
+        self.game = game
+        self._layer = GROUND_LAYER
+        self.groups = self.game.all_sprites
+        pygame.sprite.Sprite.__init__(self, self.groups)
+
+        self.x = x * TILESIZE
+        self.y = y * TILESIZE
+        self.width = TILESIZE
+        self.height = TILESIZE
+
+        # self.image = self.game.terrain_spritesheet.get_sprite(posX, posY, self.width, self.height)
+        self.image = pygame.Surface([self.width, self.height]) # Temporary
+        self.image.fill(GREEN) # Temporary
 
         self.rect = self.image.get_rect()
         self.rect.x = self.x

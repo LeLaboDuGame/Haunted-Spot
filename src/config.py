@@ -9,8 +9,9 @@ PLAYER_SIZE = 48
 PLAYER_SPEED = 3
 
 # Layers
-PLAYER_LAYER = 2
-BLOCK_LAYER = 1
+PLAYER_LAYER = 3
+BLOCK_LAYER = 2
+GROUND_LAYER = 1
 
 # Colors
 BLACK = (0, 0, 0)
@@ -20,6 +21,8 @@ RED = (255, 0, 0)
 GREEN = (0, 255, 0)
 BLUE = (0, 0, 255)
 YELLOW = (255, 255, 0)
+PURPLE = (255, 0, 200)
+BROWN = (139, 69, 19)
 
 
 # Tilemap

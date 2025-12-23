@@ -14,17 +14,18 @@ class Game:
         self.running = True
 
         # Spritesheets - This part will be working after getting the tilesets
-        # self.character_spritesheet = Spritesheet("../resources/textures/Sprites/spritesheet.png")
-        # self.terrain_spritesheet = Spritesheet("../resources/textures/Map/terrain.png")
+        # self.character_spritesheet = Spritesheet("path/to/spritesheet.png")
+        # self.terrain_spritesheet = Spritesheet("path/to/terrain/tileset.png")
 
-    def loadTileMap(self) -> None:
+    def load_tile_map(self) -> None:
         """
         This is a function that will take the <tilemap> from ./config.py
-            and will check IDs of the tiles/objects to create instances
-            of them in the game.
+            and will check the IDs of the tiles/objects to create
+            instances of them in the game.
         """
         for i, row in enumerate(tilemap):
             for j, column in enumerate(row):
+                Ground(self, j, i) # This is to fill the whole map with a default ground tile, it can be changed if needed, we will create multiple <tilemap> for each layer in ./config.py.
                 if column == 'W':
                     Block(self, j, i)
                 if column == 'P':
@@ -41,7 +42,7 @@ class Game:
         self.entities = pygame.sprite.LayeredUpdates()
         self.attacks = pygame.sprite.LayeredUpdates()
 
-        self.loadTileMap()
+        self.load_tile_map()
 
     def events(self):
         """
@@ -64,7 +65,7 @@ class Game:
         """
         This will draw the game & sprites on the screen
         """
-        self.screen.fill(WHITE)
+        self.screen.fill(BLACK)
         self.all_sprites.draw(self.screen)
         self.clock.tick(FPS)
         pygame.display.update()
