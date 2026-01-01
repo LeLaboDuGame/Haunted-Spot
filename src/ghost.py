@@ -1,17 +1,15 @@
-from time import sleep
-
 import pygame
 from config import *
 from sprites import *
 import math
-import random
+
 
 class Ghost(pygame.sprite.Sprite):
     def __init__(self, game, x: int, y: int):
 
         self.game = game
         self._layer = PLAYER_LAYER
-        self.groups = game.all_sprites
+        self.groups = game.all_sprites, game.entities
         pygame.sprite.Sprite.__init__(self, self.groups)
 
         self.x = x
@@ -24,14 +22,13 @@ class Ghost(pygame.sprite.Sprite):
         self.height = GHOST_SIZE
 
         self.vision_radius = 150
-        self.LOS = bool
         self.state = "IDLE"
         self.speed = 1
 
 
         # ////////////////////////////////////////////////////////////////////// temp
 
-        image_to_load = pygame.surface.Surface([self.width, self.height])  # Temporary to replace the non-existent image
+        image_to_load = pygame.Surface([self.width, self.height])  # Temporary to replace the non-existent image
         image_to_load.fill(PURPLE)  # Temporary
         self.image = pygame.Surface([self.width, self.height])  # Temporary
         self.image.blit(image_to_load, (0, 0))  # Temporary
@@ -44,16 +41,13 @@ class Ghost(pygame.sprite.Sprite):
 
         self.pos = pygame.math.Vector2(self.rect.center)
 
-        self.facing = "down"
+
 
     def update(self):
 
         player = self.game.player1
 
-        self.rect.x += self.x_change  # Apply changes
-        self.block_collisions('x')  # Checks for block's collision
-        self.rect.y += self.y_change  # Apply changes
-        self.block_collisions('y')  # Checks for block's collision
+
 
         if self.check_los(player):
             self.state = "CHASE"
@@ -62,6 +56,11 @@ class Ghost(pygame.sprite.Sprite):
 
         if self.state == "CHASE":
             self.chase(player)
+
+        self.rect.x += self.x_change  # Apply changes
+        self.block_collisions('x')  # Checks for block's collision
+        self.rect.y += self.y_change  # Apply changes
+        self.block_collisions('y')  # Checks for block's collision
 
         self.x_change = 0  # Reset variables
         self.y_change = 0  # Reset variables
@@ -93,21 +92,24 @@ class Ghost(pygame.sprite.Sprite):
                 if self.y_change < 0:
                     self.rect.y = hits[0].rect.bottom
 
+
     def check_los(self, target):
         start = pygame.math.Vector2(self.rect.center)
         end = pygame.math.Vector2(target.rect.center)
 
-        if start.distance_to(end) < self.vision_radius:
-            return False
+        return start.distance_to(end) <= self.vision_radius  # if in radius TRUE -> CHASE otherwise FALSE
 
-        return True
 
     def chase(self, player):
-        vec_direction = player.pos - self.pos
+        vec_direction = pygame.math.Vector2(
+            player.rect.centerx - self.rect.centerx,
+            player.rect.centery - self.rect.centery
+        )
+
         if vec_direction.length() == 0:
             return
 
         vec_direction = vec_direction.normalize()
-        self.pos += vec_direction * self.speed
-        self.rect.center = (int(self.pos.x), int(self.pos.y))  # self.pos
+        self.x_change = vec_direction.x * self.speed
+        self.y_change = vec_direction.y * self.speed
 
