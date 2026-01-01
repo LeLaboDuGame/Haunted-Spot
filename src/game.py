@@ -1,6 +1,7 @@
 import pygame
 from config import *
 from sprites import *
+from ghost import *
 import sys
 
 class Game:
@@ -12,6 +13,8 @@ class Game:
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
         self.clock = pygame.time.Clock()
         self.running = True
+
+
 
         # Spritesheets - This part will be working after getting the tilesets
         # self.character_spritesheet = Spritesheet("path/to/spritesheet.png")
@@ -29,7 +32,9 @@ class Game:
                 if column == 'W':
                     Block(self, j, i)
                 if column == 'P':
-                    Player(self, j, i)
+                    self.player1 = Player(self, j, i)  # need access of player for ghost
+                if column == 'G':
+                    Ghost(self, j, i)  # spawn ghost
 
     def new(self):
         """

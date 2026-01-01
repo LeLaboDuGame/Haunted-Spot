@@ -33,7 +33,9 @@ tilemap = [
     "W...W.....W....W",
     "W...W...P.W....W",
     "W.........W....W",
-    "W...WWWWWWW....W",
+    "W...WWWWWWW..G.W",   # ghost here
     "W..............W",
     "WWWWWWWWWWWWWWWW"
 ]
+
+GHOST_SIZE = 32  # square 32x32

@@ -66,6 +66,7 @@ class Player(pygame.sprite.Sprite):
         self.rect.y = self.y * TILESIZE
 
         self.facing = "down"
+        self.pos = pygame.math.Vector2(self.rect.center)  # just to get the pos
 
     def update(self):
         """
@@ -174,3 +175,5 @@ class Ground(pygame.sprite.Sprite):
         self.rect = self.image.get_rect()
         self.rect.x = self.x
         self.rect.y = self.y
+
+
