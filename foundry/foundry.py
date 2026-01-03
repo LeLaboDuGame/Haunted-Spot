@@ -76,17 +76,17 @@ class SideMenu:
 
     def on_toggle_randomize(self):
         self.randomize_rot = not self.randomize_rot
-        self.toggle_randomize_rot_btn.text = f"Randomize ({'Yes' if self.randomize_rot else 'No'})"
+        self.toggle_randomize_rot_btn.content = f"Randomize ({'Yes' if self.randomize_rot else 'No'})"
 
     def on_toggle_rotate(self):
         self.rot += 90
         if self.rot == 360:
             self.rot = 0
-        self.toggle_rotate_tile_btn.text = f"Rotate ({self.rot}°)"
+        self.toggle_rotate_tile_btn.content = f"Rotate ({self.rot}°)"
 
     def on_toggle_fill(self):
         self.fill = not self.fill
-        self.toggle_fill_btn.text = f"Fill ({'Yes' if self.fill else 'No'})"
+        self.toggle_fill_btn.content = f"Fill ({'Yes' if self.fill else 'No'})"
 
     def on_tile_click(self, tile_id):
         self.actual_tile_id = tile_id
@@ -189,7 +189,6 @@ class Foundry:
                 self.init_offset = self.offset
                 self.mods_status["middle_mouse"] = True
             if event.button == 3:
-                self.fdconfig.next_tile()
                 self.mods_status["right_mouse"] = True
 
         if event.type == pygame.MOUSEBUTTONUP:
@@ -322,6 +321,8 @@ class Foundry:
 
                 self.on_event(event)
 
+            self.fdconfig.actual_tiles = self.side_menu.actual_tile_id # Set the actual tile to the one on the sidemenu
+
             if self.mods_status["left_mouse"]:
                 # check if on the bound of the grid
                 if 0 <= mouse_on_grid_pos.x < self.grid_size[0] and 0 <= mouse_on_grid_pos.y < self.grid_size[1]:
@@ -340,6 +341,7 @@ class Foundry:
                         can_fill = False
             else:
                 can_fill = True
+
 
             self.screen.fill("black")
             self.grid_surface.fill((0, 0, 0, 0))  # background transparent
