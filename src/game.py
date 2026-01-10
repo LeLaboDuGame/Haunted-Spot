@@ -34,7 +34,7 @@ class Game:
                 if column == 'P':
                     self.player1 = Player(self, j, i)  # need access of player for ghost
                 if column == 'G':
-                    Ghost(self, j, i)  # spawn ghost
+                    self.ghost1 = Ghost(self, j, i)  # spawn ghost
 
     def new(self):
         """
@@ -72,6 +72,7 @@ class Game:
         """
         self.screen.fill(BLACK)
         self.all_sprites.draw(self.screen)
+        self.ghost1.draw(self.screen)  # DEBUGGING GHOST
         self.clock.tick(FPS)
         pygame.display.update()
 
