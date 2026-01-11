@@ -1,13 +1,14 @@
 import random
 import socket
 import subprocess
+import threading
 from warnings import warn
 
 import pygame.image
 from colorama.ansi import Fore, Back, Style
 from pyreverb.reverb import ReverbManager, start_distant, stop_subprocess, client_event_registry
 from pyreverb.reverb_kernel import Client
-
+from src.game import start_game
 from src.ui import *
 
 COLOR_STYLE_BTN = ("white", (13, 19, 33, 0), "light grey", (62, 92, 118, 0), (100, 100, 100), (29, 45, 68, 0))
@@ -35,6 +36,10 @@ TITLE_FONT = pygame.font.Font(TITLE_FONT_PATH, 60)
 
 PORT = 8080
 
+@client_event_registry.on_event("server_start_the_game")
+def on_server_start_the_game(clt: socket.socket):
+    Launcher.is_launched = False
+    Launcher.launch_the_game = True
 
 def resize_center(rect: pygame.Rect, reference_rect: pygame.Rect, width: int = None, height: int = None):
     if width is None:
@@ -386,7 +391,9 @@ class HostMenu(Menu):
         self.players_pseudo_text.set_text("")
 
     def on_start_game_btn(self):
-        print("STARTING THE GAME !")
+        print("Starting the game...")
+        self.client.send("start_game")
+
 
     def handle_event(self, event):
         super().handle_event(event)
@@ -407,7 +414,7 @@ class HostMenu(Menu):
 
 class Launcher:
     is_launched = False
-
+    launch_the_game = False
     def __init__(self, screen_size=(1280, 720)):
         self.screen_size = screen_size
         self.clock = pygame.time.Clock()
@@ -430,6 +437,12 @@ class Launcher:
     def start(self):
         """
         Call to start the Launcher
+        """
+        self._main()
+
+    def _main(self):
+        """
+        Main loop of the Launcher
         """
         Launcher.is_launched = True
 
@@ -463,6 +476,9 @@ class Launcher:
             pygame.display.flip()
         pygame.quit()
         Launcher.print_launcher("Goodbye! See you later!")
+
+        if Launcher.launch_the_game:
+            threading.Thread(target=start_game).start()
 
 
 launcher = Launcher()

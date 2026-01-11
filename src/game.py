@@ -1,6 +1,6 @@
 import pygame
-from config import *
-from sprites import *
+from src.config import *
+from src.sprites import *
 import sys
 
 class Game:
@@ -12,6 +12,13 @@ class Game:
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
         self.clock = pygame.time.Clock()
         self.running = True
+
+        self.all_sprites = pygame.sprite.LayeredUpdates()
+        self.blocks = pygame.sprite.LayeredUpdates()
+        self.entities = pygame.sprite.LayeredUpdates()
+        self.attacks = pygame.sprite.LayeredUpdates()
+
+        self.load_tile_map()
 
         # Spritesheets - This part will be working after getting the tilesets
         # self.character_spritesheet = Spritesheet("path/to/spritesheet.png")
@@ -35,14 +42,6 @@ class Game:
         """
         Starts a new game
         """
-        self.playing = True
-
-        self.all_sprites = pygame.sprite.LayeredUpdates()
-        self.blocks = pygame.sprite.LayeredUpdates()
-        self.entities = pygame.sprite.LayeredUpdates()
-        self.attacks = pygame.sprite.LayeredUpdates()
-
-        self.load_tile_map()
 
     def events(self):
         """
@@ -51,7 +50,6 @@ class Game:
         """
         for events in pygame.event.get():
             if events.type == pygame.QUIT:
-                self.playing = False
                 self.running = False
 
     def update(self):
@@ -74,7 +72,7 @@ class Game:
         """
         Game loop - Calling all functions to run the game
         """
-        while self.playing:
+        while self.running:
             self.events()
             self.update()
             self.draw()
@@ -82,8 +80,8 @@ class Game:
 
     def game_over(self):
         """
-        This will make a player leave the game after loosing
-            and will show a game over screen
+        This will make a player leave the game after losing
+            and will show a game over the screen
         """
         pass
 
@@ -95,12 +93,14 @@ class Game:
         pass
 
 
-game = Game()
-game.intro_screen()
-game.new()
-while game.running:
-    game.main()
-    game.game_over()
+def start_game():
+    game = Game()
+    game.intro_screen()
+    game.new()
+    while game.running:
+        game.main()
+        game.game_over()
 
-pygame.quit()
-sys.exit()
+    pygame.quit()
+    sys.exit()
+

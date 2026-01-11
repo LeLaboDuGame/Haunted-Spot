@@ -12,7 +12,7 @@ pyreverb.reverb.PATH_LOG = "./logs/"
 
 is_server_running = True
 is_the_game_start = False
-first_client: socket.socket = None
+host_client: socket.socket = None
 
 
 class RoomManager:
@@ -51,9 +51,9 @@ rm = RoomManager()
 
 @server_event_registry.on_event("joining_server")
 def on_joining_server(clt: socket.socket):
-    global first_client
-    if not first_client:
-        first_client = clt
+    global host_client
+    if not host_client:
+        host_client = clt
     i = 1
     while True:
         pseudo = f"Player {i}"
@@ -70,7 +70,7 @@ def on_joining_server(clt: socket.socket):
 def on_client_disconnecting(clt: socket.socket, *args):
     pseudo = rm.get_pseudo_by_socket(clt)
     rm.remove_player(pseudo)
-    if clt == first_client:
+    if clt == host_client:
         global is_server_running
         is_server_running = False
         print("First player connected defined has the host disconnected! Closing the server!")
@@ -86,6 +86,17 @@ def on_player_change_pseudo(clt: socket.socket, pseudo: str):
         rm.change_pseudo(rm.get_pseudo_by_socket(clt), pseudo)
         ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", rm.list_players_pseudo())
 
+@server_event_registry.on_event("start_game")
+def on_start_game(clt: socket.socket):
+    # Check if the client is the host
+    if clt == host_client:
+        print("Starting the game!")
+        global is_the_game_start
+        is_the_game_start = True
+        ReverbManager.REVERB_CONNECTION.send_to_all("server_start_the_game")
+    else:
+        print("Only the host can start the game!")
+        ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "Only the host can start the game!")
 
 if __name__ == "__main__":
     try:
