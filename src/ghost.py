@@ -194,14 +194,14 @@ class Ghost(pygame.sprite.Sprite):
 
         #RAYCASTING
         pos = start.copy()
-        while pos.distance_to(start) < self.vision_radius :
+        while pos.distance_to(start) < distance :
 
-            #Wall collision
+            # Wall collision
             for block in self.game.blocks:
                 if block.rect.collidepoint(pos):
                     return False
 
-            #Player reached ?
+            # Player reached ?
             if self.game.player1.rect.collidepoint(pos) :
                 return True
 
