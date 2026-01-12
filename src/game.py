@@ -1,47 +1,27 @@
 import pygame
-from src.config import *
+from pyreverb.reverb import ReverbManager
+from src.entities.player import Player
 from src.sprites import *
-import sys
 
-class Game:
+from src.tilesmanager import TilesManager
+
+
+class GameRenderer:
     """
     This class will handle the core of the game.
     """
+
     def __init__(self):
         pygame.init()
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
         self.clock = pygame.time.Clock()
         self.running = True
 
-        self.all_sprites = pygame.sprite.LayeredUpdates()
-        self.blocks = pygame.sprite.LayeredUpdates()
-        self.entities = pygame.sprite.LayeredUpdates()
-        self.attacks = pygame.sprite.LayeredUpdates()
-
-        self.load_tile_map()
+        TilesManager.load_tile_map()
 
         # Spritesheets - This part will be working after getting the tilesets
         # self.character_spritesheet = Spritesheet("path/to/spritesheet.png")
         # self.terrain_spritesheet = Spritesheet("path/to/terrain/tileset.png")
-
-    def load_tile_map(self) -> None:
-        """
-        This is a function that will take the <tilemap> from ./config.py
-            and will check the IDs of the tiles/objects to create
-            instances of them in the game.
-        """
-        for i, row in enumerate(tilemap):
-            for j, column in enumerate(row):
-                Ground(self, j, i) # This is to fill the whole map with a default ground tile, it can be changed if needed, we will create multiple <tilemap> for each layer in ./config.py.
-                if column == 'W':
-                    Block(self, j, i)
-                if column == 'P':
-                    Player(self, j, i)
-
-    def new(self):
-        """
-        Starts a new game
-        """
 
     def events(self):
         """
@@ -57,14 +37,14 @@ class Game:
         This will update the game by calling the update function
             of each sprite in the game.
         """
-        self.all_sprites.update()
+        TilesManager.ALL_SPRITES_GROUP.update()
 
     def draw(self):
         """
         This will draw the game & sprites on the screen
         """
-        self.screen.fill(BLACK)
-        self.all_sprites.draw(self.screen)
+        self.screen.fill("black")
+        TilesManager.ALL_SPRITES_GROUP.draw(self.screen)
         self.clock.tick(FPS)
         pygame.display.update()
 
@@ -83,24 +63,25 @@ class Game:
         This will make a player leave the game after losing
             and will show a game over the screen
         """
-        pass
+        print("You are dead.")
 
     def intro_screen(self):
         """
         This will display the intro screen and the loading screen just after the launcher,
             the first function to be executed when creating a new game.
         """
-        pass
+        print("\n\n"
+              "##### Nameless Squad present ##### \n\n")
 
 
 def start_game():
-    game = Game()
+    print("Starting the game...")
+
+    game = GameRenderer()
     game.intro_screen()
-    game.new()
     while game.running:
         game.main()
         game.game_over()
 
     pygame.quit()
-    sys.exit()
-
+    print("Game close. See you soon :)")

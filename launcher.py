@@ -2,11 +2,12 @@ import random
 import socket
 import subprocess
 import threading
+import time
 from warnings import warn
 
 import pygame.image
 from colorama.ansi import Fore, Back, Style
-from pyreverb.reverb import ReverbManager, start_distant, stop_subprocess, client_event_registry
+from pyreverb.reverb import ReverbManager, start_distant, stop_subprocess, client_event_registry, ReverbSide
 from pyreverb.reverb_kernel import Client
 from src.game import start_game
 from src.ui import *
@@ -261,11 +262,17 @@ class PlayMenu(Menu):
             self.connection_btn.callback_pressed = self.on_quit_serv
             self.btn_groups.add(self.change_pseudo_btn)
 
+        ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
+        ReverbManager.REVERB_CONNECTION = self.client
+
     def on_quit_serv(self):
         if self.client.is_connected:
             self.client.disconnect()
         self.connection_btn.text = "Connect"
         self.connection_btn.callback_pressed = self.on_connect_btn
+
+        ReverbManager.REVERB_SIDE = None
+        ReverbManager.REVERB_CONNECTION = None
 
     def handle_event(self, event):
         super().handle_event(event)
@@ -373,6 +380,9 @@ class HostMenu(Menu):
                 self.error_text.set_text("CONNECTION ERROR! (go back and click on the host btn again)")
                 self.error_text.set_reset_time(5)
 
+        ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
+        ReverbManager.REVERB_CONNECTION = self.client
+
         # wait 1 sec into a thread to avoid the main thread to freez
         threading.Thread(target=wait_the_connection).start()
 
@@ -389,6 +399,9 @@ class HostMenu(Menu):
         self.error_text.set_text("")
         self.pseudo_input_field.text = "Player 0"
         self.players_pseudo_text.set_text("")
+
+        ReverbManager.REVERB_SIDE = None
+        ReverbManager.REVERB_CONNECTION = None
 
     def on_start_game_btn(self):
         print("Starting the game...")
@@ -479,6 +492,8 @@ class Launcher:
 
         if Launcher.launch_the_game:
             threading.Thread(target=start_game).start()
+            print("OK")
+            time.sleep(1)
 
 
 launcher = Launcher()
