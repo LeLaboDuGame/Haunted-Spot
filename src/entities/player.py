@@ -1,25 +1,23 @@
 import pygame
 from pygame import Vector2
 from pyreverb.reverb import *
+
 from src.config import *
 from src.tilesmanager import TilesManager
 
 
 @ReverbManager.reverb_object_attribute
-class Player(ReverbObject, pygame.sprite.Sprite):
+class Player(ReverbObject):
     """
     This class is a player object that will handle all player's functionalities
     """
 
-    def __init__(self, pos=(200, 100), belonging_membership: int = None):
+    def __init__(self, pos, belonging_membership: int = None):
         """
         :param x: The initial x coordinate of the player's position
         :param y: The initial y coordinate of the player's position
         """
         print(f"{pos=}")
-        self._layer = PLAYER_LAYER
-        self.groups = TilesManager.ALL_SPRITES_GROUP, TilesManager.ENTITIES_GROUP
-        pygame.sprite.Sprite.__init__(self, *self.groups)
 
         self.pos = SyncVar(pos)
         self.size = Vector2(PLAYER_SIZE, PLAYER_SIZE)
@@ -27,16 +25,6 @@ class Player(ReverbObject, pygame.sprite.Sprite):
         # Check ./game.py:17 to remove the comment on this part
         # image_to_load = self.game.character_spritesheet.get_sprite(positionX, positionY, self.width, self.height)
 
-        self.image = None
-        self.rect = pygame.Rect(0, 0, PLAYER_SIZE, PLAYER_SIZE)
-        self.rect.x = self.pos.get()[0]
-        self.rect.y = self.pos.get()[1]
-
-        self.facing = "down"
-
-        super().__init__(self.pos, belonging_membership=belonging_membership)
-
-    def on_init_from_client(self):
         image_to_load = pygame.surface.Surface(
             [self.size.x, self.size.y])  # Temporary to replace the non-existent image
         image_to_load.fill("gray")  # Temporary
@@ -47,13 +35,27 @@ class Player(ReverbObject, pygame.sprite.Sprite):
         self.rect.x = self.pos.get()[0]
         self.rect.y = self.pos.get()[1]
 
+        self.facing = "down"
+
+        super().__init__(self.pos, belonging_membership=belonging_membership)
+
+    def on_init_from_client(self):
+        self.update()
+
     def update(self):
         """
         This will update the player (position, sprite, etc...)
         """
-        self.movements()  # Take movements in consideration
+        while self.is_alive:
+            self.movements()  # Take movements in consideration
+            self.update_rect()
+            time.sleep(1 / FPS)
 
-    def block_collisions(self, new_pos: Vector2):
+    def update_rect(self):
+        self.rect.x = self.pos.get()[0]
+        self.rect.y = self.pos.get()[1]
+
+    def block_collisions(self, actual_pos: Vector2, movement: Vector2):
         """
         This will check if the player collides with any block, if so
             the player will be correctly replaced outside the
@@ -63,19 +65,43 @@ class Player(ReverbObject, pygame.sprite.Sprite):
 
         :param new_pos: The expected position of the player, to check if it's colliding with a block.
         """
-        hits = pygame.sprite.spritecollide(self, TilesManager.BLOCKS_GROUP, False)
-        if hits:
-            if new_pos.x > 0:
-                new_pos.x = hits[0].rect.left - self.size.x
-            else:
-                new_pos.x = hits[0].rect.right
 
-            if new_pos.y > 0:
-                new_pos.y = hits[0].rect.top - self.size.y
-            else:
-                new_pos.y = hits[0].rect.bottom
+        # X Axis
+        new_pos = actual_pos + movement
+        self.rect.x = int(new_pos.x)
 
-            self.pos.set(tuple(new_pos))
+        hits = [
+            block for block in TilesManager.BLOCKS_GROUP
+            if self.rect.colliderect(block.rect)
+        ]
+
+        for hit in hits:
+            if movement.x > 0:
+                self.rect.right = hit.rect.left
+            elif movement.x < 0:
+                self.rect.left = hit.rect.right
+
+            new_pos.x = self.rect.x
+
+
+        # Y Axis
+        self.rect.y = int(new_pos.y)
+
+        hits = [
+            block for block in TilesManager.BLOCKS_GROUP
+            if self.rect.colliderect(block.rect)
+        ]
+
+        for hit in hits:
+            if movement.y > 0:
+                self.rect.bottom = hit.rect.top
+            elif movement.y < 0:
+                self.rect.top = hit.rect.bottom
+
+            new_pos.y = self.rect.y
+
+
+        self.pos.set(tuple(new_pos))
 
     def allow_movement(self, changed_pos: tuple[int, int]):
         """
@@ -85,11 +111,13 @@ class Player(ReverbObject, pygame.sprite.Sprite):
         :param changed_pos: A tuple of the coordinates to add or remove to the player to make it move
                             depending on its input.
         """
-        self.block_collisions(Vector2(self.pos.get()) + changed_pos)
+        self.update_rect()
+        self.block_collisions(Vector2(self.pos.get()), Vector2(changed_pos))
+        self.update_rect()
 
     def movements(self):
         """
-        This will check for pressed keys and take in consideration the movements implied
+        This will check for pressed keys and take into consideration the movements implied
         """
         if self.is_owner():
             changed_pos = Vector2(0, 0)

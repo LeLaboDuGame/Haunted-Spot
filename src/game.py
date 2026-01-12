@@ -1,8 +1,10 @@
-import pygame
+import socket
+
 from pyreverb.reverb import ReverbManager
+from pyreverb.reverb_kernel import client_event_registry
+
 from src.entities.player import Player
 from src.sprites import *
-
 from src.tilesmanager import TilesManager
 
 
@@ -10,12 +12,12 @@ class GameRenderer:
     """
     This class will handle the core of the game.
     """
+    running = True
 
     def __init__(self):
         pygame.init()
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
         self.clock = pygame.time.Clock()
-        self.running = True
 
         TilesManager.load_tile_map()
 
@@ -30,7 +32,7 @@ class GameRenderer:
         """
         for events in pygame.event.get():
             if events.type == pygame.QUIT:
-                self.running = False
+                GameRenderer.running = False
 
     def update(self):
         """
@@ -45,6 +47,11 @@ class GameRenderer:
         """
         self.screen.fill("black")
         TilesManager.ALL_SPRITES_GROUP.draw(self.screen)
+
+        # Draw players
+        for p in ReverbManager.get_all_ro_by_type(Player):
+            self.screen.blit(p.image, p.rect)
+
         self.clock.tick(FPS)
         pygame.display.update()
 
@@ -52,7 +59,7 @@ class GameRenderer:
         """
         Game loop - Calling all functions to run the game
         """
-        while self.running:
+        while GameRenderer.running:
             self.events()
             self.update()
             self.draw()
@@ -71,7 +78,13 @@ class GameRenderer:
             the first function to be executed when creating a new game.
         """
         print("\n\n"
-              "##### Nameless Squad present ##### \n\n")
+              "##### Nameless Squad present #####\n\n")
+
+
+@client_event_registry.on_event("server_close_the_game")
+def on_server_close_the_game(clt: socket.socket):
+    print("Server close the game!")
+    GameRenderer.running = False
 
 
 def start_game():
@@ -79,9 +92,15 @@ def start_game():
 
     game = GameRenderer()
     game.intro_screen()
-    while game.running:
+    GameRenderer.running = True
+    ReverbManager.REVERB_CONNECTION.send("game_ready")  # Send game-ready event to the server
+    while GameRenderer.running:
         game.main()
         game.game_over()
 
     pygame.quit()
+    if ReverbManager.IS_HOST:
+        ReverbManager.REVERB_CONNECTION.send("host_close_the_game")
+
+    ReverbManager.REVERB_CONNECTION.disconnect()
     print("Game close. See you soon :)")

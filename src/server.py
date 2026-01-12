@@ -1,15 +1,16 @@
-import os
+import random
 import socket
 import sys
 import time
-import random
+
 import pyreverb.reverb
 from pygame import Vector2
 from pyreverb.reverb import ReverbManager, ReverbSide
 from pyreverb.reverb_kernel import server_event_registry, Server
+
+from src.config import *
 from src.entities.player import Player
 from src.game import TilesManager
-from src.config import *
 
 TICK_RATE = 60
 pyreverb.reverb.PATH_LOG = "./logs/"
@@ -17,6 +18,8 @@ pyreverb.reverb.PATH_LOG = "./logs/"
 is_server_running = True
 is_the_game_start = False
 host_client: socket.socket = None
+
+client_ready_dict = {}
 
 
 class RoomManager:
@@ -110,6 +113,9 @@ def on_player_change_pseudo(clt: socket.socket, pseudo: str):
 
 @server_event_registry.on_event("start_game")
 def on_start_game(clt: socket.socket):
+    global client_ready_dict
+    client_ready_dict = dict(zip(ReverbManager.REVERB_CONNECTION.clients.values(), [False] * len(ReverbManager.REVERB_CONNECTION.clients)))
+
     global is_the_game_start
     if not is_the_game_start:
         # Check if the client is the host
@@ -122,6 +128,23 @@ def on_start_game(clt: socket.socket):
             ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "Only the host can start the game!")
 
 
+@server_event_registry.on_event("game_ready")
+def on_game_ready(clt: socket.socket):
+    client_ready_dict[clt] = True
+    print(f"Client {clt.getpeername()[0]} is ready!")
+
+
+@server_event_registry.on_event("host_close_the_game")
+def on_host_close_the_game(clt: socket.socket):
+    if host_client == clt:
+        ReverbManager.REVERB_CONNECTION.send_to_all("server_close_the_game")
+        global is_server_running
+        is_server_running = False
+        print("Host player disconnected! Closing the server!")
+    else:
+        print("Only the host can close the game!")
+
+
 def choose_random_pos(tile=".") -> tuple[int, int]:
     x, y = random.randint(0, len(TILEMAP[0])), random.randint(0, len(TILEMAP))
     while TILEMAP[y][x] != tile:
@@ -132,10 +155,14 @@ def choose_random_pos(tile=".") -> tuple[int, int]:
 
 def on_game_start():
     """
-    Call one time on the start of the game.
+    Call one time at the start of the game.
     """
     print("Loading tiles...")
     TilesManager.load_tile_map()
+
+    print("Waiting to everyone to be ready...")
+    while not all(client_ready_dict.values()):
+        time.sleep(1 / TICK_RATE)
 
     print("Spawning players...")
     # Spawn a player for each client
