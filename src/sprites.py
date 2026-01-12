@@ -68,6 +68,8 @@ class Player(pygame.sprite.Sprite):
         self.facing = "down"
         self.pos = pygame.math.Vector2(self.rect.center)  # just to get the pos
 
+
+
     def update(self):
         """
         This will update the player (position, sprite, etc...)
@@ -79,8 +81,15 @@ class Player(pygame.sprite.Sprite):
         self.rect.y += self.y_change # Apply changes
         self.block_collisions('y') # Checks for block's collision
 
+
+
         self.x_change = 0 # Reset variables
         self.y_change = 0 # Reset variables
+
+
+
+
+
 
     def block_collisions(self, axis: str):
         """

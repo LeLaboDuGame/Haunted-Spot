@@ -23,11 +23,11 @@ class Ghost(pygame.sprite.Sprite):
         self.width = GHOST_SIZE
         self.height = GHOST_SIZE
 
-        self.vision_radius = 250
+        self.vision_radius = 200
         self.vision_angle = 60  # degree ( cone angle  )
         self.facing = pygame.math.Vector2(1, 0) # FACING RIGHT
         self.state = "IDLE"
-        self.speed = 1
+        self.speed = 2
 
 
         # ////////////////////////////////////////////////////////////////////// temp
@@ -42,35 +42,58 @@ class Ghost(pygame.sprite.Sprite):
         self.rect.y = self.y * TILESIZE
 
         # //////////////////////////////////////////////////////////////////////
-        #RAYCASTING
-        self.step_size = 10
+        # CHASE
+        self.max_speed = 300  # fast at start (px/sec)
+        self.min_speed = 60  # slow before giving up
+        self.current_speed = 0
 
-
-
+        self.chase_timer = 0
+        self.chase_duration = 5000  # 7 seconds
 
     def update(self):
         """
         Behavior of the ghost : 2 phases
 
         -Roam / Idle : will wander around the map
-        -Chase : will chase the player seen
+        -Chase : will chase the player seen for 5 second degrading over time
 
         """
 
         player = self.game.player1
 
+        # decrease timer
 
 
-        if self.check_los(player):
+        if self.check_los(player) and self.state != "CHASE":
+
+
+            self.chase_timer = self.chase_duration
+            self.current_speed = self.max_speed
             self.state = "CHASE"
-        else :
-            self.state = "IDLE"
+
+
 
         if self.state == "CHASE":
+
+            # Decrease chase timer
+            self.chase_timer -= self.game.dt
+
+            t = max(self.chase_timer / self.chase_duration, 0)
+
+            self.current_speed = (
+                    self.min_speed + (self.max_speed - self.min_speed) * t
+            )
+
             self.chase(player)
 
             if self.x_change != 0 or self.y_change != 0:   #normalize the vector_facing if moving
                 self.facing = pygame.math.Vector2(self.x_change, self.y_change).normalize()
+
+            #END CHASE
+            if self.chase_timer <= 0:
+                self.state = "IDLE"
+                self.current_speed = 0
+
 
         self.rect.x += self.x_change  # Apply changes
         self.block_collisions('x')  # Checks for block's collision
@@ -103,41 +126,13 @@ class Ghost(pygame.sprite.Sprite):
         )
         #////////////////////////////////////
 
-        #DEBUGGING RAYCASTING
-        start = pygame.math.Vector2(self.rect.center)
-        end = pygame.math.Vector2(self.game.player1.rect.center)
-
-
-        direction = end - start
-        if direction.length() != 0:
-            direction = direction.normalize()
-
-        pos = start.copy()
-
-
 
         if self.state == "CHASE":
             pygame.draw.line(surface, PURPLE, self.rect.center, self.game.player1.rect.center, 1)
 
-
-            while pos.distance_to(start) < self.vision_radius:
-                pygame.draw.circle(surface, (255, 0, 0), pos, 5)
-
-                for block in self.game.blocks:
-
-                    if block.rect.collidepoint(pos):
-                        pygame.draw.circle(surface, (0, 0, 255), pos, 5) # WALL
-
-                        break
-
-                if self.game.player1.rect.collidepoint(pos):
-                    pygame.draw.circle(surface, (0, 255, 255), pos, 5) # PLAYER
-                    break
-
-                pos += direction * self.step_size
-
-
         #///////////////////////////////////////////
+
+
 
     def block_collisions(self, axis: str):
         """
@@ -147,19 +142,7 @@ class Ghost(pygame.sprite.Sprite):
 
         :param axis: The axis to check, either x or y
         """
-        hits = pygame.sprite.spritecollide(self, self.game.blocks, False)
-        if hits :
-            if axis == 'x':
-                if self.x_change > 0:
-                    self.rect.x = hits[0].rect.left - self.width
-                if self.x_change < 0:
-                    self.rect.x = hits[0].rect.right
-
-            if axis == 'y':
-                if self.y_change > 0:
-                    self.rect.y = hits[0].rect.top - self.height
-                if self.y_change < 0:
-                    self.rect.y = hits[0].rect.bottom
+        return
 
 
     def check_los(self, target):
@@ -192,23 +175,6 @@ class Ghost(pygame.sprite.Sprite):
         if abs(angle) >= self.vision_angle / 2 :
             return False
 
-        #RAYCASTING
-        pos = start.copy()
-        while pos.distance_to(start) < distance :
-
-            # Wall collision
-            for block in self.game.blocks:
-                if block.rect.collidepoint(pos):
-                    return False
-
-            # Player reached ?
-            if self.game.player1.rect.collidepoint(pos) :
-                return True
-
-            pos += to_target * self.step_size
-
-
-
         return True
 
 
@@ -235,6 +201,9 @@ class Ghost(pygame.sprite.Sprite):
             return
 
         vec_direction = vec_direction.normalize()
-        self.x_change = vec_direction.x * self.speed
-        self.y_change = vec_direction.y * self.speed
+
+        dt = self.game.dt / 1000 #ms into seconds
+
+        self.x_change = vec_direction.x * self.current_speed * dt
+        self.y_change = vec_direction.y * self.current_speed * dt
 

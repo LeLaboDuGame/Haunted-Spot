@@ -16,6 +16,8 @@ class Game:
 
 
 
+        self.dt = 0
+
         # Spritesheets - This part will be working after getting the tilesets
         # self.character_spritesheet = Spritesheet("path/to/spritesheet.png")
         # self.terrain_spritesheet = Spritesheet("path/to/terrain/tileset.png")
@@ -64,6 +66,8 @@ class Game:
         This will update the game by calling the update function
             of each sprite in the game.
         """
+        # self.player_was_seen = False  was for breadcrumb
+
         self.all_sprites.update()
 
     def draw(self):
@@ -73,7 +77,7 @@ class Game:
         self.screen.fill(BLACK)
         self.all_sprites.draw(self.screen)
         self.ghost1.draw(self.screen)  # DEBUGGING GHOST
-        self.clock.tick(FPS)
+
         pygame.display.update()
 
     def main(self):
@@ -81,6 +85,7 @@ class Game:
         Game loop - Calling all functions to run the game
         """
         while self.playing:
+            self.dt = self.clock.tick(FPS)  # 60 FPS
             self.events()
             self.update()
             self.draw()
