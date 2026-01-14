@@ -146,9 +146,9 @@ def on_host_close_the_game(clt: socket.socket):
 
 
 def choose_random_pos(tile=".") -> tuple[int, int]:
-    x, y = random.randint(0, len(TILEMAP[0])), random.randint(0, len(TILEMAP))
+    x, y = random.randint(0, len(TILEMAP[0]) - 1), random.randint(0, len(TILEMAP) - 1)
     while TILEMAP[y][x] != tile:
-        x, y = random.randint(0, len(TILEMAP[0])), random.randint(0, len(TILEMAP))
+        x, y = random.randint(0, len(TILEMAP[0]) - 1), random.randint(0, len(TILEMAP) - 1)
 
     return x, y
 
@@ -197,5 +197,6 @@ if __name__ == "__main__":
 
             ReverbManager.server_sync()
         serv.stop_server()
-    except:
-        pass
+    except BaseException as e:
+        print(f"An error occurred on the server: \n\n{e}")
+        raise e

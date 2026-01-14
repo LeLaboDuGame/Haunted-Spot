@@ -22,12 +22,12 @@ COLOR_STYLE_BTN_WITH_BG = ("white", (13, 19, 33, 255), "light grey", (62, 92, 11
 - text_click_color: The text color when the mouse click the btn
 - bg_click_color: The bg color when the mouse click the btn"""
 TITLE_COLOR = 102, 21, 21
-TITLE_FONT_PATH = "resources/fonts/unutterable-regular.ttf"
-NORMAL_FONT_PATH = "resources/fonts/black-pixel.ttf"
+TITLE_FONT_PATH = "assets/fonts/KiwiSoda.ttf"
+NORMAL_FONT_PATH = "assets/fonts/KiwiSoda.ttf"
 
 pygame.init()  # init pygame
 pygame.display.set_caption("Haunted Spot: Launcher")  # set the title
-pygame.display.set_icon(pygame.image.load("resources/textures/icons/launcher_logo.ico"))
+pygame.display.set_icon(pygame.image.load("assets/textures/icons/launcher_logo.ico"))
 
 TEXT_FONT = pygame.font.Font(NORMAL_FONT_PATH, 40)
 BIG_TEXT_FONT = pygame.font.Font(NORMAL_FONT_PATH, 45)
@@ -478,7 +478,7 @@ class Launcher:
                     Launcher.is_launched = False
 
             self.screen.fill("black")
-            image_bg = pygame.transform.scale(pygame.image.load("resources/textures/ui/main_menu_background"),
+            image_bg = pygame.transform.scale(pygame.image.load("assets/textures/ui/main_menu_background.png"),
                                               self.screen_size)
             self.screen.blit(image_bg, image_bg.get_rect())
 

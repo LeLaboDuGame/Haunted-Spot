@@ -116,7 +116,7 @@ class Foundry:
     COLOR_ID = [(0, 0, 0, 0), "white", "yellow", "orange", "red", "purple", "blue",  "cyan", "green"]
 
     def __init__(self, screen_size=(1280, 720), grid_size=(20, 20), fdconfigs_path="./config/",
-                 resources_path="./resources", saving_folder="./resources/rooms/"):
+                 resources_path="./assets", saving_folder="./assets/rooms/"):
         self.fdconfigs_path = fdconfigs_path
         self.resources_path = resources_path
         self.saving_folder = saving_folder
@@ -342,6 +342,6 @@ class Foundry:
 if __name__ == "__main__":
     foundry = Foundry(grid_size=(10, 10), screen_size=(1280, 720),
                       fdconfigs_path=f"{WORKING_DIR}/config/",
-                      resources_path=f"{WORKING_DIR}/../resources",
-                      saving_folder=f"{WORKING_DIR}/../resources/rooms/")
+                      resources_path=f"{WORKING_DIR}/../assets",
+                      saving_folder=f"{WORKING_DIR}/../assets/rooms/")
     foundry.start()

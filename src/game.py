@@ -5,7 +5,7 @@ from pyreverb.reverb_kernel import client_event_registry
 
 from src.entities.player import Player
 from src.sprites import *
-from src.tilesmanager import TilesManager
+from src.utils.tilesmanager import TilesManager
 
 
 class GameRenderer:
@@ -28,7 +28,7 @@ class GameRenderer:
     def events(self):
         """
         This will check for events happening and handle them.
-            For example, if we Quit the game it quits the game
+            For example, if we Quit the game, it quits the game
         """
         for events in pygame.event.get():
             if events.type == pygame.QUIT:

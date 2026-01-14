@@ -26,4 +26,3 @@ class TilesManager:
                     Block(x, y, TilesManager.ALL_SPRITES_GROUP, TilesManager.BLOCKS_GROUP)
                 else:
                     print(f"This tile is unknown! in ({x=}, {y=})")
-
