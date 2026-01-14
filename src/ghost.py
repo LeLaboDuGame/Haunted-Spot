@@ -27,7 +27,7 @@ class Ghost(pygame.sprite.Sprite):
         self.vision_angle = 60  # degree ( cone angle  )
         self.facing = pygame.math.Vector2(1, 0) # FACING RIGHT
         self.state = "IDLE"
-        self.speed = 2
+        self.speed = 2  # IDLE SPEED
 
 
         # ////////////////////////////////////////////////////////////////////// temp
@@ -43,12 +43,28 @@ class Ghost(pygame.sprite.Sprite):
 
         # //////////////////////////////////////////////////////////////////////
         # CHASE
-        self.max_speed = 300  # fast at start (px/sec)
-        self.min_speed = 60  # slow before giving up
+        self.max_speed = 6  # fast at start (px/sec)
+        self.min_speed = 2  # slow before giving up
         self.current_speed = 0
 
         self.chase_timer = 0
-        self.chase_duration = 5000  # 7 seconds
+        self.chase_duration = 300 # At 60 FPS 5sec = 300 Frames
+
+        # ROAMING
+        self.home_pos = pygame.math.Vector2(self.rect.center)
+
+        self.roam_radius = 120  # calm roaming radius
+        self.search_radius = 100  # after chase radius
+
+        self.roam_speed = 1
+        self.search_speed = 2
+
+        self.roam_node = None
+
+        self.search_timer = 0
+        self.search_duration = 1800  # at 60 FPS 30sec = 1800 frames
+
+
 
     def update(self):
         """
@@ -61,7 +77,8 @@ class Ghost(pygame.sprite.Sprite):
 
         player = self.game.player1
 
-        # decrease timer
+
+
 
 
         if self.check_los(player) and self.state != "CHASE":
@@ -72,13 +89,20 @@ class Ghost(pygame.sprite.Sprite):
             self.state = "CHASE"
 
 
+            self.search_timer = self.search_duration
+            self.roam_node = None
+
+
+        if self.check_los(player) :
+            self.last_player_pos = player.rect.center
+
 
         if self.state == "CHASE":
 
             # Decrease chase timer
-            self.chase_timer -= self.game.dt
+            self.chase_timer -= 1
 
-            t = max(self.chase_timer / self.chase_duration, 0)
+            t = max(self.chase_timer / self.chase_duration, 0) # time value in percentage
 
             self.current_speed = (
                     self.min_speed + (self.max_speed - self.min_speed) * t
@@ -95,10 +119,26 @@ class Ghost(pygame.sprite.Sprite):
                 self.current_speed = 0
 
 
+        if self.state == "IDLE" :
+
+            if self.search_timer > 0: # SEARCHING AROUND LAST PLAYER
+
+                self.search_timer -=  1
+
+                self.roam(self.last_player_pos, self.search_radius)
+
+            else :  # CALM ROAMING AROUND HOME_POS
+
+                self.roam(self.home_pos, self.roam_radius)
+
+
         self.rect.x += self.x_change  # Apply changes
-        self.block_collisions('x')  # Checks for block's collision
+        #self.block_collisions('x')  # Checks for block's collision
         self.rect.y += self.y_change  # Apply changes
-        self.block_collisions('y')  # Checks for block's collision
+        #self.block_collisions('y')  # Checks for block's collision
+
+        if self.x_change != 0 or self.y_change != 0:
+            self.facing = pygame.math.Vector2(self.x_change, self.y_change).normalize()
 
         self.x_change = 0  # Reset variables
         self.y_change = 0  # Reset variables
@@ -125,12 +165,23 @@ class Ghost(pygame.sprite.Sprite):
             1
         )
         #////////////////////////////////////
+        # DEBUG CHASE
 
 
-        if self.state == "CHASE":
-            pygame.draw.line(surface, PURPLE, self.rect.center, self.game.player1.rect.center, 1)
+        #pygame.draw.line(surface, PURPLE, self.rect.center, self.game.player1.rect.center, 1)
 
         #///////////////////////////////////////////
+        # DEBUGGING ROAM
+        if self.roam_node != None:
+            pygame.draw.circle(surface, PURPLE, self.roam_node, 10, 10)
+
+        if self.search_timer > 0:  # SEARCHING AROUND LAST PLAYER
+            pygame.draw.circle(surface, BLUE, self.last_player_pos, self.roam_radius, 1)  # ROAMING AFTER PLAYER
+
+        else:  # CALM ROAMING AROUND HOME_POS
+
+            pygame.draw.circle(surface, BLUE, self.home_pos, self.roam_radius, 1) # CALM ROAMING
+
 
 
 
@@ -178,6 +229,8 @@ class Ghost(pygame.sprite.Sprite):
         return True
 
 
+
+
     def chase(self, player):
         """
         Chase towards the player seen using vector
@@ -192,18 +245,61 @@ class Ghost(pygame.sprite.Sprite):
             player.rect.centery - self.rect.centery
         )
 
-
-
-
-
-
         if vec_direction.length() == 0:
             return
 
         vec_direction = vec_direction.normalize()
 
-        dt = self.game.dt / 1000 #ms into seconds
 
-        self.x_change = vec_direction.x * self.current_speed * dt
-        self.y_change = vec_direction.y * self.current_speed * dt
+
+        self.x_change = vec_direction.x * self.current_speed
+        self.y_change = vec_direction.y * self.current_speed
+
+
+    def pick_roam_node(self, center, radius):
+        angle = random.uniform(0, math.tau) # PICK  A RANDOM ANGLE
+        distance = random.uniform(0, radius) # PICK A RANDOM DISTANCE
+
+        offset = pygame.math.Vector2(  # OFFSET FROM THE CENTER
+            math.cos(angle),
+            math.sin(angle)
+        ) * distance
+
+        point = center + offset
+
+        point.x = max(0, min(point.x, SCREEN_WIDTH) )
+        point.y = max(0, min(point.y, SCREEN_HEIGHT) )
+
+        return point
+
+    def roam(self, center, radius):
+
+        curr_pos = pygame.math.Vector2(self.rect.center) # pos of ghost
+
+        # if there is no node or if the new node is close
+        if self.roam_node == None or curr_pos.distance_to(self.roam_node) < 10:
+
+            self.roam_node = self.pick_roam_node(center, radius)
+
+        direction = self.roam_node - curr_pos
+
+        if direction.length() == 0:
+            return
+
+        direction = direction.normalize()
+
+
+
+        if self.search_timer > 0:
+            speed = self.search_speed # SEARCH AFTER SEEN A PLAYER
+        else:
+            speed = self.roam_speed # CALM ROAMING
+
+
+
+        self.x_change = direction.x * speed
+
+        self.y_change = direction.y * speed
+
+
 
