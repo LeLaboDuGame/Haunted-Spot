@@ -1,13 +1,15 @@
 import random
 import socket
 import subprocess
+import threading
+import time
 from warnings import warn
 
 import pygame.image
 from colorama.ansi import Fore, Back, Style
-from pyreverb.reverb import ReverbManager, start_distant, stop_subprocess, client_event_registry
+from pyreverb.reverb import ReverbManager, start_distant, stop_subprocess, client_event_registry, ReverbSide
 from pyreverb.reverb_kernel import Client
-
+from src.game import start_game
 from src.ui import *
 
 COLOR_STYLE_BTN = ("white", (13, 19, 33, 0), "light grey", (62, 92, 118, 0), (100, 100, 100), (29, 45, 68, 0))
@@ -20,12 +22,12 @@ COLOR_STYLE_BTN_WITH_BG = ("white", (13, 19, 33, 255), "light grey", (62, 92, 11
 - text_click_color: The text color when the mouse click the btn
 - bg_click_color: The bg color when the mouse click the btn"""
 TITLE_COLOR = 102, 21, 21
-TITLE_FONT_PATH = "resources/fonts/unutterable-regular.ttf"
-NORMAL_FONT_PATH = "resources/fonts/black-pixel.ttf"
+TITLE_FONT_PATH = "assets/fonts/KiwiSoda.ttf"
+NORMAL_FONT_PATH = "assets/fonts/KiwiSoda.ttf"
 
 pygame.init()  # init pygame
 pygame.display.set_caption("Haunted Spot: Launcher")  # set the title
-pygame.display.set_icon(pygame.image.load("resources/textures/icons/launcher_logo.ico"))
+pygame.display.set_icon(pygame.image.load("assets/textures/icons/launcher_logo.ico"))
 
 TEXT_FONT = pygame.font.Font(NORMAL_FONT_PATH, 40)
 BIG_TEXT_FONT = pygame.font.Font(NORMAL_FONT_PATH, 45)
@@ -35,6 +37,10 @@ TITLE_FONT = pygame.font.Font(TITLE_FONT_PATH, 60)
 
 PORT = 8080
 
+@client_event_registry.on_event("server_start_the_game")
+def on_server_start_the_game(clt: socket.socket):
+    Launcher.is_launched = False
+    Launcher.launch_the_game = True
 
 def resize_center(rect: pygame.Rect, reference_rect: pygame.Rect, width: int = None, height: int = None):
     if width is None:
@@ -256,11 +262,17 @@ class PlayMenu(Menu):
             self.connection_btn.callback_pressed = self.on_quit_serv
             self.btn_groups.add(self.change_pseudo_btn)
 
+        ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
+        ReverbManager.REVERB_CONNECTION = self.client
+
     def on_quit_serv(self):
         if self.client.is_connected:
             self.client.disconnect()
         self.connection_btn.text = "Connect"
         self.connection_btn.callback_pressed = self.on_connect_btn
+
+        ReverbManager.REVERB_SIDE = None
+        ReverbManager.REVERB_CONNECTION = None
 
     def handle_event(self, event):
         super().handle_event(event)
@@ -368,6 +380,9 @@ class HostMenu(Menu):
                 self.error_text.set_text("CONNECTION ERROR! (go back and click on the host btn again)")
                 self.error_text.set_reset_time(5)
 
+        ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
+        ReverbManager.REVERB_CONNECTION = self.client
+
         # wait 1 sec into a thread to avoid the main thread to freez
         threading.Thread(target=wait_the_connection).start()
 
@@ -385,8 +400,13 @@ class HostMenu(Menu):
         self.pseudo_input_field.text = "Player 0"
         self.players_pseudo_text.set_text("")
 
+        ReverbManager.REVERB_SIDE = None
+        ReverbManager.REVERB_CONNECTION = None
+
     def on_start_game_btn(self):
-        print("STARTING THE GAME !")
+        print("Starting the game...")
+        self.client.send("start_game")
+
 
     def handle_event(self, event):
         super().handle_event(event)
@@ -407,7 +427,7 @@ class HostMenu(Menu):
 
 class Launcher:
     is_launched = False
-
+    launch_the_game = False
     def __init__(self, screen_size=(1280, 720)):
         self.screen_size = screen_size
         self.clock = pygame.time.Clock()
@@ -431,6 +451,12 @@ class Launcher:
         """
         Call to start the Launcher
         """
+        self._main()
+
+    def _main(self):
+        """
+        Main loop of the Launcher
+        """
         Launcher.is_launched = True
 
         self.screen = pygame.display.set_mode(self.screen_size)
@@ -452,7 +478,7 @@ class Launcher:
                     Launcher.is_launched = False
 
             self.screen.fill("black")
-            image_bg = pygame.transform.scale(pygame.image.load("resources/textures/ui/main_menu_background"),
+            image_bg = pygame.transform.scale(pygame.image.load("assets/textures/ui/main_menu_background.png"),
                                               self.screen_size)
             self.screen.blit(image_bg, image_bg.get_rect())
 
@@ -463,6 +489,11 @@ class Launcher:
             pygame.display.flip()
         pygame.quit()
         Launcher.print_launcher("Goodbye! See you later!")
+
+        if Launcher.launch_the_game:
+            threading.Thread(target=start_game).start()
+            print("OK")
+            time.sleep(1)
 
 
 launcher = Launcher()

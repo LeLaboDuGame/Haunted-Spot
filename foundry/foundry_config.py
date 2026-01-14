@@ -36,12 +36,3 @@ class FoundryConfig:
             self.actual_tiles = 0
         else:
             self.actual_tiles += 1
-
-    def get_actual_id(self):
-        return self.tiles[self.actual_tiles]["id"]
-
-    def get_tile_by_id(self, tile_id):
-        for t in self.tiles:
-            if t["id"] == tile_id:
-                return self.get_tile_image_with_transform(t)
-        return None
