@@ -10,6 +10,7 @@ from pyreverb.reverb_kernel import server_event_registry, Server
 
 from src.config import *
 from src.entities.player import Player
+from src.entities.ghost import Ghost
 from src.game import TilesManager
 
 TICK_RATE = 60
@@ -171,6 +172,18 @@ def on_game_start():
         ReverbManager.add_new_reverb_object(
             Player(pos=list(pos), belonging_membership=clt[1])
         )
+
+    print("Spawning the ghost...")
+    if ReverbManager.REVERB_SIDE == ReverbSide.SERVER:
+
+        # Spawn the ghost server side
+        gx, gy = choose_random_pos(tile=".")
+        ghost_pos = Vector2(gx, gy) * TILESIZE
+        ReverbManager.add_new_reverb_object(
+            Ghost(ghost_pos.x, ghost_pos.y)
+        )
+
+        print("Ghost created, server:", ReverbManager.IS_HOST) # DEBUG
 
     print("Game init!")
 

@@ -1,12 +1,8 @@
-import socket
-
-from pyreverb.reverb import ReverbManager
-from pyreverb.reverb_kernel import client_event_registry
-
 from src.entities.player import Player
 from src.sprites import *
 from src.utils.tilesmanager import TilesManager
 
+from pyreverb.reverb import *
 
 class GameRenderer:
     """

@@ -1,21 +1,23 @@
 import pygame
-from pygame import rect
+from pyreverb.reverb import *
+from pygame import Vector2
 
-from config import *
-from sprites import *
+from src.config import GHOST_SIZE
+
+
+from src.sprites import *
 import math
 
 
-class Ghost(pygame.sprite.Sprite):
-    def __init__(self, game, x: int, y: int):
+@ReverbManager.reverb_object_attribute
+class Ghost(ReverbObject):
+    def __init__(self, x: int, y: int):
 
-        self.game = game
-        self._layer = PLAYER_LAYER
-        self.groups = game.all_sprites, game.entities
-        pygame.sprite.Sprite.__init__(self, self.groups)
 
-        self.x = x
-        self.y = y
+        self._layer = GHOST_LAYER
+
+
+        self.pos = SyncVar(Vector2(x, y))
 
         self.x_change = 0
         self.y_change = 0
@@ -25,23 +27,14 @@ class Ghost(pygame.sprite.Sprite):
 
         self.vision_radius = 200
         self.vision_angle = 60  # degree ( cone angle  )
-        self.facing = pygame.math.Vector2(1, 0) # FACING RIGHT
-        self.state = "IDLE"
+        self.facing = SyncVar(Vector2(1, 0))  # FACING RIGHT
+        self.state = SyncVar("IDLE")
         self.speed = 2  # IDLE SPEED
 
 
-        # ////////////////////////////////////////////////////////////////////// temp
 
-        image_to_load = pygame.Surface([self.width, self.height])  # Temporary to replace the non-existent image
-        image_to_load.fill(PURPLE)  # Temporary
-        self.image = pygame.Surface([self.width, self.height])  # Temporary
-        self.image.blit(image_to_load, (0, 0))  # Temporary
+        super().__init__(self.pos, self.facing, self.state)
 
-        self.rect = self.image.get_rect()
-        self.rect.x = self.x * TILESIZE
-        self.rect.y = self.y * TILESIZE
-
-        # //////////////////////////////////////////////////////////////////////
         # CHASE
         self.max_speed = 6  # fast at start (px/sec)
         self.min_speed = 2  # slow before giving up
@@ -51,7 +44,7 @@ class Ghost(pygame.sprite.Sprite):
         self.chase_duration = 300 # At 60 FPS 5sec = 300 Frames
 
         # ROAMING
-        self.home_pos = pygame.math.Vector2(self.rect.center)
+        self.home_pos = self.pos.get().copy()  # spawn point
 
         self.roam_radius = 120  # calm roaming radius
         self.search_radius = 100  # after chase radius
@@ -64,6 +57,31 @@ class Ghost(pygame.sprite.Sprite):
         self.search_timer = 0
         self.search_duration = 1800  # at 60 FPS 30sec = 1800 frames
 
+    def on_init_from_client(self):
+        from src.utils.tilesmanager import TilesManager
+
+        pygame.sprite.Sprite.__init__(
+            self,
+            TilesManager.ALL_SPRITES_GROUP,
+            TilesManager.ENTITIES_GROUP
+        )
+        self.image = pygame.Surface((self.width, self.height))
+        self.image.fill(PURPLE)
+
+        self.rect = self.image.get_rect()
+        self.rect.topleft = self.pos.get()
+
+    def find_visible_player(self):
+        from src.entities.player import Player # local import to avoid loop with tile_manager
+
+        for player in ReverbManager.get_all_ro_by_type(Player):
+            if not player.is_alive:
+                continue
+
+            if self.check_los(player) :
+                return player
+
+        return None
 
 
     def update(self):
@@ -74,30 +92,36 @@ class Ghost(pygame.sprite.Sprite):
         -Chase : will chase the player seen for 5 second degrading over time
 
         """
+        if hasattr(self, "rect"): # check if server has self.rect
+            self.rect.topleft = self.pos.get()
 
-        player = self.game.player1
+        if not self.is_server(): # To only run server side
+            return
+
+        player = self.find_visible_player()
+        see_player = player is not None # None = False, player = True
 
 
 
 
 
-        if self.check_los(player) and self.state != "CHASE":
+        if see_player and self.state.get() != "CHASE":
 
 
             self.chase_timer = self.chase_duration
             self.current_speed = self.max_speed
-            self.state = "CHASE"
+            self.state.set("CHASE")
 
 
             self.search_timer = self.search_duration
             self.roam_node = None
 
 
-        if self.check_los(player) :
-            self.last_player_pos = player.rect.center
+        if see_player:
+            self.last_player_pos = Vector2(player.rect.center)
 
 
-        if self.state == "CHASE":
+        if self.state.get() == "CHASE" and player:
 
             # Decrease chase timer
             self.chase_timer -= 1
@@ -111,15 +135,15 @@ class Ghost(pygame.sprite.Sprite):
             self.chase(player)
 
             if self.x_change != 0 or self.y_change != 0:   #normalize the vector_facing if moving
-                self.facing = pygame.math.Vector2(self.x_change, self.y_change).normalize()
+                self.facing.set(Vector2(self.x_change, self.y_change).normalize())
 
             #END CHASE
             if self.chase_timer <= 0:
-                self.state = "IDLE"
+                self.state.set("IDLE")
                 self.current_speed = 0
 
 
-        if self.state == "IDLE" :
+        if self.state.get() == "IDLE" :
 
             if self.search_timer > 0: # SEARCHING AROUND LAST PLAYER
 
@@ -132,16 +156,19 @@ class Ghost(pygame.sprite.Sprite):
                 self.roam(self.home_pos, self.roam_radius)
 
 
-        self.rect.x += self.x_change  # Apply changes
-        #self.block_collisions('x')  # Checks for block's collision
-        self.rect.y += self.y_change  # Apply changes
-        #self.block_collisions('y')  # Checks for block's collision
+
+        self.pos.set( self.pos.get() + Vector2(self.x_change, self.y_change) ) # Apply changes
+
+
+
 
         if self.x_change != 0 or self.y_change != 0:
-            self.facing = pygame.math.Vector2(self.x_change, self.y_change).normalize()
+            self.facing.set( Vector2(self.x_change, self.y_change).normalize() )
 
         self.x_change = 0  # Reset variables
         self.y_change = 0  # Reset variables
+
+
 
 
     def draw(self, surface):
@@ -152,8 +179,10 @@ class Ghost(pygame.sprite.Sprite):
         # DEBUGGING CONE OF VISION
         center = pygame.math.Vector2(self.rect.center)
 
-        left_dir = self.facing.rotate(self.vision_angle / 2)
-        right_dir = self.facing.rotate(-self.vision_angle / 2)
+        facing = self.facing.get()
+
+        left_dir = facing.rotate(self.vision_angle / 2)
+        right_dir = facing.rotate(-self.vision_angle / 2)
 
         left_point = center + left_dir * self.vision_radius
         right_point = center + right_dir * self.vision_radius
@@ -205,7 +234,7 @@ class Ghost(pygame.sprite.Sprite):
 
         :return:  if player in line of sight
         """
-        start = pygame.math.Vector2(self.rect.center) # the ghost
+        start = self.pos.get() # the ghost
         end = pygame.math.Vector2(target.rect.center) # the player
 
         to_target = end - start   #vector from ghost that points to the player
@@ -213,7 +242,7 @@ class Ghost(pygame.sprite.Sprite):
 
 
 
-        pos = start.copy()
+
 
         # Check distance
         if distance > self.vision_radius or distance == 0:
@@ -221,8 +250,12 @@ class Ghost(pygame.sprite.Sprite):
 
         to_target = to_target.normalize()
 
+
+
         #check angle (inside cone)
-        angle = self.facing.angle_to(to_target)
+        facing = self.facing.get()
+        angle = facing.angle_to(to_target)
+
         if abs(angle) >= self.vision_angle / 2 :
             return False
 
@@ -240,10 +273,11 @@ class Ghost(pygame.sprite.Sprite):
         :param player: player seen
 
         """
-        vec_direction = pygame.math.Vector2(
-            player.rect.centerx - self.rect.centerx,
-            player.rect.centery - self.rect.centery
-        )
+        start = self.pos.get()
+
+        end = pygame.math.Vector2(player.rect.center)
+
+        vec_direction = end - start
 
         if vec_direction.length() == 0:
             return
@@ -274,7 +308,7 @@ class Ghost(pygame.sprite.Sprite):
 
     def roam(self, center, radius):
 
-        curr_pos = pygame.math.Vector2(self.rect.center) # pos of ghost
+        curr_pos = self.pos.get() # pos of ghost
 
         # if there is no node or if the new node is close
         if self.roam_node == None or curr_pos.distance_to(self.roam_node) < 10:
