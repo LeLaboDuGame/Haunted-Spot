@@ -13,16 +13,17 @@ class Player(ReverbObject):
     This class is a player object that will handle all player's functionalities
     """
 
-    def __init__(self, pos, is_moving=False, facing="front", belonging_membership: int = None):
+    def __init__(self, pos, belonging_membership: int = None):
         """
-        :param x: The initial x coordinate of the player's position
-        :param y: The initial y coordinate of the player's position
+        :param pos: The initial position of the player
         """
         self.pos = SyncVar(pos)
-        self.is_moving = SyncVar(is_moving)
-        self.facing = SyncVar(facing)
-        print("Loading player animations...")
-        anim_folder_path = "assets/textures/characters/human-1/animation/running"
+        self.facing = "front"
+        self.is_moving = False
+
+        anim_folder_path = "assets/textures/characters/human-1/animation/running"  # Animation folder path
+
+        # Load animations into the animator
         self.animator: Animator = Animator(
             back=Animation(*[f"{anim_folder_path}/1-running-back-frame-{i}.png" for i in range(1, 5)]),
             front=Animation(
@@ -31,43 +32,60 @@ class Player(ReverbObject):
                 *[f"{anim_folder_path}/1-running-left-frame-{i}.png" for i in range(1, 5)]),
             right=Animation(
                 *[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)]))
-        print("Player animations loaded!")
+
         self.size = Vector2(PLAYER_SIZE, PLAYER_SIZE)
 
         # Check ./game.py:17 to remove the comment on this part
         # image_to_load = self.game.character_spritesheet.get_sprite(positionX, positionY, self.width, self.height)
 
-        self.image = self.animator.get_animation("front").get_frame_by_index(0)  # Temporary
-        self.image = pygame.transform.scale_by(self.image, 1.5)
+        self.image = self.animator.get_current_frame()
         self.rect = self.image.get_rect()
         self.rect.x = self.pos.get()[0]
         self.rect.y = self.pos.get()[1]
 
-        super().__init__(self.pos, self.is_moving, self.facing, belonging_membership=belonging_membership)
+        self.old_pos = Vector2(self.pos.get())
+
+        super().__init__(self.pos, belonging_membership=belonging_membership)
 
     def on_init_from_client(self):
-        self.update()
+        self.update_client()
 
-    def update(self):
+    def update_client(self):
         """
-        This will update the player (position, sprite, etc...)
+        This will update the player on the client (position, sprite, etc...)
         """
         while self.is_alive:
             self.movements()  # Take movements into consideration
-            self.update_rect()
-            if self.is_moving.get():
-                self.animator.play(self.facing.get(), self.image, step=1)
+
+            # Facing
+            changed_pos = Vector2(self.pos.get()) - self.old_pos
+            if changed_pos.x != 0:
+                self.facing = "left" if changed_pos.x < 0 else "right"
+            elif changed_pos.y != 0:
+                self.facing = "back" if changed_pos.y < 0 else "front"
+
+            # Is moving?
+            self.is_moving = Vector2(self.pos.get()) != self.old_pos
+
+            # Play animation if moving
+            if self.is_moving:
+                self.animator.play(self.facing, step=1)
+                self.image = self.animator.get_current_frame()
             else:
                 self.animator.stop()
-                self.image = self.animator.get_animation(self.facing.get()).get_frame_by_index(0)
+                self.image = self.animator.get_animation_by_name(self.facing).get_frame_by_index(0)
+
+            self.update_rect()  # update the player's rect'
+            self.old_pos = Vector2(self.pos.get())  # update the old position
             time.sleep(1 / FPS)
 
     def update_rect(self):
+        """
+        Update the player's rect according to the image rect and position
+        """
+        self.rect = self.image.get_rect()
         self.rect.x = self.pos.get()[0]
         self.rect.y = self.pos.get()[1]
-        if self.animator.current_animation:
-            rect = self.animator.current_animation.get_frame_by_index(0).get_rect()
-            self.rect.size = rect.size
 
     def block_collisions(self, actual_pos: Vector2, movement: Vector2):
         """
@@ -77,7 +95,8 @@ class Player(ReverbObject):
 
         - Call only on the 'Server' side
 
-        :param new_pos: The expected position of the player, to check if it's colliding with a block.
+        :param actual_pos: The actual position of the player
+        :param movement: The movement vector of the player
         """
 
         # X Axis
@@ -115,7 +134,7 @@ class Player(ReverbObject):
 
         self.pos.set(tuple(new_pos))
 
-    def allow_movement(self, changed_pos: tuple[int, int]):
+    def on_movement(self, changed_pos: tuple[int, int]):
         """
         - Call only on the 'Server' side
         This server-side function will change the position of the player if the movement is allowed
@@ -123,20 +142,9 @@ class Player(ReverbObject):
         :param changed_pos: A tuple of the coordinates to add or remove to the player to make it move
                             depending on its input.
         """
-        _pos = Vector2(self.pos.get()) + changed_pos
-        self.update_rect()
+
         self.block_collisions(Vector2(self.pos.get()), Vector2(changed_pos))
         self.update_rect()
-        # If moving, check the direction
-        if changed_pos[0] != 0:
-            self.facing.set("left" if changed_pos[0] < 0 else "right")
-        elif changed_pos[1] != 0:
-            self.facing.set("back" if changed_pos[1] < 0 else "front")
-
-        if _pos != Vector2(self.pos.get()):
-            self.is_moving.set(True)
-        else:
-            self.is_moving.set(False)
 
     def movements(self):
         """
@@ -156,4 +164,4 @@ class Player(ReverbObject):
                 changed_pos.y += PLAYER_SPEED
 
             if changed_pos != Vector2(0, 0):  # if movement detected
-                self.compute_server(self.allow_movement, tuple(changed_pos))
+                self.compute_server(self.on_movement, tuple(changed_pos))
