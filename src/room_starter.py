@@ -28,6 +28,7 @@ def on_client_disconnecting(clt: socket.socket, *args):
     ReverbManager.REVERB_CONNECTION.send_to_all("list_pseudo")
 
 if __name__ == "__main__":
+    print('room_starter launching')
     if len(sys.argv) > 1:
         if sys.argv[1] == "SERVER":
             ReverbManager.REVERB_SIDE = ReverbSide.SERVER

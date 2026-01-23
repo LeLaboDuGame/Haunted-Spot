@@ -173,22 +173,19 @@ def on_game_start():
             Player(pos=list(pos), belonging_membership=clt[1])
         )
 
-    print("Spawning the ghost...")
-    if ReverbManager.REVERB_SIDE == ReverbSide.SERVER:
+    print("Spawn ghost...")
+    ghost_pos = Vector2(choose_random_pos()) * TILESIZE
 
-        # Spawn the ghost server side
-        gx, gy = choose_random_pos(tile=".")
-        ghost_pos = Vector2(gx, gy) * TILESIZE
-        ReverbManager.add_new_reverb_object(
-            Ghost(ghost_pos.x, ghost_pos.y)
-        )
+    ReverbManager.add_new_reverb_object(
+        Ghost(ghost_pos)
+    )
 
-        print("Ghost created, server:", ReverbManager.IS_HOST) # DEBUG
 
     print("Game init!")
 
 
 if __name__ == "__main__":
+    print('server launching')
     try:
         if len(sys.argv) > 1:
             ReverbManager.ADMIN_KEY = sys.argv[1]
@@ -201,12 +198,17 @@ if __name__ == "__main__":
         _already_called_on_game_start = False
 
         while is_server_running:
+
             time.sleep(1 / TICK_RATE)
 
             if is_the_game_start:
                 if not _already_called_on_game_start:
                     on_game_start()
                     _already_called_on_game_start = True
+
+            for ghost in ReverbManager.get_all_ro_by_type(Ghost): # updates the ghost AI logic
+                ghost.server_tick()
+
 
             ReverbManager.server_sync()
         serv.stop_server()

@@ -1,4 +1,5 @@
 from src.entities.player import Player
+from src.entities.ghost import Ghost
 from src.sprites import *
 from src.utils.tilesmanager import TilesManager
 
@@ -44,6 +45,10 @@ class GameRenderer:
         self.screen.fill("black")
         TilesManager.ALL_SPRITES_GROUP.draw(self.screen)
 
+        for sprite in TilesManager.ENTITIES_GROUP: # debug
+            if hasattr(sprite, "draw"):
+                sprite.draw(self.screen)
+
         # Draw players
         for p in ReverbManager.get_all_ro_by_type(Player):
             self.screen.blit(p.image, p.rect)
@@ -85,6 +90,7 @@ def on_server_close_the_game(clt: socket.socket):
 
 def start_game():
     print("Starting the game...")
+    print("REGISTERED TYPES:", ReverbManager.REVERB_OBJECT_REGISTRY.keys())
 
     game = GameRenderer()
     game.intro_screen()
