@@ -206,7 +206,8 @@ if __name__ == "__main__":
                     on_game_start()
                     _already_called_on_game_start = True
 
-            for ghost in ReverbManager.get_all_ro_by_type(Ghost): # updates the ghost AI logic
+
+            for ghost in ReverbManager.get_all_ro_by_type(Ghost): # updates the ghost AI logic manually
                 ghost.server_tick()
 
 

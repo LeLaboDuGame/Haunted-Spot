@@ -30,7 +30,7 @@ class Ghost(ReverbObject):
         if facing is None:
             facing = [1.0, 0.0]
         if state is None:
-            state = "IDLE"
+            state = "SEARCH"
 
         # ---- SyncVars (JSON-safe) ----
         self.pos = SyncVar([pos.x, pos.y])
@@ -48,21 +48,22 @@ class Ghost(ReverbObject):
         self.vision_radius = 200
         self.vision_angle = 60
 
-        self.max_speed = 6
-        self.min_speed = 2
+        self.max_speed = 4
+        self.min_speed = 1
         self.current_speed = 0
 
         self.chase_duration = 300
         self.chase_timer = 0
 
-        self.home_pos = Vector2(self.pos.get())
+        x, y = self.pos.get()
+        self.home_pos = Vector2(x, y)
         self.last_player_pos = self.home_pos.copy()
 
         self.roam_radius = 120
         self.search_radius = 100
 
-        self.roam_speed = 1
-        self.search_speed = 2
+        self.roam_speed = 1 # calm search
+        self.search_speed = 2 # agg. search
 
         self.roam_node = None
         self.search_timer = 0
@@ -72,6 +73,7 @@ class Ghost(ReverbObject):
     # CLIENT INIT (VISUAL ONLY)
     # =========================
     def on_init_from_client(self):
+        print("TU ES DANS LE TILES MANAGER")
         from src.utils.tilesmanager import TilesManager
         GhostSprite(
             self,
@@ -84,66 +86,106 @@ class Ghost(ReverbObject):
     # =========================
     def server_tick(self):
         """
-        Runs ONE AI step on the SERVER.
-        Must be called from server.py.
+        RUNS AI update loop
+
+        Called manually on server.py
         """
+
         player = self.find_visible_player()
         see_player = player is not None
 
-        direction = Vector2()
-
-        # -------- STATE TRANSITIONS --------
-        if see_player and self.state.get() != "CHASE":
-            self.state.set("CHASE")
-            self.chase_timer = self.chase_duration
-            self.current_speed = self.max_speed
-            self.search_timer = self.search_duration
-            self.roam_node = None
-
+        # ==========================================
+        # 1. DETECTION → START CHASE
+        # ==========================================
         if see_player:
+            # Save last seen position
             self.last_player_pos = Vector2(player.rect.center)
 
-        # -------- CHASE --------
-        if self.state.get() == "CHASE" and player:
+            # Enter chase state
+            self.state.set("CHASE")
+
+            # Reset chase timer
+            self.chase_timer = self.chase_duration
+
+        # ==========================================
+        # 2. CHASE MODE
+        # ==========================================
+        if self.state.get() == "CHASE":
+
+            # If player is NOT visible anymore → SEARCH
+            if not see_player:
+                self.state.set("SEARCH")
+                self.search_timer = self.search_duration
+                self.roam_node = None
+                return
+
+            # Speed slows down over time
+            t = self.chase_timer / self.chase_duration
+            self.current_speed = self.min_speed + (self.max_speed - self.min_speed) * t
+
             self.chase_timer -= 1
 
-            t = max(self.chase_timer / self.chase_duration, 0)
-            self.current_speed = (
-                self.min_speed + (self.max_speed - self.min_speed) * t
-            )
+            # Move toward player
+            self.move_towards(Vector2(player.rect.center), self.current_speed)
 
-            direction = self.chase(player)
+            return
 
-            if self.chase_timer <= 0:
-                self.state.set("IDLE")
-                self.current_speed = 0
+        # ==========================================
+        # 3. SEARCH MODE (Aggressive Roam)
+        # ==========================================
+        if self.state.get() == "SEARCH":
 
-        # -------- IDLE / SEARCH --------
-        if self.state.get() == "IDLE":
-            if self.search_timer > 0:
-                self.search_timer -= 1
-                direction = self.roam(self.last_player_pos, self.search_radius)
-                self.current_speed = self.search_speed
-            else:
-                direction = self.roam(self.home_pos, self.roam_radius)
-                self.current_speed = self.roam_speed
 
-        # -------- APPLY MOVEMENT --------
-        if direction.length() > 0:
-            direction.normalize_ip()
+            self.search_timer -= 1
 
-            move = direction * self.current_speed
+            # Search ends → return to calm roaming
+            if self.search_timer <= 0:
+                self.state.set("ROAM")
+                self.roam_node = None
+                return
 
-            pos = Vector2(self.pos.get())
-            pos += move
-            self.pos.set([pos.x, pos.y])
+            # Aggressive roaming around last player position
+            self.roam(self.last_player_pos, self.search_radius, self.search_speed)
+            return
 
-            self.facing.set([direction.x, direction.y])
+        # ==========================================
+        # 4. CALM ROAM MODE
+        # ==========================================
+        if self.state.get() == "ROAM":
+            self.roam(self.home_pos, self.roam_radius, self.roam_speed)
 
     # =========================
     # HELPERS (SERVER)
     # =========================
+    def move_towards(self, target_pos, speed):
+        """
+        Move ghost toward a given target position.
+
+        :param target_pos: Vector2 target
+        :param speed: float
+        """
+
+        ghost_pos = Vector2(self.pos.get())
+        direction = target_pos - ghost_pos
+
+        # avoid div by 0
+        if direction.length() == 0:
+            return
+
+        direction.normalize_ip()
+
+        # apply movement
+        ghost_pos += direction * speed
+
+        self.pos.set([ghost_pos.x, ghost_pos.y])
+        self.facing.set([direction.x, direction.y])
+
     def find_visible_player(self):
+        """
+        Check all players.
+
+        Return the first one inside the LOS cone
+        """
         from src.entities.player import Player
 
         for player in ReverbManager.get_all_ro_by_type(Player):
@@ -154,39 +196,58 @@ class Ghost(ReverbObject):
         return None
 
     def check_los(self, player):
+        """
+        Line of sight = cone vision test.
+
+        Return True if player is:
+        - inside radius
+        - inside vision angle
+        """
         to_player = Vector2(player.rect.center) - Vector2(self.pos.get())
 
+        # too far or already on the ghost
         if to_player.length() == 0 or to_player.length() > self.vision_radius:
             return False
 
         to_player.normalize_ip()
         facing = Vector2(self.facing.get())
 
+        # check angle inside cone
         return abs(facing.angle_to(to_player)) < self.vision_angle / 2
 
     def chase(self, player):
-        ghost_pos = Vector2(self.pos.get())
+        """
+        Chase toward the player position
+        """
         player_pos = Vector2(player.rect.center)
+        self.move_towards(player_pos, self.current_speed)
 
-        direction = player_pos - ghost_pos
+    def roam(self, center, radius, speed):
+        """
+        Roam around a center point.
 
-        if direction.length() == 0:
-            return Vector2()
+        Ghost picks a random node, then walks toward it.
+        """
 
-        return direction
+        ghost_pos = Vector2(self.pos.get())
 
-
-    def roam(self, center, radius) -> Vector2:
-        curr_pos = Vector2(self.pos.get())
-
-        if self.roam_node is None or curr_pos.distance_to(self.roam_node) < 10:
+        # Pick new node if None OR reached
+        if self.roam_node is None or ghost_pos.distance_to(self.roam_node) < 10:
             self.roam_node = self.pick_roam_node(center, radius)
 
-        return self.roam_node - curr_pos
+        self.move_towards(self.roam_node, speed)
 
     def pick_roam_node(self, center, radius):
-        angle = random.uniform(0, math.tau)
-        distance = random.uniform(0, radius)
+        """
+        Pick a random roam node from a center and a radius
+
+        :param center: Vector2
+        :param radius:  INT
+
+        :return: Vector2
+        """
+        angle = random.uniform(0, math.tau)  # random angle
+        distance = random.uniform(0, radius) # random distance
 
         offset = Vector2(math.cos(angle), math.sin(angle)) * distance
         point = center + offset
@@ -195,6 +256,7 @@ class Ghost(ReverbObject):
         point.y = max(0, min(point.y, SCREEN_HEIGHT))
 
         return point
+
 
 
 # =========================
@@ -216,6 +278,7 @@ class GhostSprite(pygame.sprite.Sprite):
         self.rect.topleft = (x, y)
 
     def draw(self, surface):
+
         ghost = self.ghost
 
         center = Vector2(self.rect.center)
@@ -250,34 +313,8 @@ class GhostSprite(pygame.sprite.Sprite):
         )
 
         # -------------------------
-        # ROAM NODE (TARGET POINT)
+        # ROAM NODE -> In game.py
         # -------------------------
-        if ReverbManager.IS_HOST and ghost.roam_node is not None:
-            pygame.draw.circle(
-                surface,
-                (255, 0, 255),
-                ghost.roam_node,
-                6,
-                2
-            )
+
         # -------------------------
-        # SEARCH / ROAM RADIUS
-        # -------------------------
-        if ghost.search_timer > 0:
-            # searching last player position
-            pygame.draw.circle(
-                surface,
-                (0, 0, 255),
-                ghost.last_player_pos,
-                ghost.search_radius,
-                1
-            )
-        else:
-            # calm roaming around home
-            pygame.draw.circle(
-                surface,
-                (0, 0, 255),
-                ghost.home_pos,
-                ghost.roam_radius,
-                1
-            )
+        # ROAM AREA -> In game.py

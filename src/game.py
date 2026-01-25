@@ -38,6 +38,7 @@ class GameRenderer:
         """
         TilesManager.ALL_SPRITES_GROUP.update()
 
+
     def draw(self):
         """
         This will draw the game & sprites on the screen
@@ -45,9 +46,42 @@ class GameRenderer:
         self.screen.fill("black")
         TilesManager.ALL_SPRITES_GROUP.draw(self.screen)
 
-        for sprite in TilesManager.ENTITIES_GROUP: # debug
+        # ==========================
+        # DEBUG GHOST
+        # ==========================
+        for sprite in TilesManager.ENTITIES_GROUP:
             if hasattr(sprite, "draw"):
                 sprite.draw(self.screen)
+
+        if ReverbManager.REVERB_SIDE == ReverbSide.SERVER: # THIS IS NOT WORKING
+
+            for ghost in ReverbManager.get_all_ro_by_type(Ghost):
+
+                # draw roam node if it exists
+                if ghost.roam_node is not None:
+                    pygame.draw.circle(
+                        self.screen,
+                        (0, 0, 255),
+                        ghost.roam_node,
+                        6,
+                        2
+                    )
+                if ghost.state.get() == "IDLE":
+                    pygame.draw.circle(
+                        self.screen,
+                        (0, 0, 255),
+                        ghost.home_pos,
+                        ghost.roam_radius,
+                        1
+                    )
+                if ghost.search_timer > 0:
+                    pygame.draw.circle(
+                        self.screen,
+                        (0, 255, 255),
+                        ghost.last_player_pos,
+                        ghost.search_radius,
+                        1
+                    )
 
         # Draw players
         for p in ReverbManager.get_all_ro_by_type(Player):
@@ -90,7 +124,7 @@ def on_server_close_the_game(clt: socket.socket):
 
 def start_game():
     print("Starting the game...")
-    print("REGISTERED TYPES:", ReverbManager.REVERB_OBJECT_REGISTRY.keys())
+
 
     game = GameRenderer()
     game.intro_screen()
