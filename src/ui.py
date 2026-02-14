@@ -5,6 +5,7 @@ import pygame
 from pygame import Vector2, SRCALPHA
 
 
+
 def get_center_text_pos(text_surface: pygame.Surface) -> Vector2:
     rect = text_surface.get_rect()
     return Vector2(rect.bottomright) / 2
@@ -18,33 +19,33 @@ class UIAnchor:
 
         self.actual = self.base_pos
 
-    def next_high_pos(self, offset: Vector2) -> Vector2:
+    def next_high_pos(self, offset: float) -> Vector2:
         self.y_offset -= offset
         self.actual = Vector2(self.x_offset, self.y_offset)
 
         return self.actual
 
-    def next_low_pos(self, offset: Vector2) -> Vector2:
+    def next_low_pos(self, offset: float) -> Vector2:
         self.y_offset += offset
 
         self.actual = Vector2(self.x_offset, self.y_offset)
 
         return self.actual
 
-    def next_right_pos(self, offset: Vector2) -> Vector2:
+    def next_right_pos(self, offset: float) -> Vector2:
         self.x_offset += offset
 
         self.actual = Vector2(self.x_offset, self.y_offset)
         return self.actual
 
-    def next_left_pos(self, offset: Vector2) -> Vector2:
+    def next_left_pos(self, offset: float) -> Vector2:
         self.x_offset -= offset
 
         self.actual = Vector2(self.x_offset, self.y_offset)
 
         return self.actual
 
-    def go_bottom_reset(self, y_offset) -> Vector2:
+    def go_bottom_reset(self, y_offset: float) -> Vector2:
         self.x_offset = self.base_pos.x
         self.y_offset += y_offset
 
@@ -52,7 +53,7 @@ class UIAnchor:
 
         return self.actual
 
-    def go_top_reset(self, y_offset) -> Vector2:
+    def go_top_reset(self, y_offset: float) -> Vector2:
         self.x_offset = self.x_offset
         self.y_offset -= y_offset
         self.actual = Vector2(self.x_offset, self.y_offset)
@@ -154,6 +155,14 @@ class UIText(pygame.sprite.Sprite):
         self.lines = self._wrap_text()
         self.image, self.rect = self._render_block()
 
+    def set_text_and_color(self, new_text, new_color):
+        self.color = new_color
+        if new_text == "":
+            new_text = " "
+        self.text = new_text
+        self.lines = self._wrap_text()
+        self.image, self.rect = self._render_block()
+
     def set_color(self, new_color):
         self.color = new_color
         self.image, self.rect = self._render_block()
@@ -228,7 +237,6 @@ class UIButton(pygame.sprite.Sprite):
         self.callback_args = callback_args
         self.callback_kwargs = callback_kwargs
 
-        pygame.sprite.Sprite.__init__(self)
 
         self.image = pygame.Surface(size, SRCALPHA)
         self.rect = self.image.get_rect(**{anchor: pos})
@@ -245,6 +253,8 @@ class UIButton(pygame.sprite.Sprite):
         if global_pos:
             self.collider_rect.__setattr__(anchor, global_pos)
         self.was_pressed = False
+        pygame.sprite.Sprite.__init__(self)
+
 
     def update(self, event, *args, **kwargs):
 
@@ -300,7 +310,7 @@ class UIButton(pygame.sprite.Sprite):
 
 
 class UIInputField(pygame.sprite.Sprite):
-    def __init__(self, font, pos: Vector2, size: Vector2, default_text="", is_multiline=False, text_color="black",
+    def __init__(self, font, pos: Vector2, size: tuple[int, int] | Vector2, default_text="", is_multiline=False, text_color="black",
                  bg_text="Enter something...", bg_color="white",
                  bg_text_color="grey", cursor_color="white", border_color="red", anchor="center",
                  confirmation_callback=None):

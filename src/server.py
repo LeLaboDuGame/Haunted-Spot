@@ -131,7 +131,7 @@ def on_start_game(clt: socket.socket):
 @server_event_registry.on_event("game_ready")
 def on_game_ready(clt: socket.socket):
     client_ready_dict[clt] = True
-    print(f"Client {clt.getpeername()[0]} is ready!")
+    print(f"Client {clt.getpeername()} is ready!")
 
 
 @server_event_registry.on_event("host_close_the_game")
