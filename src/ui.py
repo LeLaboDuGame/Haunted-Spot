@@ -200,7 +200,9 @@ class UIButton(pygame.sprite.Sprite):
                  bg_click_color: str | tuple[int, int, int] = "gray70", callback_pressed=None, anchor="center",
                  global_pos=None,
                  callback_args=None,
-                 callback_kwargs=None):
+                 callback_kwargs=None,
+                 text_align: str = "center",
+                 text_padding: int = 16):
         """
         Simple sprite class that create a button
         :param pos: The center position
@@ -237,6 +239,8 @@ class UIButton(pygame.sprite.Sprite):
         self.callback_args = callback_args
         self.callback_kwargs = callback_kwargs
 
+        self.text_align = text_align
+        self.text_padding = text_padding
 
         self.image = pygame.Surface(size, SRCALPHA)
         self.rect = self.image.get_rect(**{anchor: pos})
@@ -247,7 +251,12 @@ class UIButton(pygame.sprite.Sprite):
         if isinstance(self.content, str):
             self.text_surface = self.font.render(self.content, True, text_color)
             self.text_rect = self.text_surface.get_rect(center=self.rect.center)
-            self.image.blit(self.text_surface, self.rect.size - get_center_text_pos(self.text_surface))
+
+            if self.text_align == "left":
+                y = int((self.rect.height - self.text_surface.get_height()) / 2)
+                self.image.blit(self.text_surface, (self.text_padding, y))
+            else:
+                self.image.blit(self.text_surface, Vector2(self.rect.size) / 2 - get_center_text_pos(self.text_surface))
 
         self.collider_rect = self.rect.copy()
         if global_pos:
@@ -278,8 +287,13 @@ class UIButton(pygame.sprite.Sprite):
             self.image.fill(self.bg_color)
             if isinstance(self.content, str):
                 self.text_surface = self.font.render(self.content, True, self.text_color)
+
         if isinstance(self.content, str):
-            self.image.blit(self.text_surface, Vector2(self.rect.size) / 2 - get_center_text_pos(self.text_surface))
+            if self.text_align == "left":
+                y = int((self.rect.height - self.text_surface.get_height()) / 2)
+                self.image.blit(self.text_surface, (self.text_padding, y))
+            else:
+                self.image.blit(self.text_surface, Vector2(self.rect.size) / 2 - get_center_text_pos(self.text_surface))
         else:
             self.image.blit(self.content, (0, 0))
 

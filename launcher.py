@@ -12,8 +12,9 @@ from pyreverb.reverb import ReverbManager, start_distant, stop_subprocess, clien
 from pyreverb.reverb_kernel import Client
 from src.game import start_game
 from src.ui import *
+from src.utils.animation import Animation
 
-COLOR_STYLE_BTN = ("white", (13, 19, 33, 0), "light grey", (62, 92, 118, 0), (100, 100, 100), (29, 45, 68, 0))
+COLOR_STYLE_BTN = ("white", (0, 0, 0, 0), "light grey", (0, 0, 0, 0), (100, 100, 100), (0, 0, 0, 0))
 COLOR_STYLE_BTN_WITH_BG = ("white", (13, 19, 33, 255), "light grey", (62, 92, 118, 255), (100, 100, 100),
                            (29, 45, 68, 255))
 """ - text_color: The color text
@@ -22,6 +23,7 @@ COLOR_STYLE_BTN_WITH_BG = ("white", (13, 19, 33, 255), "light grey", (62, 92, 11
 - bg_hover_color: The bg color when the mouse hover the btn
 - text_click_color: The text color when the mouse click the btn
 - bg_click_color: The bg color when the mouse click the btn"""
+
 TITLE_COLOR = 102, 21, 21
 TITLE_FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
 NORMAL_FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
@@ -42,41 +44,6 @@ MAINMENU_BTN_FONT = pygame.font.Font(AMATIC_FONT_PATH, 60)  # adjust size if nee
 
 PORT = 62626
 
-def load_ui_logo(path: str, size: tuple[int, int]) -> pygame.Surface:
-    img = pygame.image.load(path).convert_alpha()
-    return pygame.transform.smoothscale(img, size)
-
-def _load_title_image(rect: pygame.Rect) -> tuple[pygame.Surface, pygame.Rect]:
-    """
-    Loads the launcher title image (used instead of the 'Haunted Spot' text titles).
-    Falls back to rendered text if the image is missing.
-    """
-    logo_path = Path("assets/textures/ui/haunted_spot_logo.png")
-    try:
-        if not logo_path.exists():
-            raise FileNotFoundError(f"Missing logo file: {logo_path}")
-
-        img = pygame.image.load(str(logo_path)).convert_alpha()
-
-        max_w = int(rect.width * 0.45)
-        if img.get_width() > max_w:
-            scale = max_w / img.get_width()
-            img = pygame.transform.smoothscale(
-                img, (int(img.get_width() * scale), int(img.get_height() * scale))
-            )
-
-        img_rect = img.get_rect(midtop=(rect.centerx, 40))
-        return img, img_rect
-    except Exception:
-        try:
-            font = pygame.font.Font(AMATIC_FONT_PATH, 96)
-        except Exception:
-            font = pygame.font.SysFont(None, 96)
-
-        fallback = font.render("Haunted Spot", True, (240, 240, 240))
-        fallback_rect = fallback.get_rect(midtop=(rect.centerx, 40))
-        return fallback, fallback_rect
-
 @client_event_registry.on_event("server_start_the_game")
 def on_server_start_the_game(clt: socket.socket):
     Launcher.is_launched = False
@@ -89,13 +56,24 @@ class MainMenu(Menu):
         self.rect = rect
         self.btn_groups = pygame.sprite.Group()
 
-        anchor = UIAnchor(Vector2(self.rect.center) - Vector2(700, -30))
+        anchor = UIAnchor(Vector2(self.rect.center) - Vector2(700, 120))
+
+        # Load the animation
+        bg_frames_dir = "assets/textures/ui/main_menu_bg_frames"
+
+        self.main_menu_animation = Animation(*[f"{bg_frames_dir}/frame_00{i:03}.png" for i in range(1, 300)], frame_rate=45)
+        self.main_menu_animation_rect = self.main_menu_animation.get_actual_frame().get_rect()
 
         BTN_SIZE = (300, 75)
         PAD = 60
 
+        logo_path = "assets/textures/ui/haunted_spot_logo.png"  # It the thing above the buttons
+        self.logo_image = pygame.image.load(logo_path)
+        self.logo_image = pygame.transform.smoothscale_by(self.logo_image, 1 / 2.75)
+        self.logo_rect = self.logo_image.get_rect(center=anchor.next_right_pos(90))
+
         self.btn_groups.add(
-            UIButton(anchor.actual, BTN_SIZE, "Start Game", MAINMENU_BTN_FONT, *COLOR_STYLE_BTN,
+            UIButton(anchor.go_bottom_reset(120), BTN_SIZE, "Start Game", MAINMENU_BTN_FONT, *COLOR_STYLE_BTN,
                      callback_pressed=self.on_join_btn, text_align="left", text_padding=PAD)
         )
         self.btn_groups.add(
@@ -110,33 +88,6 @@ class MainMenu(Menu):
             UIButton(anchor.next_low_pos(100), BTN_SIZE, "Quit", MAINMENU_BTN_FONT, *COLOR_STYLE_BTN,
                      callback_pressed=self.on_quit_btn, text_align="left", text_padding=PAD)
         )
-
-        # Always define logo_image/logo_rect so draw() can't crash.
-        # Try to load an image; if it fails, render a text fallback.
-        self.logo_image = None
-        self.logo_rect = None
-
-        logo_path = Path("assets/textures/ui/haunted_spot_logo.png")
-        try:
-            if logo_path.exists():
-                img = pygame.image.load(str(logo_path)).convert_alpha()
-                max_w = int(self.rect.width * 0.30)
-                if img.get_width() > max_w:
-                    scale = max_w / img.get_width()
-                    img = pygame.transform.smoothscale(
-                        img, (int(img.get_width() * scale), int(img.get_height() * scale))
-                    )
-                self.logo_image = img
-            else:
-                raise FileNotFoundError(f"Missing logo file: {logo_path}")
-        except Exception:
-            try:
-                font = pygame.font.Font(MAINMENU_BTN_FONT, 96)
-            except Exception:
-                font = pygame.font.SysFont(None, 96)
-            self.logo_image = font.render("Haunted Spot", True, (240, 240, 240))
-
-        self.logo_rect = self.logo_image.get_rect(midtop=(self.rect.centerx -600, 420))
 
     def on_join_btn(self):
         self.manager.set_menu("Start Game")
@@ -156,7 +107,14 @@ class MainMenu(Menu):
                 self.manager.set_menu("quit")
         self.btn_groups.update(event)
 
+    def on_opening(self):
+        self.main_menu_animation.play()
+
+    def on_quitting(self):
+        self.main_menu_animation.stop()
+
     def draw(self, surface: pygame.Surface):
+        surface.blit(self.main_menu_animation.get_actual_frame(), self.main_menu_animation_rect)
         surface.blit(self.logo_image, self.logo_rect)
         self.btn_groups.draw(surface)
 
@@ -168,6 +126,10 @@ class CreditMenu(Menu):
         self.rect = rect
 
         anchor = UIAnchor(self.rect.center - Vector2(0, 300))
+
+        bg_image_path = "assets/textures/ui/credit_menu_background.jpg"
+        self.bg_image = pygame.image.load(bg_image_path)
+        self.bg_rect = self.bg_image.get_rect()
 
         self.btn_groups = pygame.sprite.Group()
         self.title_text = UIText("Haunted Spot", TITLE_FONT, anchor.actual, align="center",
@@ -194,7 +156,7 @@ class CreditMenu(Menu):
                                   align="center", anchor="center")
 
         self.scrollable = UIScrollableZone([self.credit_text.rect],
-                                           scroll_rect, bg_color=(0, 0, 0, 100), scroll_limit=(0, 2000))
+                                           scroll_rect, bg_color=(0, 0, 0, 0), scroll_limit=(0, 2000))
 
         self.btn_groups.add(
             UIButton(anchor.next_low_pos(300), (200, 75), "Go Back", BTN_FONT, *COLOR_STYLE_BTN,
@@ -208,9 +170,11 @@ class CreditMenu(Menu):
         self.btn_groups.update(event)
 
     def draw(self, surface: pygame.Surface):
+        surface.blit(self.bg_image, self.bg_rect)
         self.scrollable.draw([self.credit_text], surface)
         self.title_text.draw(surface)
         self.btn_groups.draw(surface)
+
 
 
 class QuitMenu(Menu):
@@ -405,15 +369,6 @@ class PlayMenu(Menu):
             self.players_pseudo_text.draw(surface)
 
         self.connecting_status_text.draw(surface)
-
-
-class HostMenu(Menu):
-    # ... existing code ...
-
-    def on_opening(self):
-        self.serv_process = start_distant("./src/server.py", str(PORT))
-
-        threading.Thread(target=lambda: (time.sleep(0.5), self.client.connect()), daemon=True).start()
 
 class HostMenu(Menu):
     def __init__(self, manager, rect: pygame.Rect, timeout=5):
@@ -635,24 +590,7 @@ class Launcher:
         self.menu_manager.set_default("main")
         self.menu_manager.set_menu("main")
 
-        bg_frames_dir = Path("assets/textures/ui/main_menu_bg_frames")
-        bg_frame_paths = sorted(bg_frames_dir.glob("frame_*.png"))
 
-        main_menu_frames: list[pygame.Surface] = []
-        for p in bg_frame_paths:
-            frame = pygame.image.load(str(p)).convert()
-            frame = pygame.transform.scale(frame, self.screen_size)
-            main_menu_frames.append(frame)
-
-        video_fps = 30
-        frame_ms = int(1000 / video_fps)
-        next_frame_switch_ms = pygame.time.get_ticks()
-        frame_index = 0
-
-        static_bg = pygame.transform.scale(
-            pygame.image.load("assets/textures/ui/credit_menu_background.jpg").convert(),
-            self.screen_size
-        )
 
         while Launcher.is_launched:
             for event in pygame.event.get():
@@ -660,16 +598,6 @@ class Launcher:
                 if event.type == pygame.QUIT:
                     Launcher.is_launched = False
 
-            self.screen.fill("black")
-
-            if self.menu_manager.current_name == "main" and main_menu_frames:
-                now = pygame.time.get_ticks()
-                if now >= next_frame_switch_ms:
-                    frame_index = (frame_index + 1) % len(main_menu_frames)
-                    next_frame_switch_ms = now + frame_ms
-                self.screen.blit(main_menu_frames[frame_index], (0, 0))
-            else:
-                self.screen.blit(static_bg, (0, 0))
 
             self.menu_manager.update()
             self.menu_manager.draw(self.screen)
@@ -682,7 +610,6 @@ class Launcher:
 
         if Launcher.launch_the_game:
             threading.Thread(target=start_game).start()
-            print("OK")
             time.sleep(1)
 
 
