@@ -1,11 +1,16 @@
 import socket
 
+from colorama.ansi import Fore, Back, Style
 from pyreverb.reverb import ReverbManager
 from pyreverb.reverb_kernel import client_event_registry
 
 from src.entities.player import Player
 from src.sprites import *
 from src.utils.tilesmanager import TilesManager
+
+
+def print_game(msg):
+    print(f"{Back.LIGHTRED_EX + Fore.RED}[{Fore.RESET}GAME{Fore.RED}]{Style.RESET_ALL} {msg}")
 
 
 class GameRenderer:
@@ -17,6 +22,7 @@ class GameRenderer:
     def __init__(self):
         pygame.init()
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+        pygame.display.set_caption(f"Haunted Spot: {'Host' if ReverbManager.IS_HOST else 'Client'}")
         self.clock = pygame.time.Clock()
 
         TilesManager.load_tile_map()
@@ -43,7 +49,7 @@ class GameRenderer:
 
     def draw(self):
         """
-        This will draw the game & sprites on the screen
+        This will draw the game and sprites on the screen
         """
         self.screen.fill("black")
         TilesManager.ALL_SPRITES_GROUP.draw(self.screen)
@@ -59,6 +65,7 @@ class GameRenderer:
         """
         Game loop - Calling all functions to run the game
         """
+        ReverbManager.REVERB_CONNECTION.send("game_ready")  # Send game-ready event to the server
         while GameRenderer.running:
             self.events()
             self.update()
@@ -70,37 +77,38 @@ class GameRenderer:
         This will make a player leave the game after losing
             and will show a game over the screen
         """
-        print("You are dead.")
+        print_game("You are dead.")
 
     def intro_screen(self):
         """
         This will display the intro screen and the loading screen just after the launcher,
             the first function to be executed when creating a new game.
         """
-        print("\n\n"
-              "##### Nameless Squad present #####\n\n")
+        print_game("\n\n"
+                   "##### Nameless Squad present #####\n\n")
 
 
 @client_event_registry.on_event("server_close_the_game")
 def on_server_close_the_game(clt: socket.socket):
-    print("Server close the game!")
+    print_game("Server close the game!")
     GameRenderer.running = False
 
 
 def start_game():
-    print("Starting the game...")
+    print_game(f"Starting the game...")
+    print_game(f"You are a {'Host' if ReverbManager.IS_HOST else 'Client'}")
 
     game = GameRenderer()
     game.intro_screen()
     GameRenderer.running = True
-    ReverbManager.REVERB_CONNECTION.send("game_ready")  # Send game-ready event to the server
-    while GameRenderer.running:
-        game.main()
-        game.game_over()
+    print_game("Game started! Send game-ready event to the server...")
+
+    game.main()
+    game.game_over()
 
     pygame.quit()
-    if ReverbManager.IS_HOST:
-        ReverbManager.REVERB_CONNECTION.send("host_close_the_game")
 
-    ReverbManager.REVERB_CONNECTION.disconnect()
-    print("Game close. See you soon :)")
+    if ReverbManager.REVERB_CONNECTION:
+        ReverbManager.REVERB_CONNECTION.disconnect()
+
+    print_game("Game close. See you soon :)")

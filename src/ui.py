@@ -243,11 +243,11 @@ class UIButton(pygame.sprite.Sprite):
 
         # Color as default
         self.image.fill(self.bg_color)  # Fill the bg color
+        self.text: UIText = None
         # Adding the text
         if isinstance(self.content, str):
-            self.text_surface = self.font.render(self.content, True, text_color)
-            self.text_rect = self.text_surface.get_rect(center=self.rect.center)
-            self.image.blit(self.text_surface, self.rect.size - get_center_text_pos(self.text_surface))
+            self.text = UIText(self.content, self.font, (0, self.rect.height // 2), max_width=self.size[0], anchor="midleft", align="center")
+
 
         self.collider_rect = self.rect.copy()
         if global_pos:
@@ -267,19 +267,19 @@ class UIButton(pygame.sprite.Sprite):
                 self.was_pressed = True
                 self.image.fill(self.bg_click_color)
                 if isinstance(self.content, str):
-                    self.text_surface = self.font.render(self.content, True, self.text_click_color)
+                    self.text.set_color(self.text_click_color)
             else:
                 if self.was_pressed:
                     self.was_pressed = False
                 self.image.fill(self.bg_hover_color)
                 if isinstance(self.content, str):
-                    self.text_surface = self.font.render(self.content, True, self.text_hover_color)
+                    self.text.set_color(self.text_hover_color)
         else:
             self.image.fill(self.bg_color)
             if isinstance(self.content, str):
-                self.text_surface = self.font.render(self.content, True, self.text_color)
+                self.text.set_color(self.text_color)
         if isinstance(self.content, str):
-            self.image.blit(self.text_surface, Vector2(self.rect.size) / 2 - get_center_text_pos(self.text_surface))
+            self.text.draw(self.image)
         else:
             self.image.blit(self.content, (0, 0))
 

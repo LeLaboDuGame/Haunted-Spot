@@ -37,6 +37,19 @@ TITLE_FONT = pygame.font.Font(TITLE_FONT_PATH, 60)
 
 PORT = 8080
 
+
+def try_to_connect(clt: Client, try_before_timeout: int = 5):
+    """
+    This function tries to connect to the server. If the connection is successful, it returns True.
+    :param clt: The client to connect
+    :param try_before_timeout: The amount of time we try to connect before timeout
+    """
+    for i in range(try_before_timeout):
+        if clt.connect():
+            return True
+        time.sleep(1)
+    return False
+
 @client_event_registry.on_event("server_start_the_game")
 def on_server_start_the_game(clt: socket.socket):
     Launcher.is_launched = False
@@ -167,19 +180,9 @@ class PlayMenu(Menu):
     def __init__(self, manager, rect: pygame.Rect):
         super().__init__(manager)
 
-        client_event_registry.add_event(self.on_room_error, "room_error")
-        client_event_registry.add_event(self.on_players_pseudo_update, "update_players_pseudo")
-        client_event_registry.add_event(self.on_player_default_pseudo, "give_default_pseudo")
-        client_event_registry.add_event(self.on_server_stop, "server_stop")
-        client_event_registry.add_event(self.on_ip_not_found, "ip_not_found")
-        client_event_registry.add_event(self.on_time_out, "connection_timeout")
-        client_event_registry.add_event(self.on_connection_unreachable, "connection_refused")
-        client_event_registry.add_event(self.on_connected, "connection")
 
-        # TODO: Problem with the fact that even if the ip input field is not draw we can write as he was active.
+
         # TODO: The button connect never change to "disconect"
-        # TODO: When we click on Go Back btn we dont disconnect the client if we were connected.
-        # TODO: When the Host close the server, we dont disconnect the client
 
         self.rect = rect
 
@@ -263,6 +266,7 @@ class PlayMenu(Menu):
             .replace("', '", "").replace("']", "").replace("\\n", "\n"))
 
     def on_player_default_pseudo(self, clt: socket.socket, pseudo: str):
+        Launcher.print_launcher(f"Default pseudo: {pseudo}")
         self.pseudo_input_field.text = pseudo
 
     def on_quit_btn(self):
@@ -281,7 +285,7 @@ class PlayMenu(Menu):
         self.connecting_status_text.set_text_and_color("CONNECTED!", "green")
         self.connecting_status_text.set_reset_time(5)
         self.client.send("joining_server")
-        self.connection_btn.text = "Disconnect"
+        self.connection_btn.content = "Disconnect"
         self.connection_btn.callback_pressed = self.on_disconnect_btn
         self.btn_groups.add(self.change_pseudo_btn)
         ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
@@ -296,7 +300,7 @@ class PlayMenu(Menu):
     def on_disconnect_btn(self):
         if self.client.is_connected:
             self.client.disconnect()
-        self.connection_btn.text = "Connect"
+        self.connection_btn.content = "Connect"
         self.connection_btn.callback_pressed = self.on_connect_btn
         self.btn_groups.remove(self.change_pseudo_btn)
 
@@ -326,18 +330,38 @@ class PlayMenu(Menu):
 
         self.connecting_status_text.draw(surface)
 
+    def on_opening(self):
+        ReverbManager.IS_HOST = False
+
+        # Add the event to the registry
+        client_event_registry.add_event(self.on_room_error, "room_error")
+        client_event_registry.add_event(self.on_players_pseudo_update, "update_players_pseudo")
+        client_event_registry.add_event(self.on_player_default_pseudo, "give_default_pseudo")
+        client_event_registry.add_event(self.on_server_stop, "server_stop")
+        client_event_registry.add_event(self.on_ip_not_found, "ip_not_found")
+        client_event_registry.add_event(self.on_time_out, "connection_timeout")
+        client_event_registry.add_event(self.on_connection_unreachable, "connection_refused")
+        client_event_registry.add_event(self.on_connected, "connection")
+        client_event_registry.add_event(self.on_disconnect_btn, "disconnect")
+
+    def on_quitting(self):
+        # Add the event to the registry
+        client_event_registry.remove_event(self.on_room_error)
+        client_event_registry.remove_event(self.on_players_pseudo_update)
+        client_event_registry.remove_event(self.on_player_default_pseudo)
+        client_event_registry.remove_event(self.on_server_stop)
+        client_event_registry.remove_event(self.on_ip_not_found)
+        client_event_registry.remove_event(self.on_time_out)
+        client_event_registry.remove_event(self.on_connection_unreachable)
+        client_event_registry.remove_event(self.on_connected)
+        client_event_registry.remove_event(self.on_disconnect_btn)
 
 class HostMenu(Menu):
     def __init__(self, manager, rect: pygame.Rect, timeout=5):
         super().__init__(manager)
 
         self.timeout = timeout
-        client_event_registry.add_event(self.on_room_error, "room_error")
-        client_event_registry.add_event(self.on_players_pseudo_update, "update_players_pseudo")
-        client_event_registry.add_event(self.on_player_default_pseudo, "give_default_pseudo")
-        client_event_registry.add_event(self.on_time_out, "connection_timeout")
-        client_event_registry.add_event(self.on_connection_unreachable, "connection_refused")
-        client_event_registry.add_event(self.on_connected, "connection")
+
 
         self.rect = rect
         self.btn_groups = pygame.sprite.Group()
@@ -429,9 +453,16 @@ class HostMenu(Menu):
 
     def on_opening(self):
         self.serv_process = start_distant("./src/server.py", str(random.randint(1000, 9999)))
+        # Add the event to the registry
+        client_event_registry.add_event(self.on_room_error, "room_error")
+        client_event_registry.add_event(self.on_players_pseudo_update, "update_players_pseudo")
+        client_event_registry.add_event(self.on_player_default_pseudo, "give_default_pseudo")
+        client_event_registry.add_event(self.on_time_out, "connection_timeout")
+        client_event_registry.add_event(self.on_connection_unreachable, "connection_refused")
+        client_event_registry.add_event(self.on_connected, "connection")
 
-        threading.Thread(target=lambda : (time.sleep(0.5), self.client.connect()), daemon=True).start()
-
+        # threading.Thread(target=lambda : (time.sleep(0.5), self.client.connect()), daemon=True).start()
+        try_to_connect(self.client, self.timeout)
 
 
     def on_quitting(self):
@@ -451,12 +482,20 @@ class HostMenu(Menu):
         ReverbManager.REVERB_SIDE = None
         ReverbManager.REVERB_CONNECTION = None
 
+        # Remove all the events
+        client_event_registry.remove_event(self.on_room_error)
+        client_event_registry.remove_event(self.on_players_pseudo_update)
+        client_event_registry.remove_event(self.on_player_default_pseudo)
+        client_event_registry.remove_event(self.on_time_out)
+        client_event_registry.remove_event(self.on_connection_unreachable)
+        client_event_registry.remove_event(self.on_connected)
+
     def on_start_game_btn(self):
         if self.client.is_connected:
-            print("Starting the game...")
+            Launcher.print_launcher("Starting the game...")
             self.client.send("start_game")
         else:
-            print("Server not started ! Or server crash...")
+            Launcher.print_launcher("Server not started ! Or server crash...")
             self.connecting_status_text.set_text_and_color("The server is not open yet or it crashed!\n"
                                                  "Please wait few seconds before trying again...", "yellow")
             self.connecting_status_text.reset_time(5)
@@ -529,6 +568,8 @@ class Launcher:
                 if event.type == pygame.QUIT:
                     Launcher.is_launched = False
 
+
+
             self.screen.fill("black")
             image_bg = pygame.transform.scale(pygame.image.load("assets/textures/ui/main_menu_background.png"),
                                               self.screen_size)
@@ -544,7 +585,6 @@ class Launcher:
 
         if Launcher.launch_the_game:
             threading.Thread(target=start_game).start()
-            print("OK")
             time.sleep(1)
 
 
