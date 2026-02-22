@@ -1,21 +1,19 @@
 import random
 import socket
 import subprocess
-import threading
-import time
 from warnings import warn
-from pathlib import Path
 
 import pygame.image
 from colorama.ansi import Fore, Back, Style
 from pyreverb.reverb import ReverbManager, start_distant, stop_subprocess, client_event_registry, ReverbSide
 from pyreverb.reverb_kernel import Client
+
 from src.game import start_game
 from src.ui import *
 from src.utils.animation import Animation
 
-COLOR_STYLE_BTN = ("white", (0, 0, 0, 0), "light grey", (0, 0, 0, 0), (100, 100, 100), (0, 0, 0, 0))
-COLOR_STYLE_BTN_WITH_BG = ("white", (13, 19, 33, 255), "light grey", (62, 92, 118, 255), (100, 100, 100),
+COLOR_STYLE_BTN = ("white", (0, 0, 0, 0), "grey", (0, 0, 0, 0), (50, 50, 50, 255), (0, 0, 0, 0))
+COLOR_STYLE_BTN_WITH_BG = ("white", "#000a28", "lightgrey", (62, 92, 118, 255), (100, 100, 100),
                            (29, 45, 68, 255))
 """ - text_color: The color text
 - bg_color: The bg color
@@ -28,7 +26,6 @@ TITLE_COLOR = 102, 21, 21
 TITLE_FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
 NORMAL_FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
 AMATIC_FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
-
 
 pygame.init()  # init pygame
 pygame.display.set_caption("Haunted Spot: Launcher")  # set the title
@@ -56,10 +53,12 @@ def try_to_connect(clt: Client, try_before_timeout: int = 5):
         time.sleep(1)
     return False
 
+
 @client_event_registry.on_event("server_start_the_game")
 def on_server_start_the_game(clt: socket.socket):
     Launcher.is_launched = False
     Launcher.launch_the_game = True
+
 
 class MainMenu(Menu):
     def __init__(self, manager: MenuManager, rect: pygame.Rect):
@@ -73,11 +72,11 @@ class MainMenu(Menu):
         # Load the animation
         bg_frames_dir = "assets/textures/ui/main_menu_bg_frames"
 
-        self.main_menu_animation = Animation(*[f"{bg_frames_dir}/frame_00{i:03}.png" for i in range(1, 300)], frame_rate=45)
+        self.main_menu_animation = Animation(*[f"{bg_frames_dir}/frame_00{i:03}.png" for i in range(1, 300)],
+                                             frame_rate=15)
         self.main_menu_animation_rect = self.main_menu_animation.get_actual_frame().get_rect()
 
         BTN_SIZE = (300, 75)
-        PAD = 60
 
         logo_path = "assets/textures/ui/haunted_spot_logo.png"  # It the thing above the buttons
         self.logo_image = pygame.image.load(logo_path)
@@ -85,20 +84,20 @@ class MainMenu(Menu):
         self.logo_rect = self.logo_image.get_rect(center=anchor.next_right_pos(90))
 
         self.btn_groups.add(
-            UIButton(anchor.go_bottom_reset(120), BTN_SIZE, "Start Game", MAINMENU_BTN_FONT, *COLOR_STYLE_BTN,
-                     callback_pressed=self.on_join_btn, text_align="left", text_padding=PAD)
+            UIButton(anchor.go_bottom_reset(120), BTN_SIZE, "Play", MAINMENU_BTN_FONT, *COLOR_STYLE_BTN,
+                     callback_pressed=self.on_join_btn, text_align="center")
         )
         self.btn_groups.add(
             UIButton(anchor.next_low_pos(100), BTN_SIZE, "Options", MAINMENU_BTN_FONT, *COLOR_STYLE_BTN,
-                     callback_pressed=self.on_options_btn, text_align="left", text_padding=PAD)
+                     callback_pressed=self.on_options_btn, text_align="center", )
         )
         self.btn_groups.add(
             UIButton(anchor.next_low_pos(100), BTN_SIZE, "Credit", MAINMENU_BTN_FONT, *COLOR_STYLE_BTN,
-                     callback_pressed=self.on_credit_btn, text_align="left", text_padding=PAD)
+                     callback_pressed=self.on_credit_btn, text_align="center")
         )
         self.btn_groups.add(
             UIButton(anchor.next_low_pos(100), BTN_SIZE, "Quit", MAINMENU_BTN_FONT, *COLOR_STYLE_BTN,
-                     callback_pressed=self.on_quit_btn, text_align="left", text_padding=PAD)
+                     callback_pressed=self.on_quit_btn, text_align="center")
         )
 
     def on_join_btn(self):
@@ -148,15 +147,58 @@ class CreditMenu(Menu):
         self.bg_rect = self.bg_image.get_rect()
 
         self.btn_groups = pygame.sprite.Group()
-        self.title_text = UIText("Haunted Spot", TITLE_FONT, anchor.actual, align="center",
-                                 anchor="center", color=(120, 6, 6))
 
         self.credit_text = ("- CREDIT -\n\n"
-                            "- Adrien Dumontet (Developper/Marketing)\n"
-                            "- Naomi Ivanissevich Machado Zhao (Graphist/UI/Music)\n"
-                            "- Julien Allane-Allion (Music/SE/Lore)\n"
-                            "- Marwan Yousef (Developper/Marketing)\n"
-                            "- Marin Parent (Graphist/Lore)"
+                            "# Direction:\n\n"
+                            "- Marwan Yousef (Team Leader)\n"
+                            "- Adrien Dumontet (Technical Director)\n"
+                            "- Naomi Ivanissevich Machado Zhao (Art Director)\n"
+                            "- Julien Allane-Allion (Audio Director)"
+                            "- Marin Parent (Communication Director)\n"
+                            "\n"
+                            "# Game Design:\n\n"
+                            "- Naomi Ivanissevich Machado Zhao (Lead Game Designer/UX Designer)\n"
+                            "- Julien Allane-Allion (Narrative Designer)\n"
+                            "\n"
+                            "# Programmation:\n\n"
+                            "- Adrien Dumontet (Lead Programmer)\n"
+                            "- Marwan Yousef (Gameplay Programmer)\n"
+                            "- Marin Parent (Web Programmer)\n"
+                            "- Julien Allane-Allion (AI Programmer)\n"
+                            "\n"
+                            "# Art:\n\n"
+                            "- Naomi Ivanissevich Machado Zhao (Lead Graphist/Animators/UI/Character Artist)\n"
+                            "- Marin Parent (Web Designer)\n"
+                            "- Adrien Dumontet (Technical Artist)\n"
+                            "\n"
+                            "# Audio:\n\n"
+                            "- Julien Allane-Allion (Lead Musician/FX)\n"
+                            "\n"
+                            "# Narration:\n\n"
+                            "- Julien Allane-Allion (Lead Narrator)\n"
+                            "- Naomi Ivanissevich Machado Zhao (Helper)\n"
+                            "\n"
+                            "# Special Thanks:\n\n"
+                            "The Nameless Squad want to thank all the people who helped us in the development of this game.\n"
+                            "                                *                                \n"
+                            "- Marwan Yousef for his charisma and to have inspire the Vampire character.\n"
+                            "Always there for the support and thank you the help during the development of the game.\n"
+                            "(Adrien: \"Thank you for the time that you spent with me debugging the code\")\n"
+                            "- Naomi Ivanissevich Machado Zhao for the amazing job on the art.\n"
+                            "(Adrien: \"OMG THAT IS SO GOOD !!!!!!!!! Thank you for your life advice ;)\")\n"
+                            "- Marin Parent for his help on the web design and the web programming.\n"
+                            "And most of all for his precious help during the entire project.\n"
+                            "(Adrien: \"You are my \"Caliste\" of the Web!\")\n"
+                            "- Julien Allane-Allion for his wonderful work on the music, the FX and the narration.\n"
+                            "(And the ghost but if we cite everything it will be too long...)\n"
+                            "(Adrien: \"Nice musics! (and good midlaner (not when you engage with 10hp))\")\n"
+                            "- Adrien Dumontet for PyReverb and for successfully completing the game programming\n"
+                            "\n"
+                            "# Networks and Links:\n\n"
+                            "Adrien Dumontet (Labo):\n"
+                            "- Twitch: https://www.twitch.tv/LeLaboTTV\n"
+                            "- Github: https://github.com/LeLaboDuGame\n"
+                            "- LinkedIn: https://www.linkedin.com/in/adrien-dumontet-0a50a1228/\n"
                             "\n\nWe are glad to see you in our game!" + "\n" * 50 +
                             "Wow you scroll down until here !\n"
                             "You are a big big fan. Thank you!\n"
@@ -167,18 +209,17 @@ class CreditMenu(Menu):
         scroll_rect.height = 400
         scroll_rect.center = anchor.next_low_pos(300)
 
-        self.credit_text = UIText(self.credit_text, SMALL_TEXT_FONT, pos=Vector2(scroll_rect.width // 2, 200), color="white",
+        self.credit_text = UIText(self.credit_text, SMALL_TEXT_FONT, pos=Vector2(scroll_rect.width // 2, 200),
+                                  color="white",
                                   max_width=600,
                                   align="center", anchor="center")
 
         self.scrollable = UIScrollableZone([self.credit_text.rect],
-                                           scroll_rect, bg_color=(0, 0, 0, 0), scroll_limit=(0, 2000))
+                                           scroll_rect, bg_color=(0, 0, 0, 0), scroll_limit=(0, 6000))
 
         self.btn_groups.add(
-            UIButton(anchor.next_low_pos(300), (200, 75), "Go Back", BTN_FONT, *COLOR_STYLE_BTN,
+            UIButton(anchor.next_low_pos(400), (200, 75), "Go Back", BTN_FONT, *COLOR_STYLE_BTN,
                      callback_pressed=self.manager.quit_menu))  # Quit btn
-
-
 
     def handle_event(self, event):
         super().handle_event(event)
@@ -188,8 +229,10 @@ class CreditMenu(Menu):
     def draw(self, surface: pygame.Surface):
         surface.blit(self.bg_image, self.bg_rect)
         self.scrollable.draw([self.credit_text], surface)
-        self.title_text.draw(surface)
         self.btn_groups.draw(surface)
+
+    def on_opening(self):
+        self.scrollable.actual_scroll = 0
 
 
 class QuitMenu(Menu):
@@ -199,7 +242,7 @@ class QuitMenu(Menu):
 
         anchor = UIAnchor(self.rect.center - Vector2(0, 300))
 
-        self.title_text = UIText("Haunted Spot", TITLE_FONT, anchor.actual , align="center",
+        self.title_text = UIText("Haunted Spot", TITLE_FONT, anchor.actual, align="center",
                                  anchor="center", color=(120, 6, 6))
         self.text = UIText("Are you sure that you want to quit? I'm sad...", TEXT_FONT, anchor.next_low_pos(300),
                            align="center", color="yellow", anchor="center")
@@ -222,7 +265,7 @@ class QuitMenu(Menu):
         self.title_text.draw(surface)
 
 
-class PlayMenu(Menu):
+class JoinMenu(Menu):
     def __init__(self, manager, rect: pygame.Rect):
         super().__init__(manager)
         self.rect = rect
@@ -234,7 +277,7 @@ class PlayMenu(Menu):
 
         # LABELS
         upper_anchor.next_low_pos(75)
-        self.label_ip_text = UIText("Enter IP:", SMALL_TEXT_FONT,  upper_anchor.next_left_pos(160),
+        self.label_ip_text = UIText("Enter IP:", SMALL_TEXT_FONT, upper_anchor.next_left_pos(160),
                                     align="center", color="white", anchor="midleft")
 
         self.label_pseudo_text = UIText("Enter pseudo:", SMALL_TEXT_FONT, upper_anchor.actual,
@@ -242,8 +285,8 @@ class PlayMenu(Menu):
 
         # INPUT-FIELDS
         self.ip_input_field = UIInputField(SMALL_TEXT_FONT, upper_anchor.go_bottom_reset(50), (300, 50),
-                                           default_text="localhost", bg_text="Enter the IP...", confirmation_callback=self.on_change_pseudo)
-
+                                           default_text="localhost", bg_text="Enter the IP...",
+                                           confirmation_callback=self.on_change_pseudo)
 
         self.pseudo_input_field = UIInputField(SMALL_TEXT_FONT, upper_anchor.actual, (300, 50),
                                                bg_text="Enter your pseudo...")
@@ -272,13 +315,10 @@ class PlayMenu(Menu):
             UIButton(bottom_anchor.actual, (200, 75), "Go Back", BTN_FONT, *COLOR_STYLE_BTN,
                      callback_pressed=self.manager.quit_menu))  # Quit btn
 
-
         self.connection_btn = UIButton(bottom_anchor.next_high_pos(80), (200, 50), "Connect", BTN_FONT,
                                        *COLOR_STYLE_BTN,
                                        callback_pressed=self.on_connect_btn)
         self.btn_groups.add(self.connection_btn)
-
-
 
         self.client: Client = Client(port=PORT)
 
@@ -293,7 +333,8 @@ class PlayMenu(Menu):
         self.btn_groups.remove(self.change_pseudo_btn)
 
     def on_ip_not_found(self, clt):
-        self.connecting_status_text.set_text_and_color("IP Not Found: It seems that you type the wrong IP (hihihi)", "red")
+        self.connecting_status_text.set_text_and_color("IP Not Found: It seems that you type the wrong IP (hihihi)",
+                                                       "red")
         self.connecting_status_text.set_reset_time(5)
         self.btn_groups.remove(self.change_pseudo_btn)
 
@@ -314,7 +355,6 @@ class PlayMenu(Menu):
         self.on_disconnect_btn()
         self.connecting_status_text.set_text("")
         self.manager.quit_menu()
-
 
     def on_server_stop(self, clt: socket.socket):
         self.on_disconnect_btn()
@@ -455,8 +495,6 @@ class HostMenu(Menu):
             UIButton(bottom_anchor.next_low_pos(80), (200, 75), "Go Back", BTN_FONT, *COLOR_STYLE_BTN,
                      callback_pressed=self.manager.quit_menu))  # Quit btn
 
-
-
         self.client = Client(port=PORT)
 
         self.serv_process = None
@@ -511,7 +549,6 @@ class HostMenu(Menu):
         # threading.Thread(target=lambda : (time.sleep(0.5), self.client.connect()), daemon=True).start()
         try_to_connect(self.client, self.timeout)
 
-
     def on_quitting(self):
         ReverbManager.IS_HOST = False
         self.client.disconnect()
@@ -544,7 +581,7 @@ class HostMenu(Menu):
         else:
             Launcher.print_launcher("Server not started ! Or server crash...")
             self.connecting_status_text.set_text_and_color("The server is not open yet or it crashed!\n"
-                                                 "Please wait few seconds before trying again...", "yellow")
+                                                           "Please wait few seconds before trying again...", "yellow")
             self.connecting_status_text.reset_time(5)
 
     def handle_event(self, event):
@@ -561,6 +598,7 @@ class HostMenu(Menu):
         self.pseudo_input_field.draw(surface)
         self.players_pseudo_text.draw(surface)
         self.connecting_status_text.draw(surface)
+
 
 class OptionsMenu(Menu):
     def __init__(self, manager: MenuManager, rect: pygame.Rect):
@@ -586,9 +624,37 @@ class OptionsMenu(Menu):
         self.title_text.draw(surface)
         self.btn_groups.draw(surface)
 
+
+class PlayMenu(Menu):
+    def __init__(self, manager: MenuManager, rect: pygame.Rect):
+        super().__init__(manager)
+        self.rect = rect
+
+        # TODO: Do this fucking menu .............................. I am tired... HELP ME I WANT TO DIE AND DIDN'T REVISE FOR MY FUCKING MCQ AND I DIDN'T PUSH MY PROG TD zegijukzegoùjhbzergùjoibzeg
+        anchor = UIAnchor(self.rect.center - Vector2(0, 300))
+
+        self.title_text = UIText("Join or Host:", TITLE_FONT, anchor.actual, align="center",
+                                 anchor="center", color=(120, 6, 6))
+
+        self.btn_groups = pygame.sprite.Group()
+        self.btn_groups.add(
+            UIButton(anchor.next_low_pos(500), (200, 75), "Join", BTN_FONT, *COLOR_STYLE_BTN,
+                     callback_pressed=self.manager.quit_menu)
+        )
+
+    def handle_event(self, event):
+        super().handle_event(event)
+        self.btn_groups.update(event)
+
+    def draw(self, surface: pygame.Surface):
+        self.title_text.draw(surface)
+        self.btn_groups.draw(surface)
+
+
 class Launcher:
     is_launched = False
     launch_the_game = False
+
     def __init__(self, screen_size=(1920, 1080)):
         self.screen_size = screen_size
         self.clock = pygame.time.Clock()
@@ -614,33 +680,42 @@ class Launcher:
         """
         self._main()
 
+    def loading_screen(self, screen: pygame.surface.Surface, text: str = "Loading..."):
+        screen.fill("black")
+        text = UIText("Loading...", TITLE_FONT, screen.get_rect().center, anchor="center", color="white")
+        text.draw(screen)
+        pygame.display.flip()
+
     def _main(self):
         """
         Main loop of the Launcher
         """
         Launcher.is_launched = True
-
-        self.screen = pygame.display.set_mode(self.screen_size, pygame.FULLSCREEN)
+        # , pygame.FULLSCREEN) TODO: Add that to make it fullscreen but for the moment just dont do it for dev
+        self.screen = pygame.display.set_mode(self.screen_size)
         self.rect = self.screen.get_rect()
 
+        # Open the loading screen
+        self.loading_screen(self.screen)
+
+        # Loading menus
+        self.print_launcher("Loading menus...")
         self.menu_manager.add_menu("main", MainMenu(self.menu_manager, self.screen.get_rect()))
         self.menu_manager.add_menu("options", OptionsMenu(self.menu_manager, self.screen.get_rect()))
         self.menu_manager.add_menu("credit", CreditMenu(self.menu_manager, self.screen.get_rect()))
         self.menu_manager.add_menu("quit", QuitMenu(self.menu_manager, self.screen.get_rect()))
-        self.menu_manager.add_menu("join", PlayMenu(self.menu_manager, self.screen.get_rect()))
+        self.menu_manager.add_menu("join", JoinMenu(self.menu_manager, self.screen.get_rect()))
         self.menu_manager.add_menu("host", HostMenu(self.menu_manager, self.screen.get_rect()))
+        self.print_launcher("Menus loaded!")
 
         self.menu_manager.set_default("main")
         self.menu_manager.set_menu("main")
-
-
 
         while Launcher.is_launched:
             for event in pygame.event.get():
                 self.menu_manager.handle_event(event)
                 if event.type == pygame.QUIT:
                     Launcher.is_launched = False
-
 
             self.menu_manager.update()
             self.menu_manager.draw(self.screen)

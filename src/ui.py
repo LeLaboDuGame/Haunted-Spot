@@ -201,7 +201,7 @@ class UIButton(pygame.sprite.Sprite):
                  global_pos=None,
                  callback_args=None,
                  callback_kwargs=None,
-                 text_align: str = "center"):
+                 text_align: str = "left"):
         """
         Simple sprite class that create a button
         :param pos: The center position
@@ -218,6 +218,7 @@ class UIButton(pygame.sprite.Sprite):
         :param global_pos: Default None so that mean that this feature doesn't work, if not None then a Vector2 that represent the global pos base on the screen
         :param callback_args: Args of the callback
         :param callback_kwargs: Kwargs of the callback
+        :param text_align: The text alignement: left, right, center
         """
         # Params
         if callback_kwargs is None:
@@ -248,8 +249,8 @@ class UIButton(pygame.sprite.Sprite):
         self.text: UIText = None
         # Adding the text
         if isinstance(self.content, str):
-            self.text = UIText(self.content, self.font, (0, self.rect.height // 2), max_width=self.size[0],
-                               anchor="center", align=self.text_align)
+            self.text = UIText(self.content, self.font, (0, 0), max_width=self.size[0],
+                               anchor="topleft", align=self.text_align)
 
         self.collider_rect = self.rect.copy()
         if global_pos:
@@ -440,7 +441,7 @@ class UIScrollableZone:
     def on_event(self, event: pygame.event.Event):
         if self.is_mouse_hover():
             if event.type == pygame.MOUSEWHEEL:
-                self.actual_scroll -= event.y * self.scroll_factor
+                self.actual_scroll += event.y * self.scroll_factor
                 self.actual_scroll = sorted((-self.scroll_limit[1], self.actual_scroll, self.scroll_limit[0]))[
                     1]  # Clamping
 
