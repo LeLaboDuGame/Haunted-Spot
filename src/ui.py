@@ -5,7 +5,6 @@ import pygame
 from pygame import Vector2, SRCALPHA
 
 
-
 def get_center_text_pos(text_surface: pygame.Surface) -> Vector2:
     rect = text_surface.get_rect()
     return Vector2(rect.bottomright) / 2
@@ -191,7 +190,8 @@ class UIText(pygame.sprite.Sprite):
 
 
 class UIButton(pygame.sprite.Sprite):
-    def __init__(self, pos: tuple | Vector2, size: tuple | Vector2, content: str | pygame.Surface, font: pygame.font.Font = None,
+    def __init__(self, pos: tuple | Vector2, size: tuple | Vector2, content: str | pygame.Surface,
+                 font: pygame.font.Font = None,
                  text_color: str | tuple[int, int, int] = "black",
                  bg_color: str | tuple[int, int, int] = "white",
                  text_hover_color: str | tuple[int, int, int] = "black",
@@ -200,7 +200,8 @@ class UIButton(pygame.sprite.Sprite):
                  bg_click_color: str | tuple[int, int, int] = "gray70", callback_pressed=None, anchor="center",
                  global_pos=None,
                  callback_args=None,
-                 callback_kwargs=None):
+                 callback_kwargs=None,
+                 text_align: str = "center"):
         """
         Simple sprite class that create a button
         :param pos: The center position
@@ -237,6 +238,7 @@ class UIButton(pygame.sprite.Sprite):
         self.callback_args = callback_args
         self.callback_kwargs = callback_kwargs
 
+        self.text_align = text_align
 
         self.image = pygame.Surface(size, SRCALPHA)
         self.rect = self.image.get_rect(**{anchor: pos})
@@ -246,15 +248,14 @@ class UIButton(pygame.sprite.Sprite):
         self.text: UIText = None
         # Adding the text
         if isinstance(self.content, str):
-            self.text = UIText(self.content, self.font, (0, self.rect.height // 2), max_width=self.size[0], anchor="midleft", align="center")
-
+            self.text = UIText(self.content, self.font, (0, self.rect.height // 2), max_width=self.size[0],
+                               anchor="center", align=self.text_align)
 
         self.collider_rect = self.rect.copy()
         if global_pos:
             self.collider_rect.__setattr__(anchor, global_pos)
         self.was_pressed = False
         pygame.sprite.Sprite.__init__(self)
-
 
     def update(self, event, *args, **kwargs):
 
@@ -310,7 +311,8 @@ class UIButton(pygame.sprite.Sprite):
 
 
 class UIInputField(pygame.sprite.Sprite):
-    def __init__(self, font, pos: Vector2, size: tuple[int, int] | Vector2, default_text="", is_multiline=False, text_color="black",
+    def __init__(self, font, pos: Vector2, size: tuple[int, int] | Vector2, default_text="", is_multiline=False,
+                 text_color="black",
                  bg_text="Enter something...", bg_color="white",
                  bg_text_color="grey", cursor_color="white", border_color="red", anchor="center",
                  confirmation_callback=None):

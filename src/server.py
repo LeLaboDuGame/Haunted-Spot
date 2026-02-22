@@ -231,14 +231,14 @@ def on_game_start():
 
     print_server_game("Game init!")
 
-
+PORT = 62626
 if __name__ == "__main__":
     try:
         if len(sys.argv) > 1:
             ReverbManager.ADMIN_KEY = sys.argv[1]
 
         ReverbManager.REVERB_SIDE = ReverbSide.SERVER
-        serv = Server()
+        serv = Server(port=PORT)
         ReverbManager.REVERB_CONNECTION = serv
         serv.start_server()
 
