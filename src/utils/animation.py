@@ -7,18 +7,31 @@ from pygame import Vector2
 
 class Animation:
     def __init__(self, *image_paths: pygame.Surface, frame_rate: int = 10, starting_frame: int = 0,
-                 anchor: str | Vector2 = "topleft"):
+                 anchor: str | Vector2 = "topleft", resize_factor: float = None, resize_smooth: bool = False):
         """
         A class to manage animation
         :param image_paths: The image paths of the animation
         :param frame_rate: The frame rate of the animation (frame per second)
         :param starting_frame: The starting frame of the animation
         :param anchor: The anchor of the animation
+        :param resize_factor: The resize factor of the animation
+        :param resize_smooth: If the resize is smooth
         """
         self.frame_anchor = anchor
         if len(image_paths) <= starting_frame < 0:
-            raise Exception(f"Animation: Starting frame is out of range ! len(frames)={len(image_paths)}, {starting_frame=}")
-        self.frames: list[pygame.Surface] = [pygame.image.load(image) for image in image_paths]
+            raise Exception(
+                f"Animation: Starting frame is out of range ! len(frames)={len(image_paths)}, {starting_frame=}")
+
+        self.frames: list[pygame.Surface] = [pygame.image.load(image) for image in image_paths]  # Open the images
+
+        # Resize the animation
+        if resize_factor is not None:
+            for i in range(len(self.frames)):
+                if resize_smooth:
+                    self.frames[i] = pygame.transform.smoothscale_by(self.frames[i], resize_factor)
+                else:
+                    self.frames[i] = pygame.transform.scale_by(self.frames[i], resize_factor)
+
         self.frame_index: int = starting_frame
         self.frame_rate: int = frame_rate
         self.is_animating: bool = False
@@ -86,7 +99,7 @@ class Animation:
 class Animator:
     def __init__(self, **animations: Animation):
         self.animations: dict[str, Animation] = animations
-        self.current_animation: Animation = list(self.animations.values())[0] # Default animation
+        self.current_animation: Animation = list(self.animations.values())[0]  # Default animation
         print("Animator initialized !")
 
     def play(self, name: str, step: int = 1) -> Animation:

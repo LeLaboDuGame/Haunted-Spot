@@ -20,7 +20,6 @@ class GameRenderer:
     running = True
 
     def __init__(self):
-        pygame.init()
         self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
         pygame.display.set_caption(f"Haunted Spot: {'Host' if ReverbManager.IS_HOST else 'Client'}")
         self.clock = pygame.time.Clock()
@@ -94,7 +93,35 @@ def on_server_close_the_game(clt: socket.socket):
     GameRenderer.running = False
 
 
+@client_event_registry.on_event("disconnection")
+def on_disconnection(clt: socket.socket):
+    print_game("You are disconnected from the server! Closing the game...")
+    GameRenderer.running = False
+
+
 def start_game():
+    # Check if the game is in a good state to start
+    # Check if the client exists
+    if ReverbManager.REVERB_CONNECTION is None:
+        print_game("No connection to the server!")
+        return
+
+    # Check if the client is connected
+    if not ReverbManager.REVERB_CONNECTION.is_connected:
+        print_game("Connection to the server is lost!\n"
+                   "Please try again! Game closed")
+        return
+
+    # Check if pygame is initialized
+    if not pygame.get_init():
+        print_game("Pygame is not initialized! This means that you didnt start the game from the launcher!\n"
+                   "Maybe it is juste a bug, IDK my code dont work each time lol\n"
+                   "Anyway, you can't play the game without pygame!\n"
+                   "Close your eyes and think very hard that the game is running lol\n\n"
+                   "Please try again! Game closed")
+        return
+
+    # Start the game
     print_game(f"Starting the game...")
     print_game(f"You are a {'Host' if ReverbManager.IS_HOST else 'Client'}")
 

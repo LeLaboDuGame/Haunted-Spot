@@ -1,6 +1,8 @@
+import asyncio
 import random
 import socket
 import subprocess
+import time
 from warnings import warn
 
 import pygame.image
@@ -10,7 +12,9 @@ from pyreverb.reverb_kernel import Client
 
 from src.game import start_game
 from src.ui import *
-from src.utils.animation import Animation
+from src.utils.animation import Animation, Animator
+
+FAST_START = False  # TODO: Set that to False if you want to have the animation of the main menu
 
 COLOR_STYLE_BTN = ("white", (0, 0, 0, 0), "grey", (0, 0, 0, 0), (50, 50, 50, 255), (0, 0, 0, 0))
 COLOR_STYLE_BTN_WITH_BG = ("white", "#000a28", "lightgrey", (62, 92, 118, 255), (100, 100, 100),
@@ -22,21 +26,12 @@ COLOR_STYLE_BTN_WITH_BG = ("white", "#000a28", "lightgrey", (62, 92, 118, 255), 
 - text_click_color: The text color when the mouse click the btn
 - bg_click_color: The bg color when the mouse click the btn"""
 
-TITLE_COLOR = 102, 21, 21
-TITLE_FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
-NORMAL_FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
-AMATIC_FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
+FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
 
 pygame.init()  # init pygame
 pygame.display.set_caption("Haunted Spot: Launcher")  # set the title
 pygame.display.set_icon(pygame.image.load("assets/textures/icons/launcher_logo.ico"))
 
-TEXT_FONT = pygame.font.Font(NORMAL_FONT_PATH, 40)
-BIG_TEXT_FONT = pygame.font.Font(NORMAL_FONT_PATH, 45)
-SMALL_TEXT_FONT = pygame.font.Font(NORMAL_FONT_PATH, 30)
-BTN_FONT = pygame.font.Font(NORMAL_FONT_PATH, 50)
-TITLE_FONT = pygame.font.Font(TITLE_FONT_PATH, 60)
-MAINMENU_BTN_FONT = pygame.font.Font(AMATIC_FONT_PATH, 60)  # adjust size if needed
 
 PORT = 62626
 
@@ -47,10 +42,11 @@ def try_to_connect(clt: Client, try_before_timeout: int = 5):
     :param clt: The client to connect
     :param try_before_timeout: The amount of time we try to connect before timeout
     """
-    for i in range(try_before_timeout):
+
+    for i in range(int(try_before_timeout)):
         if clt.connect():
+            print("CONNECTED TO SERVER")
             return True
-        time.sleep(1)
     return False
 
 
@@ -71,10 +67,10 @@ class MainMenu(Menu):
 
         # Load the animation
         bg_frames_dir = "assets/textures/ui/main_menu_bg_frames"
-
-        self.main_menu_animation = Animation(*[f"{bg_frames_dir}/frame_00{i:03}.png" for i in range(1, 300)],
-                                             frame_rate=15)
-        self.main_menu_animation_rect = self.main_menu_animation.get_actual_frame().get_rect()
+        if not FAST_START:
+            self.main_menu_animation = Animation(*[f"{bg_frames_dir}/frame_00{i:03}.png" for i in range(1, 300)],
+                                                 frame_rate=15)
+            self.main_menu_animation_rect = self.main_menu_animation.get_actual_frame().get_rect()
 
         BTN_SIZE = (300, 75)
 
@@ -84,25 +80,24 @@ class MainMenu(Menu):
         self.logo_rect = self.logo_image.get_rect(center=anchor.next_right_pos(90))
 
         self.btn_groups.add(
-            UIButton(anchor.go_bottom_reset(120), BTN_SIZE, "Play", MAINMENU_BTN_FONT, *COLOR_STYLE_BTN,
+            UIButton(anchor.go_bottom_reset(120), BTN_SIZE, "Play", FONT_PATH, 60, *COLOR_STYLE_BTN,
                      callback_pressed=self.on_join_btn, text_align="center")
         )
         self.btn_groups.add(
-            UIButton(anchor.next_low_pos(100), BTN_SIZE, "Options", MAINMENU_BTN_FONT, *COLOR_STYLE_BTN,
+            UIButton(anchor.next_low_pos(100), BTN_SIZE, "Options", FONT_PATH, 60, *COLOR_STYLE_BTN,
                      callback_pressed=self.on_options_btn, text_align="center", )
         )
         self.btn_groups.add(
-            UIButton(anchor.next_low_pos(100), BTN_SIZE, "Credit", MAINMENU_BTN_FONT, *COLOR_STYLE_BTN,
+            UIButton(anchor.next_low_pos(100), BTN_SIZE, "Credit", FONT_PATH, 60, *COLOR_STYLE_BTN,
                      callback_pressed=self.on_credit_btn, text_align="center")
         )
         self.btn_groups.add(
-            UIButton(anchor.next_low_pos(100), BTN_SIZE, "Quit", MAINMENU_BTN_FONT, *COLOR_STYLE_BTN,
+            UIButton(anchor.next_low_pos(100), BTN_SIZE, "Quit", FONT_PATH, 60, *COLOR_STYLE_BTN,
                      callback_pressed=self.on_quit_btn, text_align="center")
         )
 
     def on_join_btn(self):
-        # TODO: Implement a menu where you can select either Join or Host
-        pass
+        self.manager.set_menu("play")
 
     def on_options_btn(self):
         self.manager.set_menu("options")
@@ -123,13 +118,18 @@ class MainMenu(Menu):
         self.btn_groups.update(event)
 
     def on_opening(self):
-        self.main_menu_animation.play()
+        if not FAST_START:
+            self.main_menu_animation.play()
 
     def on_quitting(self):
-        self.main_menu_animation.stop()
+        if not FAST_START:
+            self.main_menu_animation.stop()
 
     def draw(self, surface: pygame.Surface):
-        surface.blit(self.main_menu_animation.get_actual_frame(), self.main_menu_animation_rect)
+        if not FAST_START:
+            surface.blit(self.main_menu_animation.get_actual_frame(), self.main_menu_animation_rect)
+        else:
+            surface.fill("black")
         surface.blit(self.logo_image, self.logo_rect)
         self.btn_groups.draw(surface)
 
@@ -139,7 +139,6 @@ class CreditMenu(Menu):
         super().__init__(manager)
 
         self.rect = rect
-
         anchor = UIAnchor(self.rect.center - Vector2(0, 300))
 
         bg_image_path = "assets/textures/ui/credit_menu_background.jpg"
@@ -209,7 +208,7 @@ class CreditMenu(Menu):
         scroll_rect.height = 400
         scroll_rect.center = anchor.next_low_pos(300)
 
-        self.credit_text = UIText(self.credit_text, SMALL_TEXT_FONT, pos=Vector2(scroll_rect.width // 2, 200),
+        self.credit_text = UIText(self.credit_text, FONT_PATH, 40, pos=Vector2(scroll_rect.width // 2, 200),
                                   color="white",
                                   max_width=600,
                                   align="center", anchor="center")
@@ -218,7 +217,7 @@ class CreditMenu(Menu):
                                            scroll_rect, bg_color=(0, 0, 0, 0), scroll_limit=(0, 6000))
 
         self.btn_groups.add(
-            UIButton(anchor.next_low_pos(400), (200, 75), "Go Back", BTN_FONT, *COLOR_STYLE_BTN,
+            UIButton(anchor.next_xy(800, 450), (200, 75), "Go Back", FONT_PATH, 50, *COLOR_STYLE_BTN,
                      callback_pressed=self.manager.quit_menu))  # Quit btn
 
     def handle_event(self, event):
@@ -242,14 +241,14 @@ class QuitMenu(Menu):
 
         anchor = UIAnchor(self.rect.center - Vector2(0, 300))
 
-        self.title_text = UIText("Haunted Spot", TITLE_FONT, anchor.actual, align="center",
+        self.title_text = UIText("Haunted Spot", FONT_PATH, 50, anchor.actual, align="center",
                                  anchor="center", color=(120, 6, 6))
-        self.text = UIText("Are you sure that you want to quit? I'm sad...", TEXT_FONT, anchor.next_low_pos(300),
+        self.text = UIText("Are you sure that you want to quit? I'm sad...", FONT_PATH, 50, anchor.next_low_pos(300),
                            align="center", color="yellow", anchor="center")
 
         self.btn_groups = pygame.sprite.Group()
         self.btn_groups.add(
-            UIButton(anchor.next_low_pos(300), (100, 50), "Quit", BTN_FONT, *COLOR_STYLE_BTN,
+            UIButton(anchor.next_low_pos(300), (100, 50), "Quit", FONT_PATH, 50, *COLOR_STYLE_BTN,
                      callback_pressed=self.on_quit_btn))  # Quit btn
 
     def on_quit_btn(self):
@@ -260,6 +259,7 @@ class QuitMenu(Menu):
         self.btn_groups.update(event)
 
     def draw(self, surface: pygame.Surface):
+        surface.fill("black")
         self.btn_groups.draw(surface)
         self.text.draw(surface)
         self.title_text.draw(surface)
@@ -272,38 +272,38 @@ class JoinMenu(Menu):
 
         upper_anchor = UIAnchor(Vector2(self.rect.center) - (0, 300))
 
-        self.title_text = UIText("Haunted Spot", TITLE_FONT, upper_anchor.actual, align="center",
+        self.title_text = UIText("Haunted Spot", FONT_PATH, 60, upper_anchor.actual, align="center",
                                  anchor="center", color=(120, 6, 6))
 
         # LABELS
         upper_anchor.next_low_pos(75)
-        self.label_ip_text = UIText("Enter IP:", SMALL_TEXT_FONT, upper_anchor.next_left_pos(160),
+        self.label_ip_text = UIText("Enter IP:", FONT_PATH, 40, upper_anchor.next_left_pos(160),
                                     align="center", color="white", anchor="midleft")
 
-        self.label_pseudo_text = UIText("Enter pseudo:", SMALL_TEXT_FONT, upper_anchor.actual,
+        self.label_pseudo_text = UIText("Enter pseudo:", FONT_PATH, 40, upper_anchor.actual,
                                         align="center", color="white")
 
         # INPUT-FIELDS
-        self.ip_input_field = UIInputField(SMALL_TEXT_FONT, upper_anchor.go_bottom_reset(50), (300, 50),
+        self.ip_input_field = UIInputField(FONT_PATH, 40, upper_anchor.go_bottom_reset(50), (300, 50),
                                            default_text="localhost", bg_text="Enter the IP...",
                                            confirmation_callback=self.on_change_pseudo)
 
-        self.pseudo_input_field = UIInputField(SMALL_TEXT_FONT, upper_anchor.actual, (300, 50),
+        self.pseudo_input_field = UIInputField(FONT_PATH, 40, upper_anchor.actual, (300, 50),
                                                bg_text="Enter your pseudo...")
 
         # BTN
-        self.change_pseudo_btn = UIButton(upper_anchor.next_left_pos(210), (100, 50), "Set", BTN_FONT,
+        self.change_pseudo_btn = UIButton(upper_anchor.next_left_pos(210), (100, 50), "Set", FONT_PATH, 50,
                                           *COLOR_STYLE_BTN_WITH_BG,
                                           callback_pressed=self.on_change_pseudo, anchor="midright")
 
         # PLAYERS LIST
-        self.players_pseudo_text = UIText("", SMALL_TEXT_FONT,
+        self.players_pseudo_text = UIText("", FONT_PATH, 40,
                                           upper_anchor.go_bottom_reset(30),
                                           align="center", color="white", anchor="midtop", line_spacing=1)
 
         # ERROR STATUS TEXT
 
-        self.connecting_status_text = UIText("", SMALL_TEXT_FONT, upper_anchor.next_low_pos(300), align="left",
+        self.connecting_status_text = UIText("", FONT_PATH, 40, upper_anchor.next_low_pos(300), align="left",
                                              color="yellow", anchor="center")
 
         bottom_anchor = UIAnchor(Vector2(self.rect.center) + (0, 300))
@@ -312,10 +312,10 @@ class JoinMenu(Menu):
         self.btn_groups = pygame.sprite.Group()
 
         self.btn_groups.add(
-            UIButton(bottom_anchor.actual, (200, 75), "Go Back", BTN_FONT, *COLOR_STYLE_BTN,
+            UIButton(bottom_anchor.actual, (200, 75), "Go Back", FONT_PATH, 50, *COLOR_STYLE_BTN,
                      callback_pressed=self.manager.quit_menu))  # Quit btn
 
-        self.connection_btn = UIButton(bottom_anchor.next_high_pos(80), (200, 50), "Connect", BTN_FONT,
+        self.connection_btn = UIButton(bottom_anchor.next_high_pos(80), (200, 50), "Connect", FONT_PATH, 50,
                                        *COLOR_STYLE_BTN,
                                        callback_pressed=self.on_connect_btn)
         self.btn_groups.add(self.connection_btn)
@@ -365,7 +365,7 @@ class JoinMenu(Menu):
     def on_connected(self, clt):
         self.connecting_status_text.set_text_and_color("CONNECTED!", "green")
         self.connecting_status_text.set_reset_time(5)
-        self.client.send("joining_server")
+        self.client.send("joining_lobby")
         self.connection_btn.content = "Disconnect"
         self.connection_btn.callback_pressed = self.on_disconnect_btn
         self.btn_groups.add(self.change_pseudo_btn)
@@ -398,6 +398,8 @@ class JoinMenu(Menu):
             self.pseudo_input_field.update(event)
 
     def draw(self, surface: pygame.Surface):
+        surface.fill("black")
+
         self.title_text.draw(surface)
         self.btn_groups.draw(surface)
 
@@ -443,44 +445,38 @@ class HostMenu(Menu):
         super().__init__(manager)
 
         self.timeout = timeout
-        client_event_registry.add_event(self.on_room_error, "room_error")
-        client_event_registry.add_event(self.on_players_pseudo_update, "update_players_pseudo")
-        client_event_registry.add_event(self.on_player_default_pseudo, "give_default_pseudo")
-        client_event_registry.add_event(self.on_time_out, "connection_timeout")
-        client_event_registry.add_event(self.on_connection_unreachable, "connection_refused")
-        client_event_registry.add_event(self.on_connected, "connection")
 
         self.rect = rect
         self.btn_groups = pygame.sprite.Group()
 
         upper_anchor = UIAnchor(Vector2(self.rect.center) - (0, 300))
 
-        self.title_text = UIText("Haunted Spot", TITLE_FONT, upper_anchor.actual, align="center",
+        self.title_text = UIText("Haunted Spot", FONT_PATH, 60, upper_anchor.actual, align="center",
                                  anchor="center", color=(120, 6, 6))
 
         # LABELS
         upper_anchor.next_low_pos(75)
 
-        self.label_pseudo_text = UIText("Enter pseudo:", SMALL_TEXT_FONT, upper_anchor.actual,
+        self.label_pseudo_text = UIText("Enter pseudo:", FONT_PATH, 40, upper_anchor.actual,
                                         align="center", color="white")
 
         # INPUT-FIELDS
-        self.pseudo_input_field = UIInputField(SMALL_TEXT_FONT, upper_anchor.actual, (300, 50),
+        self.pseudo_input_field = UIInputField(FONT_PATH, 40, upper_anchor.actual, (300, 50),
                                                bg_text="Enter your pseudo...")
 
         # BTN
-        self.change_pseudo_btn = UIButton(upper_anchor.next_left_pos(210), (100, 50), "Set", BTN_FONT,
+        self.change_pseudo_btn = UIButton(upper_anchor.next_left_pos(210), (100, 50), "Set", FONT_PATH, 50,
                                           *COLOR_STYLE_BTN_WITH_BG,
                                           callback_pressed=self.on_change_pseudo)
 
         # PLAYERS LIST
-        self.players_pseudo_text = UIText("", SMALL_TEXT_FONT,
+        self.players_pseudo_text = UIText("", FONT_PATH, 40,
                                           upper_anchor.go_bottom_reset(30),
                                           align="center", color="white", anchor="midtop", line_spacing=1)
 
         # ERROR STATUS TEXT
 
-        self.connecting_status_text = UIText("", SMALL_TEXT_FONT, upper_anchor.next_low_pos(350), align="left",
+        self.connecting_status_text = UIText("", FONT_PATH, 40, upper_anchor.next_low_pos(350), align="left",
                                              color="yellow", anchor="center")
 
         bottom_anchor = UIAnchor(Vector2(self.rect.center) + (0, 200))
@@ -489,10 +485,10 @@ class HostMenu(Menu):
         self.btn_groups = pygame.sprite.Group()
 
         self.btn_groups.add(
-            UIButton(bottom_anchor.actual, (400, 50), "Start the game", BTN_FONT, *COLOR_STYLE_BTN,
+            UIButton(bottom_anchor.actual, (400, 50), "Start the game", FONT_PATH, 50, *COLOR_STYLE_BTN,
                      callback_pressed=self.on_start_game_btn))
         self.btn_groups.add(
-            UIButton(bottom_anchor.next_low_pos(80), (200, 75), "Go Back", BTN_FONT, *COLOR_STYLE_BTN,
+            UIButton(bottom_anchor.next_low_pos(80), (200, 75), "Go Back", FONT_PATH, 50, *COLOR_STYLE_BTN,
                      callback_pressed=self.manager.quit_menu))  # Quit btn
 
         self.client = Client(port=PORT)
@@ -534,10 +530,9 @@ class HostMenu(Menu):
         ReverbManager.IS_HOST = True
         ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
         ReverbManager.REVERB_CONNECTION = self.client
-        self.client.send("joining_server")
+        self.client.send("joining_lobby")
 
     def on_opening(self):
-        self.serv_process = start_distant("./src/server.py", str(random.randint(1000, 9999)))
         # Add the event to the registry
         client_event_registry.add_event(self.on_room_error, "room_error")
         client_event_registry.add_event(self.on_players_pseudo_update, "update_players_pseudo")
@@ -546,8 +541,16 @@ class HostMenu(Menu):
         client_event_registry.add_event(self.on_connection_unreachable, "connection_refused")
         client_event_registry.add_event(self.on_connected, "connection")
 
+        # Start the server
+        self.serv_process = start_distant("./src/server.py", str(random.randint(1000, 9999)))
+
         # threading.Thread(target=lambda : (time.sleep(0.5), self.client.connect()), daemon=True).start()
-        try_to_connect(self.client, self.timeout)
+        Launcher.print_launcher(f"Trying connection n {self.timeout} time!")
+        if not try_to_connect(self.client, self.timeout):
+            Launcher.print_launcher("The server reach is maximum tried !")
+            self.connecting_status_text.set_text_and_color("TIMEOUT: The server reach is maximum tried !", "red")
+            self.connecting_status_text.set_reset_time(5)
+            return
 
     def on_quitting(self):
         ReverbManager.IS_HOST = False
@@ -582,7 +585,7 @@ class HostMenu(Menu):
             Launcher.print_launcher("Server not started ! Or server crash...")
             self.connecting_status_text.set_text_and_color("The server is not open yet or it crashed!\n"
                                                            "Please wait few seconds before trying again...", "yellow")
-            self.connecting_status_text.reset_time(5)
+            self.connecting_status_text.set_reset_time(5)
 
     def handle_event(self, event):
         super().handle_event(event)
@@ -592,6 +595,7 @@ class HostMenu(Menu):
         self.btn_groups.update(event)
 
     def draw(self, surface: pygame.Surface):
+        surface.fill("black")
         self.title_text.draw(surface)
         self.players_pseudo_text.draw(surface)
         self.btn_groups.draw(surface)
@@ -607,12 +611,12 @@ class OptionsMenu(Menu):
 
         anchor = UIAnchor(self.rect.center - Vector2(0, 300))
 
-        self.title_text = UIText("Options", TITLE_FONT, anchor.actual, align="center",
+        self.title_text = UIText("Options", FONT_PATH, 60, anchor.actual, align="center",
                                  anchor="center", color=(120, 6, 6))
 
         self.btn_groups = pygame.sprite.Group()
         self.btn_groups.add(
-            UIButton(anchor.next_low_pos(500), (200, 75), "Go Back", BTN_FONT, *COLOR_STYLE_BTN,
+            UIButton(anchor.next_low_pos(500), (200, 75), "Go Back", FONT_PATH, 50, *COLOR_STYLE_BTN,
                      callback_pressed=self.manager.quit_menu)
         )
 
@@ -629,16 +633,45 @@ class PlayMenu(Menu):
     def __init__(self, manager: MenuManager, rect: pygame.Rect):
         super().__init__(manager)
         self.rect = rect
+        self.manager = manager
 
         # TODO: Do this fucking menu .............................. I am tired... HELP ME I WANT TO DIE AND DIDN'T REVISE FOR MY FUCKING MCQ AND I DIDN'T PUSH MY PROG TD zegijukzegoùjhbzergùjoibzeg
-        anchor = UIAnchor(self.rect.center - Vector2(0, 300))
+        anchor = UIAnchor(self.rect.center + Vector2(400, -400))
 
-        self.title_text = UIText("Join or Host:", TITLE_FONT, anchor.actual, align="center",
-                                 anchor="center", color=(120, 6, 6))
+        anim_folder_path = "assets/textures/characters/human-1/animation/running"  # Animation folder path
+        resize_factor = 16
+        self.animator: Animator = Animator(
+            back=Animation(
+                *[f"{anim_folder_path}/1-running-back-frame-{i}.png" for i in range(1, 5)],
+                resize_factor=resize_factor),
+            front=Animation(
+                *[f"{anim_folder_path}/1-running-front-frame-{i}.png" for i in range(1, 5)],
+                resize_factor=resize_factor),
+            left=Animation(
+                *[f"{anim_folder_path}/1-running-left-frame-{i}.png" for i in range(1, 5)],
+                resize_factor=resize_factor),
+            right=Animation(
+                *[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)],
+                resize_factor=resize_factor))
 
+        # BUTTON
         self.btn_groups = pygame.sprite.Group()
         self.btn_groups.add(
-            UIButton(anchor.next_low_pos(500), (200, 75), "Join", BTN_FONT, *COLOR_STYLE_BTN,
+            UIButton(anchor.actual, (300, 100), "Join", FONT_PATH, "auto", *COLOR_STYLE_BTN_WITH_BG,
+                     callback_pressed=self.on_join_btn, text_align="center")
+        )
+        # TITLE
+        self.title_text = UIText("Join or Host", FONT_PATH, 60, anchor.next_low_pos(200), align="center",
+                                 anchor="center", color=(120, 6, 6))
+
+        # BUTTON
+        self.btn_groups.add(
+            UIButton(anchor.next_low_pos(200), (300, 100), "Host", FONT_PATH, "auto", *COLOR_STYLE_BTN_WITH_BG,
+                     callback_pressed=self.on_host_btn, text_align="center")
+        )
+
+        self.btn_groups.add(
+            UIButton(anchor.next_xy(200, 200), (150, 75), "Quit", FONT_PATH, 50, *COLOR_STYLE_BTN_WITH_BG,
                      callback_pressed=self.manager.quit_menu)
         )
 
@@ -646,7 +679,32 @@ class PlayMenu(Menu):
         super().handle_event(event)
         self.btn_groups.update(event)
 
+    def on_host_btn(self):
+        self.manager.set_menu("host")
+
+    def on_join_btn(self):
+        self.manager.set_menu("join")
+
+    def on_quit_btn(self):
+        self.animator.stop()
+
+    def on_opening(self):
+        self.animator.stop()
+
     def draw(self, surface: pygame.Surface):
+        surface.fill("black")
+
+        match int(time.time()) % 4:
+            case 0:
+                self.animator.play("front")
+            case 1:
+                self.animator.play("right")
+            case 2:
+                self.animator.play("back")
+            case 3:
+                self.animator.play("left")
+
+        surface.blit(self.animator.get_current_frame(), (self.rect.centerx - 700, self.rect.centery - 300))
         self.title_text.draw(surface)
         self.btn_groups.draw(surface)
 
@@ -682,7 +740,7 @@ class Launcher:
 
     def loading_screen(self, screen: pygame.surface.Surface, text: str = "Loading..."):
         screen.fill("black")
-        text = UIText("Loading...", TITLE_FONT, screen.get_rect().center, anchor="center", color="white")
+        text = UIText("Loading...", FONT_PATH, 80, screen.get_rect().center, anchor="center", color="white")
         text.draw(screen)
         pygame.display.flip()
 
@@ -706,6 +764,7 @@ class Launcher:
         self.menu_manager.add_menu("quit", QuitMenu(self.menu_manager, self.screen.get_rect()))
         self.menu_manager.add_menu("join", JoinMenu(self.menu_manager, self.screen.get_rect()))
         self.menu_manager.add_menu("host", HostMenu(self.menu_manager, self.screen.get_rect()))
+        self.menu_manager.add_menu("play", PlayMenu(self.menu_manager, self.screen.get_rect()))
         self.print_launcher("Menus loaded!")
 
         self.menu_manager.set_default("main")
@@ -723,12 +782,11 @@ class Launcher:
             self.clock.tick(60)
             pygame.display.flip()
 
-        pygame.quit()
         Launcher.print_launcher("Goodbye! See you later!")
 
         if Launcher.launch_the_game:
-            threading.Thread(target=start_game).start()
-            time.sleep(1)
+            self.menu_manager = None
+            start_game()
 
 
 launcher = Launcher()
