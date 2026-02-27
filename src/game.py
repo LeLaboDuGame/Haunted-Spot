@@ -5,6 +5,7 @@ from pyreverb.reverb import ReverbManager
 from pyreverb.reverb_kernel import client_event_registry
 
 from src.entities.player import Player
+from src.entities.ghost import Ghost
 from src.sprites import *
 from src.utils.tilesmanager import TilesManager
 
@@ -56,6 +57,8 @@ class GameRenderer:
         # Draw players
         for p in ReverbManager.get_all_ro_by_type(Player):
             self.screen.blit(p.image, p.rect)
+
+
 
         self.clock.tick(FPS)
         pygame.display.update()

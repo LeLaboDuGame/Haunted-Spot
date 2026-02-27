@@ -12,6 +12,7 @@ from pyreverb.reverb_kernel import server_event_registry, Server
 
 from src.config import *
 from src.entities.player import Player
+from src.entities.ghost import Ghost
 from src.game import TilesManager
 
 TICK_RATE = 60
@@ -285,6 +286,14 @@ def on_game_start():
             Player(pos=list(pos), belonging_membership=clt[1])
         )
 
+    print_server_game("Spawning players...")
+    # Spawn a ghost ( server side )
+    ghost_pos = Vector2(choose_random_pos()) * TILESIZE
+
+    ReverbManager.add_new_reverb_object(
+        Ghost(ghost_pos)
+    )
+
     print_server_game("Game init!")
 
 PORT = 62626
@@ -307,6 +316,9 @@ if __name__ == "__main__":
                 if not _already_called_on_game_start:
                     on_game_start()
                     _already_called_on_game_start = True
+
+            for ghost in ReverbManager.get_all_ro_by_type(Ghost):  # updates the ghost AI logic manually
+                ghost.server_tick()
 
             ReverbManager.server_sync()  # Sync the server with the clients
         serv.stop_server()
