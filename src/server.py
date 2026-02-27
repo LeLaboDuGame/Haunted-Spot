@@ -1,9 +1,11 @@
 import random
 import socket
 import sys
+import threading
 import time
 
 import pyreverb.reverb
+from colorama.ansi import Fore, Back, Style
 from pygame import Vector2
 from pyreverb.reverb import ReverbManager, ReverbSide
 from pyreverb.reverb_kernel import server_event_registry, Server
@@ -15,137 +17,243 @@ from src.game import TilesManager
 TICK_RATE = 60
 pyreverb.reverb.PATH_LOG = "./logs/"
 
-is_server_running = True
-is_the_game_start = False
-host_client: socket.socket = None
 
-client_ready_dict = {}
+def print_server_game(msg):
+    print(f"{Back.BLUE + Fore.RED}[{Fore.RESET}SERVER GAME{Fore.RED}]{Style.RESET_ALL} {msg}")
 
 
-class RoomManager:
+class ServerParam:
+    """
+    List of parameters of the server.
+    """
+    PORT = 8080
+    is_server_running = True
+    is_the_game_start = False
+    host_client: socket.socket = None
+    clients_ready_list = []
+
+    number_client_ready = 0
+
+
+class LobbyManager:
     def __init__(self):
+        """
+        Manager of the lobby
+        """
+
         self.players_pseudo = {}
+        self.number_player_connected = 0
 
     def add_player(self, pseudo: str, sock: socket.socket):
+        """
+        Add a player to the lobby.
+        :param pseudo: The pseudo of the player.
+        :param sock: The socket of the player.
+        :return: True if the player was added, False otherwise.
+        """
+
+        # Check if the socket is not already in the list of players or if the pseudo is already taken
+        if sock in self.players_pseudo.values() or self.is_pseudo_taken(pseudo):
+            return False
         self.players_pseudo[pseudo] = sock
+        self.number_player_connected += 1
+        return True
 
     def remove_player(self, pseudo):
+        """
+        Remove a player from the lobby.
+        :param pseudo: The pseudo of the player to remove.
+        :return: True if the player was removed, False otherwise.
+        """
+
+        if pseudo not in self.players_pseudo:
+            return False
+
         self.players_pseudo.pop(pseudo)
+        self.number_player_connected -= 1
+        return True
 
     def get_pseudo_by_socket(self, sock: socket.socket) -> str:
+        """
+        Get the pseudo of a player by their socket.
+        :param sock: The socket of the player.
+        :return: The pseudo of the player, or None if the player is not found.
+        """
         for k, v in self.players_pseudo.items():
             if sock == v:
                 return k
         return None
 
     def change_pseudo(self, orignal_pseudo: str, new_pseudo: str):
+        """
+        Change the pseudo of a player.
+        :param orignal_pseudo: The original pseudo of the player.
+        :param new_pseudo: The new pseudo of the player.
+        :return: True if the pseudo was changed, False otherwise.
+        """
         sock = self.get_sock(orignal_pseudo)
+        if sock is None:
+            return False
         self.remove_player(orignal_pseudo)
-        self.add_player(new_pseudo, sock)
+        return self.add_player(new_pseudo, sock)
 
     def get_sock(self, pseudo: str) -> socket.socket:
+        """
+        Get the socket of a player by their pseudo.
+        :return: The socket of the player, or None if the player is not found.
+        """
+        if pseudo not in self.players_pseudo:
+            return None
         return self.players_pseudo[pseudo]
 
     def list_players_pseudo(self) -> list[str]:
+        """
+        List all the pseudos of the players in the lobby.
+        :return: A list of pseudos.
+        """
         return list(self.players_pseudo.keys())
 
     def is_pseudo_taken(self, pseudo: str) -> bool:
+        """
+        Return if a pseudo is already taken.
+        :param pseudo: The pseudo to check.
+        """
         return pseudo in list(self.players_pseudo.keys())
 
 
-rm = RoomManager()
+lm = LobbyManager()
 
 
-@server_event_registry.on_event("joining_server")
-def on_joining_server(clt: socket.socket):
-    global is_the_game_start
-
-    if not is_the_game_start:
-        global host_client
-        if not host_client:
-            host_client = clt
+@server_event_registry.on_event("joining_lobby")
+def on_joining_lobby(clt: socket.socket):
+    """
+    Recv when a client is connected to the room
+    """
+    if not ServerParam.is_the_game_start:
+        if not ServerParam.host_client:
+            ServerParam.host_client = clt
         i = 1
         while True:
             pseudo = f"Player {i}"
+
             i += 1
-            if not rm.is_pseudo_taken(pseudo):
+            if not lm.is_pseudo_taken(pseudo):
                 break
-        rm.add_player(pseudo, clt)
+
+        if not lm.add_player(pseudo, clt):
+            print_server_game(f"The pseudo {pseudo} is already taken!")
+        else:
+            print_server_game(f"Add a new player: {pseudo} to {clt.getpeername()}!")
 
         ReverbManager.REVERB_CONNECTION.send_to(clt, "give_default_pseudo", pseudo)
-        ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", rm.list_players_pseudo())
+        ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", lm.list_players_pseudo())
 
 
 @server_event_registry.on_event("client_connection")
 def on_client_connecting(clt: socket.socket, *args):
-    global is_the_game_start
-
-    if is_the_game_start:
+    """
+    Add the client to the list of players when he connects.
+    """
+    if ServerParam.is_the_game_start:
         clt.close()
-        print("A client tried to connect, but the game already started!")
+        print_server_game("A client tried to connect, but the game already started!")
 
 
 @server_event_registry.on_event("client_disconnection")
 def on_client_disconnecting(clt: socket.socket, *args):
-    global is_the_game_start
+    """
+    When a client disconnects, remove him from the list of players.
+    """
+    if not ServerParam.is_the_game_start:  # Only when the game is not started.
+        pseudo = lm.get_pseudo_by_socket(clt)
+        lm.remove_player(pseudo)
+        if clt == ServerParam.host_client:
+            ServerParam.is_server_running = False
+            print_server_game("Client defined has the host is disconnected! Closing the server!")
 
-    if not is_the_game_start:
-        pseudo = rm.get_pseudo_by_socket(clt)
-        rm.remove_player(pseudo)
-        if clt == host_client:
-            global is_server_running
-            is_server_running = False
-            print("Host player connected defined has the host disconnected! Closing the server!")
+        ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", lm.list_players_pseudo())
+    elif ServerParam.is_server_running and ServerParam.is_the_game_start:
+        if clt == ServerParam.host_client:
+            ReverbManager.REVERB_CONNECTION.send_to_all("server_close_the_game")
+            ServerParam.is_server_running = False
+            print_server_game("Host player disconnected! Closing the server!")
+        else:
+            # Remove the player from the game
+            for uid in ReverbManager.ros_to_uids(
+                    ReverbManager.get_reverb_objects_by_belonging_membership(clt.getpeername()[1])):
+                ReverbManager.remove_reverb_object(uid)
 
-        ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", rm.list_players_pseudo())
 
 
 @server_event_registry.on_event("change_pseudo")
 def on_player_change_pseudo(clt: socket.socket, pseudo: str):
-    global is_the_game_start
-    if not is_the_game_start:
-        if rm.is_pseudo_taken(pseudo):
+    """
+    When a player changes his pseudo, send a message to all players to update his pseudo.
+    """
+    if not ServerParam.is_the_game_start:
+        if lm.is_pseudo_taken(pseudo):
             ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", f"This pseudo ({pseudo}) is already taken!")
         else:
-            rm.change_pseudo(rm.get_pseudo_by_socket(clt), pseudo)
-            ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", rm.list_players_pseudo())
+            actual_pseudo = lm.get_pseudo_by_socket(clt)
+            print_server_game(f"Change pseudo of {actual_pseudo} to {pseudo}!")
+            lm.change_pseudo(actual_pseudo, pseudo)
+            ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", lm.list_players_pseudo())
 
 
 @server_event_registry.on_event("start_game")
 def on_start_game(clt: socket.socket):
-    global client_ready_dict
-    client_ready_dict = dict(zip(ReverbManager.REVERB_CONNECTION.clients.values(), [False] * len(ReverbManager.REVERB_CONNECTION.clients)))
-
-    global is_the_game_start
-    if not is_the_game_start:
+    """
+    When the host starts the game, send a message to all players to start the game.
+    """
+    if not ServerParam.is_the_game_start:
         # Check if the client is the host
-        if clt == host_client:
-            print("Starting the game!")
-            is_the_game_start = True
+        if clt == ServerParam.host_client:
+            ServerParam.client_not_ready_dict = ReverbManager.REVERB_CONNECTION.clients.copy()
+            print_server_game("Starting the game!")
+            ServerParam.is_the_game_start = True
             ReverbManager.REVERB_CONNECTION.send_to_all("server_start_the_game")
         else:
-            print("Only the host can start the game!")
+            print_server_game(f"Only the host can start the game! The client {clt.getpeername()} "
+                              f"(Pseudo: {lm.get_pseudo_by_socket(clt)}) tried to start the game!")
             ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "Only the host can start the game!")
 
 
 @server_event_registry.on_event("game_ready")
 def on_game_ready(clt: socket.socket):
-    client_ready_dict[clt] = True
-    print(f"Client {clt.getpeername()[0]} is ready!")
+    """
+    When a player is ready, add him to the list of players ready.
+    """
+    if clt not in ServerParam.clients_ready_list and ServerParam.is_the_game_start:
+        ServerParam.clients_ready_list.append(clt)
+        ServerParam.number_client_ready += 1
+        print_server_game(f"Client {clt.getpeername()} is ready! Current players connected:"
+                          f" {ServerParam.number_client_ready}/{lm.number_player_connected}")
 
 
 @server_event_registry.on_event("host_close_the_game")
 def on_host_close_the_game(clt: socket.socket):
-    if host_client == clt:
+    """
+    When the host disconnects, close the game.
+    """
+    if ServerParam.host_client == clt:
         ReverbManager.REVERB_CONNECTION.send_to_all("server_close_the_game")
-        global is_server_running
-        is_server_running = False
-        print("Host player disconnected! Closing the server!")
+        print_server_game("Host player disconnected! Closing the server!")
+
+        def wait_for_everyone_to_close():
+            while len(ReverbManager.REVERB_CONNECTION.clients) != 0:
+                time.sleep(1 / TICK_RATE)
+            ServerParam.is_server_running = False
+
+        threading.Thread(target=wait_for_everyone_to_close, daemon=True).start()
     else:
-        print("Only the host can close the game!")
+        print_server_game(f"Only the host can close the game! the client {clt.getpeername()} "
+                          f"(Pseudo: {lm.get_pseudo_by_socket(clt)}) tried to close the game!")
 
 
 def choose_random_pos(tile=".") -> tuple[int, int]:
+    """
+    Choose a random position on the map that is not a wall.
+    """
     x, y = random.randint(0, len(TILEMAP[0]) - 1), random.randint(0, len(TILEMAP) - 1)
     while TILEMAP[y][x] != tile:
         x, y = random.randint(0, len(TILEMAP[0]) - 1), random.randint(0, len(TILEMAP) - 1)
@@ -157,14 +265,19 @@ def on_game_start():
     """
     Call one time at the start of the game.
     """
-    print("Loading tiles...")
+    print_server_game("Loading tiles...")
     TilesManager.load_tile_map()
 
-    print("Waiting to everyone to be ready...")
-    while not all(client_ready_dict.values()):
+    print_server_game("Waiting to everyone to be ready...")
+    # Wait for all players to be ready
+    while not lm.number_player_connected == ServerParam.number_client_ready and ServerParam.is_server_running:
         time.sleep(1 / TICK_RATE)
 
-    print("Spawning players...")
+    if not ServerParam.is_server_running:  # Prevent the game from starting if the host disconnects
+        print_server_game("The game was closed by the host during the player game ready waiting phase!")
+        return
+
+    print_server_game("Spawning players...")
     # Spawn a player for each client
     for clt in ReverbManager.REVERB_CONNECTION.clients.keys():
         pos = Vector2(choose_random_pos()) * TILESIZE
@@ -172,31 +285,31 @@ def on_game_start():
             Player(pos=list(pos), belonging_membership=clt[1])
         )
 
-    print("Game init!")
+    print_server_game("Game init!")
 
-
+PORT = 62626
 if __name__ == "__main__":
     try:
         if len(sys.argv) > 1:
             ReverbManager.ADMIN_KEY = sys.argv[1]
 
         ReverbManager.REVERB_SIDE = ReverbSide.SERVER
-        serv = Server()
+        serv = Server(port=PORT)
         ReverbManager.REVERB_CONNECTION = serv
         serv.start_server()
 
         _already_called_on_game_start = False
 
-        while is_server_running:
+        while ServerParam.is_server_running:
             time.sleep(1 / TICK_RATE)
 
-            if is_the_game_start:
+            if ServerParam.is_the_game_start:
                 if not _already_called_on_game_start:
                     on_game_start()
                     _already_called_on_game_start = True
 
-            ReverbManager.server_sync()
+            ReverbManager.server_sync()  # Sync the server with the clients
         serv.stop_server()
     except BaseException as e:
-        print(f"An error occurred on the server: \n\n{e}")
+        print_server_game(f"An error occurred on the server: \n\n{e}")
         raise e

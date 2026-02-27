@@ -151,7 +151,8 @@ class Player(ReverbObject):
         This will check for pressed keys and take into consideration the movements implied
         Only run if it is the owner of the player
         """
-        if self.is_owner():
+        # Check if the player is the owner and if pygame is initialized
+        if self.is_owner() and pygame.get_init():
             changed_pos = Vector2(0, 0)
             keys = pygame.key.get_pressed()
             if keys[pygame.K_LEFT]:
