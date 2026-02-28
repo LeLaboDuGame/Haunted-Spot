@@ -4,7 +4,6 @@ from pyreverb.reverb import *
 
 from src.config import *
 from src.utils.animation import Animator, Animation
-from src.utils.tilesmanager import TilesManager
 
 
 @ReverbManager.reverb_object_attribute
@@ -13,11 +12,14 @@ class Player(ReverbObject):
     This class is a player object that will handle all player's functionalities
     """
 
-    def __init__(self, pos, belonging_membership: int = None):
+    def __init__(self, pos, current_room=None, belonging_membership: int = None):
         """
         :param pos: The initial position of the player
         """
         self.pos = SyncVar(pos)
+        self.current_room = SyncVar(current_room if current_room is not None else [0, 0])
+
+
         self.facing = "front"
         self.is_moving = False
 
@@ -35,8 +37,6 @@ class Player(ReverbObject):
 
         self.size = Vector2(PLAYER_SIZE, PLAYER_SIZE)
 
-        # Check ./game.py:17 to remove the comment on this part
-        # image_to_load = self.game.character_spritesheet.get_sprite(positionX, positionY, self.width, self.height)
 
         self.image = self.animator.get_current_frame()
         self.rect = self.image.get_rect()
@@ -45,7 +45,7 @@ class Player(ReverbObject):
 
         self.old_pos = Vector2(self.pos.get())
 
-        super().__init__(self.pos, belonging_membership=belonging_membership)
+        super().__init__(self.pos, self.current_room, belonging_membership=belonging_membership)
 
     def on_init_from_client(self):
         self.update_client()
@@ -87,50 +87,27 @@ class Player(ReverbObject):
         self.rect.x = self.pos.get()[0]
         self.rect.y = self.pos.get()[1]
 
-    def block_collisions(self, actual_pos: Vector2, movement: Vector2):
-        """
-        This will check if the player collides with any block, if so,
-            the player will be correctly replaced outside the
-            block's collider
-
-        - Call only on the 'Server' side
-
-        :param actual_pos: The actual position of the player
-        :param movement: The movement vector of the player
-        """
-
-        # X Axis
+    def block_collisions(self, actual_pos: Vector2, movement: Vector2, wall_colliders: list):
         new_pos = actual_pos + movement
         self.rect.x = int(new_pos.x)
 
-        hits = [
-            block for block in TilesManager.BLOCKS_GROUP
-            if self.rect.colliderect(block.rect)
-        ]
+        for hit in wall_colliders:
+            if self.rect.colliderect(hit):
+                if movement.x > 0:
+                    self.rect.right = hit.left
+                elif movement.x < 0:
+                    self.rect.left = hit.right
+                new_pos.x = self.rect.x
 
-        for hit in hits:
-            if movement.x > 0:
-                self.rect.right = hit.rect.left
-            elif movement.x < 0:
-                self.rect.left = hit.rect.right
-
-            new_pos.x = self.rect.x
-
-        # Y Axis
         self.rect.y = int(new_pos.y)
 
-        hits = [
-            block for block in TilesManager.BLOCKS_GROUP
-            if self.rect.colliderect(block.rect)
-        ]
-
-        for hit in hits:
-            if movement.y > 0:
-                self.rect.bottom = hit.rect.top
-            elif movement.y < 0:
-                self.rect.top = hit.rect.bottom
-
-            new_pos.y = self.rect.y
+        for hit in wall_colliders:
+            if self.rect.colliderect(hit):
+                if movement.y > 0:
+                    self.rect.bottom = hit.top
+                elif movement.y < 0:
+                    self.rect.top = hit.bottom
+                new_pos.y = self.rect.y
 
         self.pos.set(tuple(new_pos))
 
@@ -143,7 +120,9 @@ class Player(ReverbObject):
                             depending on its input.
         """
 
-        self.block_collisions(Vector2(self.pos.get()), Vector2(changed_pos))
+        wall_colliders = self._room_manager.get_player_colliders(self.uid)
+        movement = Vector2(changed_pos)
+        self.block_collisions(Vector2(self.pos.get()), movement, wall_colliders)
         self.update_rect()
 
     def movements(self):

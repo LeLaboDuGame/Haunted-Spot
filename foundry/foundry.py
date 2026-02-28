@@ -34,28 +34,28 @@ class SideMenu:
         # TEXT
         self.btn_groups = pygame.sprite.Group()
         tools_anchor = UIAnchor(Vector2(0, 0))
-        self.title_text = UIText("Foundry Settings:", TITLE_TEXT_FONT, pos=tools_anchor.next_low_pos(5), align="center")
-        self.btn_groups.add(UIButton(tools_anchor.next_low_pos(30), (75, 25), "Toggle Grid", TEXT_FONT,
+        self.title_text = UIText("Foundry Settings:", TITLE_TEXT_FONT, 40, pos=tools_anchor.next_low_pos(5), align="center")
+        self.btn_groups.add(UIButton(tools_anchor.next_low_pos(30), (75, 25), "Toggle Grid", TEXT_FONT, 20,
                                      callback_pressed=self.on_toggle_grid, anchor="topleft",
                                      global_pos=rect_pos + tools_anchor.actual))
         self.toggle_randomize_rot_btn = UIButton(tools_anchor.next_right_pos(80), (115, 25), "Randomize (No)",
-                                                 TEXT_FONT,
+                                                 TEXT_FONT, 20,
                                                  callback_pressed=self.on_toggle_randomize, anchor="topleft",
                                                  global_pos=rect_pos + tools_anchor.actual)
         self.btn_groups.add(self.toggle_randomize_rot_btn)
 
         self.toggle_rotate_tile_btn = UIButton(tools_anchor.next_right_pos(120), (75, 25), "Rotate (0°)",
-                                               TEXT_FONT,
+                                               TEXT_FONT, 20,
                                                callback_pressed=self.on_toggle_rotate, anchor="topleft",
                                                global_pos=rect_pos + tools_anchor.actual)
         self.btn_groups.add(self.toggle_rotate_tile_btn)
         self.toggle_layer_btn = UIButton(tools_anchor.go_bottom_reset(30), (125, 25), "Show Layer (Yes)",
-                                         TEXT_FONT,
+                                         TEXT_FONT, 20,
                                          callback_pressed=self.on_toggle_layer, anchor="topleft",
                                          global_pos=rect_pos + tools_anchor.actual)
         self.btn_groups.add(self.toggle_layer_btn)
 
-        self.layer_text = UIText("Actual Layer ID: 0", TEXT_FONT, pos=tools_anchor.go_bottom_reset(30), align="center")
+        self.layer_text = UIText("Actual Layer ID: 0", TEXT_FONT, 20, pos=tools_anchor.go_bottom_reset(30), align="center")
 
         tile_size = self.fdconfig.size
         tiles_anchor = UIAnchor(Vector2(0, self.image.get_size()[1]))
@@ -116,7 +116,7 @@ class Foundry:
     COLOR_ID = [(0, 0, 0, 0), "white", "yellow", "orange", "red", "purple", "blue",  "cyan", "green"]
 
     def __init__(self, screen_size=(1280, 720), grid_size=(20, 20), fdconfigs_path="./config/",
-                 resources_path="./assets", saving_folder="./assets/rooms/"):
+                 resources_path="./resources", saving_folder="./resources/rooms/"):
         self.fdconfigs_path = fdconfigs_path
         self.resources_path = resources_path
         self.saving_folder = saving_folder
@@ -171,9 +171,10 @@ class Foundry:
             name = name.replace(".fdy", "")
 
         image_bytes = pygame.image.tobytes(image, "RGBA")
-        json.dump({"image": base64.b64encode(image_bytes).decode("utf8"), "grid": grid},
-                  open(self.saving_folder + f"/{name}.fdy", "w"))
-        print(f"File: '{name}' save in {self.saving_folder + f" /{name}.fdy"} | {image.get_size()=}")
+        transposed_grid = np.array(grid).T.tolist()  # transpose so it becomes grid[y][x]
+        json.dump({"image": base64.b64encode(image_bytes).decode("utf8"), "grid": transposed_grid},
+                  open(os.path.join(self.saving_folder, f"{name}.fdy"), "w"))
+        print(f"File: '{name}' saved in {self.saving_folder}{name}.fdy | {image.get_size()=}")
 
     def on_event(self, event):
         self.side_menu.update(event)
@@ -234,8 +235,8 @@ class Foundry:
 
         pygame.init()
         global TEXT_FONT, TITLE_TEXT_FONT
-        TEXT_FONT = pygame.font.Font(None, 20)
-        TITLE_TEXT_FONT = pygame.font.Font(None, 40)
+        TEXT_FONT = None #pygame.font.Font(None, 20)
+        TITLE_TEXT_FONT = None #pygame.font.Font(None, 40)
         pygame.display.set_caption("Foundry")
         pygame.display.set_icon(pygame.image.load(f"./resources/Icon.png"))
         self.is_launched = True
@@ -342,6 +343,6 @@ class Foundry:
 if __name__ == "__main__":
     foundry = Foundry(grid_size=(10, 10), screen_size=(1280, 720),
                       fdconfigs_path=f"{WORKING_DIR}/config/",
-                      resources_path=f"{WORKING_DIR}/../assets",
+                      resources_path=f"{WORKING_DIR}/../resources",
                       saving_folder=f"{WORKING_DIR}/../assets/rooms/")
     foundry.start()

@@ -1,13 +1,12 @@
 import socket
+import pygame
 
 from colorama.ansi import Fore, Back, Style
 from pyreverb.reverb import ReverbManager
 from pyreverb.reverb_kernel import client_event_registry
 
 from src.entities.player import Player
-from src.sprites import *
-from src.utils.tilesmanager import TilesManager
-
+from src.config import *
 
 def print_game(msg):
     print(f"{Back.LIGHTRED_EX + Fore.RED}[{Fore.RESET}GAME{Fore.RED}]{Style.RESET_ALL} {msg}")
@@ -20,15 +19,20 @@ class GameRenderer:
     running = True
 
     def __init__(self):
-        self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.RESIZABLE)
         pygame.display.set_caption(f"Haunted Spot: {'Host' if ReverbManager.IS_HOST else 'Client'}")
         self.clock = pygame.time.Clock()
 
-        TilesManager.load_tile_map()
-
-        # Spritesheets - This part will be working after getting the tilesets
-        # self.character_spritesheet = Spritesheet("path/to/spritesheet.png")
-        # self.terrain_spritesheet = Spritesheet("path/to/terrain/tileset.png")
+        from src.room import RoomManager
+        import os
+        self.room_manager = RoomManager()
+        rooms_dir = "assets/rooms/"
+        for file_name in os.listdir(rooms_dir):
+            if file_name.endswith(".fdy"):
+                name = file_name.replace(".fdy", "")
+                rx, ry = map(int, name.split("_"))
+                self.room_manager.add_room(RoomManager.load_room_from_fdy(rx, ry, file_name, scale=3.0))
+        self.room_manager.build()
 
     def events(self):
         """
@@ -44,16 +48,41 @@ class GameRenderer:
         This will update the game by calling the update function
             of each sprite in the game.
         """
-        TilesManager.ALL_SPRITES_GROUP.update()
+        #TilesManager.ALL_SPRITES_GROUP.update()
 
     def draw(self):
-        """
-        This will draw the game and sprites on the screen
-        """
         self.screen.fill("black")
-        TilesManager.ALL_SPRITES_GROUP.draw(self.screen)
 
-        # Draw players
+        local_player = next((p for p in ReverbManager.get_all_ro_by_type(Player) if p.is_owner()), None)
+        if local_player:
+            room_key = tuple(local_player.current_room.get())
+            current_room = self.room_manager.rooms.get(room_key)
+
+            if current_room:
+                rooms_to_draw = set()
+
+
+                for door in current_room.get_door_colliders():
+                    if local_player.rect.colliderect(door.get_world_rect()):
+                        neighbor_key = door.get_other_room(room_key)
+                        if neighbor_key:
+                            rooms_to_draw.add(neighbor_key)
+
+
+                for door in current_room.get_door_colliders():
+                    neighbor_key = door.get_other_room(room_key)
+                    if neighbor_key and neighbor_key in self.room_manager.rooms:
+                        neighbor_room = self.room_manager.rooms[neighbor_key]
+                        for neighbor_door in neighbor_room.get_door_colliders():
+                            if neighbor_door.get_other_room(neighbor_key) == room_key:
+                                if local_player.rect.colliderect(neighbor_door.get_world_rect()):
+                                    rooms_to_draw.add(neighbor_key)
+
+                for key in rooms_to_draw:
+                    self.room_manager.rooms[key].draw(self.screen)
+
+                current_room.draw(self.screen)
+
         for p in ReverbManager.get_all_ro_by_type(Player):
             self.screen.blit(p.image, p.rect)
 

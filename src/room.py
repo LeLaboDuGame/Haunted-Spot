@@ -1,9 +1,64 @@
 import json
+import base64
+import io
 import pygame
 from pygame import Rect, Surface
 from pygame.math import Vector2
 
 from src.config import TILESIZE
+
+DOOR_THRESHOLD = 2  # how many tiles from the edge count as a door zone
+
+
+class Collider:
+    def __init__(self, rect: Rect, col_id: int, room_pos: Vector2, tile_x: int, tile_y: int):
+        self.rect = rect
+        self.col_id = col_id
+        self.room_pos = room_pos
+        self.tile_x = tile_x
+        self.tile_y = tile_y
+
+    def get_world_rect(self) -> Rect:
+        return self.rect.move(int(self.room_pos.x), int(self.room_pos.y))
+
+    def scale(self, scale_by: float) -> "Collider":
+        scaled_rect = Rect(
+            int(self.rect.x * scale_by),
+            int(self.rect.y * scale_by),
+            int(self.rect.width * scale_by),
+            int(self.rect.height * scale_by)
+        )
+        return Collider(scaled_rect, self.col_id, Vector2(self.room_pos), self.tile_x, self.tile_y)
+
+class DoorCollider(Collider):
+    def __init__(self, rect: Rect, col_id: int, room_pos: Vector2, tile_x: int, tile_y: int):
+        super().__init__(rect, col_id, room_pos, tile_x, tile_y)
+        self.room_a: tuple[int, int] | None = None
+        self.room_b: tuple[int, int] | None = None
+
+    def link(self, room_a: tuple[int, int], room_b: tuple[int, int]):
+        self.room_a = room_a
+        self.room_b = room_b
+
+    def get_other_room(self, current_room: tuple[int, int]) -> tuple[int, int] | None:
+        if self.room_a == current_room:
+            return self.room_b
+        if self.room_b == current_room:
+            return self.room_a
+        return None
+
+    def scale(self, scale_by: float) -> "DoorCollider":
+        scaled_rect = Rect(
+            int(self.rect.x * scale_by),
+            int(self.rect.y * scale_by),
+            int(self.rect.width * scale_by),
+            int(self.rect.height * scale_by)
+        )
+        new_door = DoorCollider(scaled_rect, self.col_id, Vector2(self.room_pos), self.tile_x, self.tile_y)
+        new_door.room_a = self.room_a
+        new_door.room_b = self.room_b
+        return new_door
+
 
 # ========= ROOM =========
 class Room:
@@ -18,8 +73,10 @@ class Room:
         x: int,
         y: int,
         surface: Surface,
-        colliders: list[Rect],
-        scale: float = 1.0
+        colliders: list[Collider],
+        scale_by: float = 1.0,
+        grid_width: int = 0,
+        grid_height: int = 0
     ):
         """
         Room constructor.
@@ -28,23 +85,27 @@ class Room:
         :param y: Room Y coordinate in the room grid
         :param surface: Base (unscaled) room image surface
         :param colliders: List of base colliders generated from the .fdy grid
-        :param scale: Scale factor applied to the room (zoom in / out)
+        :param scale_by: Scale factor applied to the room (zoom in / out)
         """
 
         # Room grid position (not pixel position)
         self.x = x
         self.y = y
 
+        # Room grid size (not pixel size)
+        self.grid_width = grid_width
+        self.grid_height = grid_height
+
         # Base (unscaled) data
         self.base_surface = surface
         self.base_colliders = colliders
 
         # Runtime attributes
-        self.scale = scale
+        self.scale_by = scale_by
         self.position = Vector2(0, 0)
 
         self.scaled_surface: Surface | None = None
-        self.scaled_colliders: list[Rect] = []
+        self.scaled_colliders: list[Collider] = []
 
         # Apply initial scale
         self._apply_scale()
@@ -55,24 +116,15 @@ class Room:
         This guarantees perfect alignment between visuals and collisions.
         """
 
-        width = int(self.base_surface.get_width() * self.scale)
-        height = int(self.base_surface.get_height() * self.scale)
-
-        # High-quality scaling
-        self.scaled_surface = pygame.transform.smoothscale(
-            self.base_surface, (width, height)
+        self.scaled_surface = pygame.transform.scale_by(
+            self.base_surface, self.scale_by
         )
 
         # Scale colliders
         self.scaled_colliders = []
-        for rect in self.base_colliders:
+        for collider in self.base_colliders:
             self.scaled_colliders.append(
-                Rect(
-                    int(rect.x * self.scale),
-                    int(rect.y * self.scale),
-                    int(rect.width * self.scale),
-                    int(rect.height * self.scale)
-                )
+                collider.scale(self.scale_by)
             )
 
     def set_position(self, x: int, y: int):
@@ -85,6 +137,9 @@ class Room:
 
         self.position.x = x
         self.position.y = y
+
+        for collider in self.scaled_colliders:
+            collider.room_pos = Vector2(x, y)
 
     # ========= CLIENT =========
 
@@ -100,20 +155,32 @@ class Room:
 
     # ========= SERVER =========
 
-    def get_world_colliders(self) -> list[Rect]:
+    def get_wall_colliders(self) -> list[Rect]:
         """
-        Get the room colliders in world coordinates.
+        Get the room's wall colliders' rect in world coordinates.
         Server-side only, used for collision checks.
-
-        :return: List of pygame.Rect representing world-space colliders
         """
 
-        world_colliders = []
-        for rect in self.scaled_colliders:
-            world_colliders.append(
-                rect.move(self.position.x, self.position.y)
-            )
-        return world_colliders
+        wall_colliders = []
+
+        for collider in self.scaled_colliders:
+            if collider.col_id == 1:
+                wall_colliders.append(collider.get_world_rect())
+
+        return wall_colliders
+
+    def get_door_colliders(self) -> list[DoorCollider]:
+        """
+        Get the room's door colliders in world coordinates.
+        """
+
+        door_colliders = []
+
+        for collider in self.scaled_colliders:
+            if isinstance(collider, DoorCollider):
+                door_colliders.append(collider)
+
+        return door_colliders
 
 
 # ========= ROOM MANAGER =========
@@ -132,7 +199,7 @@ class RoomManager:
         """
 
         self.rooms: dict[tuple[int, int], Room] = {}
-        self.player_rooms: dict[int, tuple[int, int]] = {}
+        self.player_rooms: dict[str, tuple[int, int]] = {}
 
     # ========= LOADING =========
 
@@ -153,37 +220,63 @@ class RoomManager:
         :return: A fully initialized Room object
         """
 
-        path = f"../assets/rooms/{file_name}"
+        path = f"assets/rooms/{file_name}"
 
         with open(path, "r") as f:
             content = json.load(f)
 
         grid = content["grid"]
-        image_path = content["image"]
+        image_data = base64.b64decode(content["image"])
 
         # Load room image
-        surface = pygame.image.load(image_path).convert_alpha()
+        width = len(grid[0]) * TILESIZE
+        height = len(grid) * TILESIZE
+        image_surface = pygame.image.frombytes(image_data, (width, height), "RGBA")
 
         # Generate colliders from grid
-        colliders: list[Rect] = []
+        colliders: list[Collider] = []
         for y, row in enumerate(grid):
             for x, value in enumerate(row):
-                if value != 0:
+                if value == 1:
                     colliders.append(
-                        Rect(
-                            x * TILESIZE,
-                            y * TILESIZE,
-                            TILESIZE,
-                            TILESIZE
+                        Collider(
+                            Rect(
+                                x * TILESIZE,
+                                y * TILESIZE,
+                                TILESIZE,
+                                TILESIZE
+                            ),
+                            1,
+                            Vector2(0, 0),
+                            x,
+                            y
                         )
                     )
+                elif value == 2:
+                    colliders.append(
+                        DoorCollider(
+                            Rect(
+                                x * TILESIZE,
+                                y * TILESIZE,
+                                TILESIZE,
+                                TILESIZE
+                            ),
+                            2,
+                            Vector2(0, 0),
+                            x,
+                            y
+                        )
+                    )
+                # TODO: add the col_id == 3 to be able to set a spawn point for the room.
 
         return Room(
             x=room_x,
             y=room_y,
-            surface=surface,
+            surface=image_surface,
             colliders=colliders,
-            scale=scale
+            scale_by=scale,
+            grid_width=len(grid[0]),
+            grid_height=len(grid)
         )
 
     def add_room(self, room: Room):
@@ -194,6 +287,28 @@ class RoomManager:
         """
 
         self.rooms[(room.x, room.y)] = room
+
+    def _link_door_colliders(self):
+        """
+        Link door colliders between adjacent rooms.
+        Should be called after all rooms are added and placed.
+        """
+
+        for (rx, ry), room in self.rooms.items():
+            for door in room.get_door_colliders():
+                neighbor_key = None
+
+                if door.tile_x <= DOOR_THRESHOLD:
+                    neighbor_key = (rx - 1, ry)
+                elif door.tile_x >= room.grid_width - 1 - DOOR_THRESHOLD:
+                    neighbor_key = (rx + 1, ry)
+                elif door.tile_y <= DOOR_THRESHOLD:
+                    neighbor_key = (rx, ry - 1)
+                elif door.tile_y >= room.grid_height - 1 - DOOR_THRESHOLD:
+                    neighbor_key = (rx, ry + 1)
+
+                if neighbor_key and neighbor_key in self.rooms:
+                    door.link((rx, ry), neighbor_key)
 
     def place_rooms_grid(self):
         """
@@ -210,9 +325,15 @@ class RoomManager:
                 room.y * room_height
             )
 
-    # ========= SERVER =========
+    def build(self):
+        """
+        Builds the room.
+        You need to add as many rooms as you want, then you call this function to build the map using all the added rooms.
+        """
+        self.place_rooms_grid()
+        self._link_door_colliders()
 
-    def set_player_room(self, player_id: int, room_x: int, room_y: int):
+    def set_player_room(self, player_id: str, room_x: int, room_y: int):
         """
         Assign a player to a room.
         Server-side only.
@@ -224,7 +345,7 @@ class RoomManager:
 
         self.player_rooms[player_id] = (room_x, room_y)
 
-    def get_player_room(self, player_id: int) -> Room | None:
+    def get_player_room(self, player_id: str) -> Room | None:
         """
         Get the room in which a player currently is.
         Server & client safe.
@@ -238,7 +359,7 @@ class RoomManager:
             return None
         return self.rooms.get(key)
 
-    def get_player_colliders(self, player_id: int) -> list[Rect]:
+    def get_player_colliders(self, player_id: str) -> list[Rect]:
         """
         Get the colliders of the room a player is currently in.
         Server-side only.
@@ -247,14 +368,23 @@ class RoomManager:
         :return: List of world-space colliders
         """
 
-        room = self.get_player_room(player_id)
+        current_room_key = self.player_rooms.get(player_id)
+        room = self.rooms.get(current_room_key)
         if room is None:
             return []
-        return room.get_world_colliders()
+
+        colliders = room.get_wall_colliders()
+
+        for door in room.get_door_colliders():
+            neighbor_key = door.get_other_room(current_room_key)
+            if neighbor_key and neighbor_key in self.rooms:
+                colliders += self.rooms[neighbor_key].get_wall_colliders()
+
+        return colliders
 
     # ========= CLIENT =========
 
-    def draw_player_room(self, screen: Surface, player_id: int):
+    def draw_player_room(self, screen: Surface, player_id: str):
         """
         Draw the room of a specific player.
         Client-side only.
