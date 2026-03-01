@@ -1,12 +1,14 @@
 import socket
-import pygame
 
+import pygame
 from colorama.ansi import Fore, Back, Style
 from pyreverb.reverb import ReverbManager
 from pyreverb.reverb_kernel import client_event_registry
 
-from src.entities.player import Player
 from src.config import *
+from src.entities.player import Player
+from src.settings import SETTINGS
+
 
 def print_game(msg):
     print(f"{Back.LIGHTRED_EX + Fore.RED}[{Fore.RESET}GAME{Fore.RED}]{Style.RESET_ALL} {msg}")
@@ -17,9 +19,9 @@ class GameRenderer:
     This class will handle the core of the game.
     """
     running = True
-
     def __init__(self):
-        self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.RESIZABLE)
+        self.screen = pygame.display.set_mode(SETTINGS.screen_size,
+                                              pygame.RESIZABLE | pygame.FULLSCREEN if SETTINGS.fullscreen else 0)
         pygame.display.set_caption(f"Haunted Spot: {'Host' if ReverbManager.IS_HOST else 'Client'}")
         self.clock = pygame.time.Clock()
 
@@ -48,7 +50,7 @@ class GameRenderer:
         This will update the game by calling the update function
             of each sprite in the game.
         """
-        #TilesManager.ALL_SPRITES_GROUP.update()
+        # TilesManager.ALL_SPRITES_GROUP.update()
 
     def draw(self):
         self.screen.fill("black")
@@ -61,13 +63,11 @@ class GameRenderer:
             if current_room:
                 rooms_to_draw = set()
 
-
                 for door in current_room.get_door_colliders():
                     if local_player.rect.colliderect(door.get_world_rect()):
                         neighbor_key = door.get_other_room(room_key)
                         if neighbor_key:
                             rooms_to_draw.add(neighbor_key)
-
 
                 for door in current_room.get_door_colliders():
                     neighbor_key = door.get_other_room(room_key)

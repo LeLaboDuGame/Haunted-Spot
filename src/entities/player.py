@@ -3,6 +3,7 @@ from pygame import Vector2
 from pyreverb.reverb import *
 
 from src.config import *
+from src.settings import Settings, SETTINGS
 from src.utils.animation import Animator, Animation
 
 
@@ -134,13 +135,13 @@ class Player(ReverbObject):
         if self.is_owner() and pygame.get_init():
             changed_pos = Vector2(0, 0)
             keys = pygame.key.get_pressed()
-            if keys[pygame.K_LEFT]:
+            if keys[pygame.key.key_code(SETTINGS.key_binds["left"])]:
                 changed_pos.x -= PLAYER_SPEED
-            if keys[pygame.K_RIGHT]:
+            if keys[pygame.key.key_code(SETTINGS.key_binds["right"])]:
                 changed_pos.x += PLAYER_SPEED
-            if keys[pygame.K_UP]:
+            if keys[pygame.key.key_code(SETTINGS.key_binds["up"])]:
                 changed_pos.y -= PLAYER_SPEED
-            if keys[pygame.K_DOWN]:
+            if keys[pygame.key.key_code(SETTINGS.key_binds["down"])]:
                 changed_pos.y += PLAYER_SPEED
 
             if changed_pos != Vector2(0, 0):  # if movement detected
