@@ -317,8 +317,9 @@ if __name__ == "__main__":
                     on_game_start()
                     _already_called_on_game_start = True
 
-            for ghost in ReverbManager.get_all_ro_by_type(Ghost):  # updates the ghost AI logic manually
+            for ghost in ReverbManager.get_all_ro_by_type(Ghost):
                 ghost.server_tick()
+
 
             ReverbManager.server_sync()  # Sync the server with the clients
         serv.stop_server()

@@ -73,7 +73,8 @@ class Ghost(ReverbObject):
     # CLIENT INIT (VISUAL ONLY)
     # =========================
     def on_init_from_client(self):
-        print("TU ES DANS LE TILES MANAGER")
+
+
         from src.utils.tilesmanager import TilesManager
         GhostSprite(
             self,
@@ -278,6 +279,13 @@ class GhostSprite(pygame.sprite.Sprite):
         self.rect.topleft = (x, y)
 
     def draw(self, surface):
+        """
+        (this function does not get called automatically
+            it gets called manually in game.py, in function->draw)
+
+        FUNCTION to debug the ghost sprite.
+
+        """
 
         ghost = self.ghost
 

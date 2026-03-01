@@ -5,7 +5,7 @@ from pyreverb.reverb import ReverbManager
 from pyreverb.reverb_kernel import client_event_registry
 
 from src.entities.player import Player
-from src.entities.ghost import Ghost
+from src.entities.ghost import Ghost, GhostSprite
 from src.sprites import *
 from src.utils.tilesmanager import TilesManager
 
@@ -58,6 +58,10 @@ class GameRenderer:
         for p in ReverbManager.get_all_ro_by_type(Player):
             self.screen.blit(p.image, p.rect)
 
+        # Draw debug GhostSprite
+        for sprite in TilesManager.ENTITIES_GROUP:
+            if hasattr(sprite, "draw"):
+                sprite.draw(self.screen)
 
 
         self.clock.tick(FPS)
