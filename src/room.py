@@ -12,6 +12,13 @@ DOOR_THRESHOLD = 2  # how many tiles from the edge count as a door zone
 
 class Collider:
     def __init__(self, rect: Rect, col_id: int, room_pos: Vector2, tile_x: int, tile_y: int):
+        """
+        :param rect: The Rectangle that represents this collider
+        :param col_id: The id of the collider
+        :param room_pos: The position of this collider's room
+        :param tile_x: This collider is the xth tile on the x-axis in the room
+        :param tile_y: This collider is the yth tile on the y-axis in the room
+        """
         self.rect = rect
         self.col_id = col_id
         self.room_pos = room_pos
@@ -19,9 +26,18 @@ class Collider:
         self.tile_y = tile_y
 
     def get_world_rect(self) -> Rect:
+        """
+        This function will return the world rect of this collider.
+        :return: World rect of this collider
+        """
         return self.rect.move(int(self.room_pos.x), int(self.room_pos.y))
 
     def scale(self, scale_by: float) -> "Collider":
+        """
+        This will return a new collider that has the exact same attributes as self but scaled by scale_by
+        :param scale_by: A float to scale the self collider
+        :return: Scaled collider
+        """
         scaled_rect = Rect(
             int(self.rect.x * scale_by),
             int(self.rect.y * scale_by),
@@ -32,15 +48,35 @@ class Collider:
 
 class DoorCollider(Collider):
     def __init__(self, rect: Rect, col_id: int, room_pos: Vector2, tile_x: int, tile_y: int):
+        """
+        :param rect: The rect that represents this collider
+        :param col_id: The ID of this collider, should be 2 because it's a door collider
+        :param room_pos: The position of this collider's room
+        :param tile_x: This collider is on the xth column of tiles in its room
+        :param tile_y: This collider is on the yth row of tiles in its room
+        """
         super().__init__(rect, col_id, room_pos, tile_x, tile_y)
-        self.room_a: tuple[int, int] | None = None
-        self.room_b: tuple[int, int] | None = None
+        self.room_a: tuple[int, int] | None = None # One of the two rooms
+        self.room_b: tuple[int, int] | None = None # One of the two rooms
+        # We get rooms by int tuples because if we just
+        # get the Room class itself it will be circular (maybe causing errors)
+        # room_a.doorCollider.room_a.doorCollider.room_a for example
 
     def link(self, room_a: tuple[int, int], room_b: tuple[int, int]):
+        """
+        This function will link two rooms to a DoorCollider
+        :param room_a: An int tuple representing the first room to link
+        :param room_b: An int tuple representing the second room to link
+        """
         self.room_a = room_a
         self.room_b = room_b
 
     def get_other_room(self, current_room: tuple[int, int]) -> tuple[int, int] | None:
+        """
+        This function will return the room that doesn't match the given room in parameters of a door collider
+        :param current_room: The room we don't want to get
+        :return: The int tuple that represents the other room | None if none was found
+        """
         if self.room_a == current_room:
             return self.room_b
         if self.room_b == current_room:
@@ -48,6 +84,11 @@ class DoorCollider(Collider):
         return None
 
     def scale(self, scale_by: float) -> "DoorCollider":
+        """
+        This is the exact same function as Collider.scale but for a DoorCollider
+        :param scale_by: The scalar to scale the collider by
+        :return: Scaled DoorCollider
+        """
         scaled_rect = Rect(
             int(self.rect.x * scale_by),
             int(self.rect.y * scale_by),
@@ -86,6 +127,8 @@ class Room:
         :param surface: Base (unscaled) room image surface
         :param colliders: List of base colliders generated from the .fdy grid
         :param scale_by: Scale factor applied to the room (zoom in / out)
+        :param grid_width: The width of the grid counted by tile (just to store it)
+        :param grid_height: The height of the grid counted by tile (just to store it)
         """
 
         # Room grid position (not pixel position)
@@ -159,6 +202,7 @@ class Room:
         """
         Get the room's wall colliders' rect in world coordinates.
         Server-side only, used for collision checks.
+        :return: An array filled with Colliders' world rects
         """
 
         wall_colliders = []
@@ -172,6 +216,7 @@ class Room:
     def get_door_colliders(self) -> list[DoorCollider]:
         """
         Get the room's door colliders in world coordinates.
+        :return: An array filled with DoorColliders
         """
 
         door_colliders = []
