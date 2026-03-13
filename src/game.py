@@ -6,6 +6,7 @@ from pyreverb.reverb import ReverbManager
 from pyreverb.reverb_kernel import client_event_registry
 
 from src.entities.player import Player
+from src.entities.vampire import Vampire
 from src.config import *
 
 def print_game(msg):
@@ -85,6 +86,10 @@ class GameRenderer:
 
         for p in ReverbManager.get_all_ro_by_type(Player):
             self.screen.blit(p.image, p.rect)
+
+        #draws the vampire
+        for v in ReverbManager.get_all_ro_by_type(Vampire):
+            self.screen.blit(v.image, v.rect)
 
         self.clock.tick(FPS)
         pygame.display.update()

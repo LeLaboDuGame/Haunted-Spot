@@ -14,6 +14,7 @@ from pyreverb.reverb_kernel import server_event_registry, Server
 
 from src.config import *
 from src.entities.player import Player
+from src.entities.vampire import Vampire
 from src.room import RoomManager, Room
 
 TICK_RATE = 60
@@ -280,15 +281,38 @@ def on_game_start():
     print_server_game("Spawning players...")
     # Spawn a player for each client
     first_room = room_manager.rooms.get((0, 0)) # Setting the first room as 0 0, to check later
+
     spawn_x = int(first_room.position.x) + int(TILESIZE * 3.0) * 2 # Giving random positions 100 after the top left corner is fine, we'll
     spawn_y = int(first_room.position.y) + int(TILESIZE * 3.0) * 2 # handle this later, I know how.
 
-    for clt in ReverbManager.REVERB_CONNECTION.clients.keys():
-        player_to_load = Player(pos=[spawn_x, spawn_y], belonging_membership=clt[1])
-        ReverbManager.add_new_reverb_object(player_to_load)
-        room_manager.set_player_room(player_to_load.uid, 0, 0)
-        player_to_load.current_room.set([0, 0])
-        player_to_load._room_manager = room_manager
+    for i, clt in enumerate(ReverbManager.REVERB_CONNECTION.clients.keys()):
+        membership = clt[1]
+
+        if i == 0:
+            # FIRST CLIENT → PLAYER
+            entity = Player(pos=[spawn_x, spawn_y], belonging_membership=membership)
+
+        elif i == 1:
+            print_server_game("Vampire Spawned")
+            # SECOND CLIENT → VAMPIRE
+            entity = Vampire(pos=[spawn_x, spawn_y], belonging_membership=membership)
+
+            entity._room_manager = room_manager
+            room_manager.set_player_room(entity.uid, 0, 0)
+            entity.current_room.set([0, 0])
+
+        else:
+            # OPTIONAL: extra clients become players
+            entity = Player(pos=[spawn_x, spawn_y], belonging_membership=membership)
+
+        ReverbManager.add_new_reverb_object(entity)
+
+        room_manager.set_player_room(entity.uid, 0, 0)
+
+        if hasattr(entity, "current_room"):
+            entity.current_room.set([0, 0])
+
+        entity._room_manager = room_manager
 
     print_server_game("Game init!")
 

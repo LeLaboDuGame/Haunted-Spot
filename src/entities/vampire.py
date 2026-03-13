@@ -1,0 +1,144 @@
+import pygame
+from pygame import Vector2
+from pyreverb.reverb import *
+
+from src.config import *
+from src.utils.animation import Animator, Animation
+
+
+@ReverbManager.reverb_object_attribute
+class Vampire(ReverbObject):
+    """
+    Playable vampire character (same as Player but with red overlay on animation)
+    """
+
+    def __init__(self, pos, current_room=None, room_manager=None, belonging_membership=None):
+
+        self.pos = SyncVar(pos)
+        self.current_room = SyncVar(current_room if current_room is not None else [0, 0])
+
+        self._room_manager = room_manager
+
+        self.facing = "front"
+        self.is_moving = False
+
+        anim_folder_path = "assets/textures/characters/human-1/animation/running"
+
+        self.animator: Animator = Animator(
+            back=Animation(*[f"{anim_folder_path}/1-running-back-frame-{i}.png" for i in range(1, 5)]),
+            front=Animation(*[f"{anim_folder_path}/1-running-front-frame-{i}.png" for i in range(1, 5)]),
+            left=Animation(*[f"{anim_folder_path}/1-running-left-frame-{i}.png" for i in range(1, 5)]),
+            right=Animation(*[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)])
+        )
+
+        self.size = Vector2(PLAYER_SIZE, PLAYER_SIZE)
+
+        self.image = self.animator.get_current_frame()
+        self._apply_vampire_tint(self.image)
+
+        self.rect = self.image.get_rect()
+        self.rect.x = self.pos.get()[0]
+        self.rect.y = self.pos.get()[1]
+
+        self.old_pos = Vector2(self.pos.get())
+
+        super().__init__(self.pos, self.current_room, belonging_membership=belonging_membership)
+
+    def on_init_from_client(self):
+        self.update_client()
+
+    def update_client(self):
+
+        while self.is_alive:
+
+            self.movements()
+
+            changed_pos = Vector2(self.pos.get()) - self.old_pos
+
+            if changed_pos.x != 0:
+                self.facing = "left" if changed_pos.x < 0 else "right"
+            elif changed_pos.y != 0:
+                self.facing = "back" if changed_pos.y < 0 else "front"
+
+            self.is_moving = Vector2(self.pos.get()) != self.old_pos
+
+            if self.is_moving:
+                self.animator.play(self.facing, step=1)
+                self.image = self.animator.get_current_frame()
+            else:
+                self.animator.stop()
+                self.image = self.animator.get_animation_by_name(self.facing).get_frame_by_index(0)
+
+            # Apply red tint so we know it's the vampire
+            self._apply_vampire_tint(self.image)
+
+            self.update_rect()
+            self.old_pos = Vector2(self.pos.get())
+
+            time.sleep(1 / FPS)
+
+    def _apply_vampire_tint(self, surface):
+        """
+        Add a red overlay so the sprite looks like a vampire.
+        """
+        red_overlay = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
+        red_overlay.fill((120, 0, 0, 80))
+        surface.blit(red_overlay, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
+
+    def update_rect(self):
+        self.rect = self.image.get_rect()
+        self.rect.x = self.pos.get()[0]
+        self.rect.y = self.pos.get()[1]
+
+    def block_collisions(self, actual_pos: Vector2, movement: Vector2, wall_colliders: list):
+
+        new_pos = actual_pos + movement
+        self.rect.x = int(new_pos.x)
+
+        for hit in wall_colliders:
+            if self.rect.colliderect(hit):
+                if movement.x > 0:
+                    self.rect.right = hit.left
+                elif movement.x < 0:
+                    self.rect.left = hit.right
+                new_pos.x = self.rect.x
+
+        self.rect.y = int(new_pos.y)
+
+        for hit in wall_colliders:
+            if self.rect.colliderect(hit):
+                if movement.y > 0:
+                    self.rect.bottom = hit.top
+                elif movement.y < 0:
+                    self.rect.top = hit.bottom
+                new_pos.y = self.rect.y
+
+        self.pos.set(tuple(new_pos))
+
+    def on_movement(self, changed_pos: tuple[int, int]):
+
+        wall_colliders = self._room_manager.get_player_colliders(self.uid)
+        movement = Vector2(changed_pos)
+
+        self.block_collisions(Vector2(self.pos.get()), movement, wall_colliders)
+
+        self.update_rect()
+
+    def movements(self):
+
+        if self.is_owner() and pygame.get_init():
+
+            changed_pos = Vector2(0, 0)
+            keys = pygame.key.get_pressed()
+
+            if keys[pygame.K_LEFT]:
+                changed_pos.x -= VAMPIRE_SPEED
+            if keys[pygame.K_RIGHT]:
+                changed_pos.x += VAMPIRE_SPEED
+            if keys[pygame.K_UP]:
+                changed_pos.y -= VAMPIRE_SPEED
+            if keys[pygame.K_DOWN]:
+                changed_pos.y += VAMPIRE_SPEED
+
+            if changed_pos != Vector2(0, 0):
+                self.compute_server(self.on_movement, tuple(changed_pos))
