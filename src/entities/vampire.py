@@ -4,6 +4,8 @@ from pyreverb.reverb import *
 
 from src.config import *
 from src.utils.animation import Animator, Animation
+from src.entities.player import Player
+
 
 
 @ReverbManager.reverb_object_attribute
@@ -31,14 +33,28 @@ class Vampire(ReverbObject):
             right=Animation(*[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)])
         )
 
-        self.size = Vector2(PLAYER_SIZE, PLAYER_SIZE)
+
+
+
+
+
+        self.attacking = False
+        self.attack_timer = 0
+
+        self.attack_cooldown = 0
+        self.attack_delay = 3 * FPS
 
         self.image = self.animator.get_current_frame()
-        self._apply_vampire_tint(self.image)
 
-        self.rect = self.image.get_rect()
-        self.rect.x = self.pos.get()[0]
-        self.rect.y = self.pos.get()[1]
+        self.rect = pygame.Rect(
+            self.pos.get()[0],
+            self.pos.get()[1],
+            PLAYER_WIDTH,
+            PLAYER_HEIGHT
+        )
+
+        print("sprite:", self.image.get_size())
+        print("rect:", self.rect.size)
 
         self.old_pos = Vector2(self.pos.get())
 
@@ -72,6 +88,24 @@ class Vampire(ReverbObject):
             # Apply red tint so we know it's the vampire
             self._apply_vampire_tint(self.image)
 
+            if self.attacking:
+                self.attack_timer -= 1
+
+                if self.attack_timer <= 0:
+                    self.attacking = False
+                    if hasattr(self, "attack_rect"):
+                        del self.attack_rect
+
+            if self.attacking:
+                self.attack_rect = self.get_attack_rect()
+
+            if self.attack_cooldown > 0:
+                self.attack_cooldown -= 1
+
+
+            # Apply vampire tint
+            self._apply_vampire_tint(self.image)
+
             self.update_rect()
             self.old_pos = Vector2(self.pos.get())
 
@@ -86,9 +120,75 @@ class Vampire(ReverbObject):
         surface.blit(red_overlay, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
 
     def update_rect(self):
-        self.rect = self.image.get_rect()
-        self.rect.x = self.pos.get()[0]
-        self.rect.y = self.pos.get()[1]
+        self.rect.topleft = self.pos.get()
+
+    def attack(self):
+        if self.attack_cooldown > 0:
+            return
+
+        self.attacking = True
+        self.attack_timer = 15  # nb of frames the attack stays
+        self.attack_cooldown = self.attack_delay
+
+        self.compute_server(self.server_attack)
+
+    def server_attack(self):
+
+        attack_rect = self.get_attack_rect()
+
+
+        for player in ReverbManager.get_all_ro_by_type(Player):
+            print("vamp :", attack_rect)
+            print("player :", player.rect)
+
+            if attack_rect.colliderect(player.rect):
+                print("player does take damage")
+
+                player.take_damage(1)
+
+    def get_attack_rect(self):
+
+        if self.facing == "right":
+            return pygame.Rect(
+                self.rect.right,
+                self.rect.top,
+                ATTACK_RANGE,
+                self.rect.height
+            )
+
+        if self.facing == "left":
+            return pygame.Rect(
+                self.rect.left - ATTACK_RANGE,
+                self.rect.top,
+                ATTACK_RANGE,
+                self.rect.height
+            )
+
+        if self.facing == "front":
+            return pygame.Rect(
+                self.rect.left,
+                self.rect.bottom,
+                self.rect.width,
+                ATTACK_RANGE
+            )
+
+        if self.facing == "back":
+            return pygame.Rect(
+                self.rect.left,
+                self.rect.top - ATTACK_RANGE,
+                self.rect.width,
+                ATTACK_RANGE
+            )
+
+    def debug_draw(self, screen):
+
+        # Vampire body hitbox
+        pygame.draw.rect(screen, (255, 0, 255), self.rect, 2)
+
+        # Attack hitbox if attacking
+        if hasattr(self, "attack_rect"):
+            pygame.draw.rect(screen, (255, 255, 255), self.attack_rect, 2)
+
 
     def block_collisions(self, actual_pos: Vector2, movement: Vector2, wall_colliders: list):
 
@@ -139,6 +239,10 @@ class Vampire(ReverbObject):
                 changed_pos.y -= VAMPIRE_SPEED
             if keys[pygame.K_DOWN]:
                 changed_pos.y += VAMPIRE_SPEED
+
+            if keys[pygame.K_SPACE]:
+                self.attack()
+
 
             if changed_pos != Vector2(0, 0):
                 self.compute_server(self.on_movement, tuple(changed_pos))

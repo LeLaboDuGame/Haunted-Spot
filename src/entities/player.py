@@ -19,6 +19,7 @@ class Player(ReverbObject):
         self.pos = SyncVar(pos)
         self.current_room = SyncVar(current_room if current_room is not None else [0, 0])
 
+        self.hp = SyncVar(2)
 
         self.facing = "front"
         self.is_moving = False
@@ -35,13 +36,14 @@ class Player(ReverbObject):
             right=Animation(
                 *[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)]))
 
-        self.size = Vector2(PLAYER_SIZE, PLAYER_SIZE)
-
-
         self.image = self.animator.get_current_frame()
-        self.rect = self.image.get_rect()
-        self.rect.x = self.pos.get()[0]
-        self.rect.y = self.pos.get()[1]
+
+        self.rect = pygame.Rect(
+            self.pos.get()[0],
+            self.pos.get()[1],
+            PLAYER_WIDTH,
+            PLAYER_HEIGHT
+        )
 
         self.old_pos = Vector2(self.pos.get())
 
@@ -80,12 +82,20 @@ class Player(ReverbObject):
             time.sleep(1 / FPS)
 
     def update_rect(self):
-        """
-        Update the player's rect according to the image rect and position
-        """
-        self.rect = self.image.get_rect()
-        self.rect.x = self.pos.get()[0]
-        self.rect.y = self.pos.get()[1]
+        self.rect.topleft = self.pos.get()
+
+    def take_damage(self, amount):
+
+        hp = self.hp.get()
+
+        new_hp = max(0, hp - amount)
+
+        self.hp.set(new_hp)
+
+    def debug_draw(self, screen):
+        # Player body hitbox
+        pygame.draw.rect(screen, (0, 255, 0), self.rect, 2)
+
 
     def block_collisions(self, actual_pos: Vector2, movement: Vector2, wall_colliders: list):
         new_pos = actual_pos + movement

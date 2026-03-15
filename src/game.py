@@ -85,10 +85,15 @@ class GameRenderer:
                 current_room.draw(self.screen)
 
         for p in ReverbManager.get_all_ro_by_type(Player):
+            p.debug_draw(self.screen)
+
             self.screen.blit(p.image, p.rect)
 
         #draws the vampire
         for v in ReverbManager.get_all_ro_by_type(Vampire):
+
+            v.debug_draw(self.screen)
+
             self.screen.blit(v.image, v.rect)
 
         self.clock.tick(FPS)
