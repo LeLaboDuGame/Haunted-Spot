@@ -1,25 +1,19 @@
-import random
 import socket
 import sys
 import threading
 import time
-import os
 
-import pygame
 import pyreverb.reverb
 from colorama.ansi import Fore, Back, Style
-from pygame import Vector2
 from pyreverb.reverb import ReverbManager, ReverbSide
 from pyreverb.reverb_kernel import server_event_registry, Server
 
 from src.config import *
 from src.entities.player import Player
-from src.room import RoomManager, Room
+from src.room import ROOM_MANAGER
 
 TICK_RATE = 60
 pyreverb.reverb.PATH_LOG = "./logs/"
-
-room_manager = RoomManager()
 
 
 def print_server_game(msg):
@@ -188,7 +182,6 @@ def on_client_disconnecting(clt: socket.socket, *args):
                 ReverbManager.remove_reverb_object(uid)
 
 
-
 @server_event_registry.on_event("change_pseudo")
 def on_player_change_pseudo(clt: socket.socket, pseudo: str):
     """
@@ -254,19 +247,10 @@ def on_host_close_the_game(clt: socket.socket):
                           f"(Pseudo: {lm.get_pseudo_by_socket(clt)}) tried to close the game!")
 
 
-
 def on_game_start():
     """
     Call one time at the start of the game.
     """
-    print_server_game("Loading rooms...")
-    rooms_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../assets/rooms/")
-    for file_name in os.listdir(rooms_dir):
-        if file_name.endswith(".fdy"):
-            name = file_name.replace(".fdy", "")
-            rx, ry = map(int, name.split("_"))
-            room_manager.add_room(RoomManager.load_room_from_fdy(rx, ry, file_name, scale=3.0))
-    room_manager.build()
 
     print_server_game("Waiting to everyone to be ready...")
     # Wait for all players to be ready
@@ -279,18 +263,21 @@ def on_game_start():
 
     print_server_game("Spawning players...")
     # Spawn a player for each client
-    first_room = room_manager.rooms.get((0, 0)) # Setting the first room as 0 0, to check later
-    spawn_x = int(first_room.position.x) + int(TILESIZE * 3.0) * 2 # Giving random positions 100 after the top left corner is fine, we'll
-    spawn_y = int(first_room.position.y) + int(TILESIZE * 3.0) * 2 # handle this later, I know how.
+    init_room = (1, 0)  # The initial room
+
+    first_room = ROOM_MANAGER.rooms.get(init_room)  # Setting the first room as 0 0, to check later
+    spawn_x = int(first_room.position.x) + int(
+        TILESIZE * 3.0) * 2  # Giving random positions 100 after the top left corner is fine, we'll
+    spawn_y = int(first_room.position.y) + int(TILESIZE * 3.0) * 2  # handle this later, I know how.
 
     for clt in ReverbManager.REVERB_CONNECTION.clients.keys():
-        player_to_load = Player(pos=[spawn_x, spawn_y], belonging_membership=clt[1])
+        player_to_load = Player(pos=[spawn_x, spawn_y], current_room_key=init_room, visible_room_keys=[init_room],
+                                belonging_membership=clt[1])
         ReverbManager.add_new_reverb_object(player_to_load)
-        room_manager.set_player_room(player_to_load.uid, 0, 0)
-        player_to_load.current_room.set([0, 0])
-        player_to_load._room_manager = room_manager
+        ROOM_MANAGER.set_player_room(player_to_load.uid, *init_room)
 
     print_server_game("Game init!")
+
 
 if __name__ == "__main__":
     try:
@@ -311,31 +298,6 @@ if __name__ == "__main__":
                 if not _already_called_on_game_start:
                     on_game_start()
                     _already_called_on_game_start = True
-                else:
-                    # Room transition check
-                    for player in ReverbManager.get_all_ro_by_type(Player):
-                        current_room_key = room_manager.player_rooms.get(player.uid)
-                        if current_room_key is None:
-                            continue
-                        room = room_manager.rooms.get(current_room_key)
-                        if room is None:
-                            continue
-
-                        for door in room.get_door_colliders():
-                            if player.rect.colliderect(door.get_world_rect()):
-                                neighbor_key = door.get_other_room(current_room_key)
-                                if neighbor_key and neighbor_key in room_manager.rooms:
-                                    neighbor_room = room_manager.rooms[neighbor_key]
-                                    neighbor_rect = pygame.Rect(
-                                        int(neighbor_room.position.x),
-                                        int(neighbor_room.position.y),
-                                        neighbor_room.scaled_surface.get_width(),
-                                        neighbor_room.scaled_surface.get_height()
-                                    )
-                                    if neighbor_rect.collidepoint(player.rect.centerx, player.rect.centery):
-                                        room_manager.set_player_room(player.uid, neighbor_key[0], neighbor_key[1])
-                                        player.current_room.set(list(neighbor_key))
-                                        break
 
             ReverbManager.server_sync()  # Sync the server with the clients
         serv.stop_server()

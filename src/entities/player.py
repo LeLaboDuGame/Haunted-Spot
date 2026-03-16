@@ -3,6 +3,7 @@ from pygame import Vector2
 from pyreverb.reverb import *
 
 from src.config import *
+from src.room import ROOM_MANAGER, DoorCollider
 from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
 
@@ -13,21 +14,33 @@ class Player(ReverbObject):
     This class is a player object that will handle all player's functionalities
     """
 
-    def __init__(self, pos, current_room=None, belonging_membership: int = None):
+    def __init__(self, pos, current_room_key, visible_room_keys, belonging_membership: int = None):
         """
         :param pos: The initial position of the player
         :param current_room: The room where the player actually is
         """
         self.pos = SyncVar(pos)
-        self.current_room = SyncVar(current_room if current_room is not None else [0, 0])
+        self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
+        self.visible_room_keys = SyncVar(visible_room_keys if visible_room_keys is not None else [(0, 0)])
 
-
+        self.animator = None
         self.facing = "front"
         self.is_moving = False
 
+        # Load animations into the animator
+
+        self.image = pygame.Surface((26, 41))
+        self.rect = self.image.get_rect()
+        self.rect.x = self.pos.get()[0]
+        self.rect.y = self.pos.get()[1]
+        self.old_pos = Vector2(self.pos.get())
+
+        super().__init__(self.pos, self.current_room_key, self.visible_room_keys,
+                         belonging_membership=belonging_membership)
+
+    def on_init_from_client(self):
         anim_folder_path = "assets/textures/characters/human-1/animation/running"  # Animation folder path
 
-        # Load animations into the animator
         self.animator: Animator = Animator(
             back=Animation(*[f"{anim_folder_path}/1-running-back-frame-{i}.png" for i in range(1, 5)]),
             front=Animation(
@@ -37,19 +50,10 @@ class Player(ReverbObject):
             right=Animation(
                 *[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)]))
 
-        self.size = Vector2(PLAYER_SIZE, PLAYER_SIZE)
-
-
         self.image = self.animator.get_current_frame()
         self.rect = self.image.get_rect()
         self.rect.x = self.pos.get()[0]
         self.rect.y = self.pos.get()[1]
-
-        self.old_pos = Vector2(self.pos.get())
-
-        super().__init__(self.pos, self.current_room, belonging_membership=belonging_membership)
-
-    def on_init_from_client(self):
         self.update_client()
 
     def update_client(self):
@@ -89,16 +93,16 @@ class Player(ReverbObject):
         self.rect.x = self.pos.get()[0]
         self.rect.y = self.pos.get()[1]
 
-    def block_collisions(self, actual_pos: Vector2, movement: Vector2, wall_colliders: list):
+    def block_collisions(self, actual_pos: Vector2, movement: Vector2):
         """
         This function will check for collisions between this player and the colliders' rect
         :param actual_pos: The actual position of the player
         :param movement: The movement of the player to check
-        :param wall_colliders: The list containing the wall colliders to check collisions for
         """
         new_pos = actual_pos + movement
         self.rect.x = int(new_pos.x)
-
+        # Get wall colliders rect
+        wall_colliders = ROOM_MANAGER.rooms.get(tuple(self.current_room_key.get())).get_colliders_rect(1)
         for hit in wall_colliders:
             if self.rect.colliderect(hit):
                 if movement.x > 0:
@@ -119,6 +123,28 @@ class Player(ReverbObject):
 
         self.pos.set(tuple(new_pos))
 
+    def check_visible_room(self):
+        # Check if the player is in a door collider
+        visible_room = []
+        # Get all door colliders
+        doors_col: list[DoorCollider] = ROOM_MANAGER.rooms.get(tuple(self.current_room_key.get())).get_colliders(2)
+        for door in doors_col:
+            if self.rect.colliderect(door.get_world_rect()):
+                visible_room.append(door.get_neighbor_room_key(tuple(self.current_room_key.get())))
+        visible_room.append(tuple(self.current_room_key.get()))
+        self.visible_room_keys.set(visible_room)
+
+    def check_current_room(self):
+        for key, room in ROOM_MANAGER.rooms.items():
+            # Check if the player is in the room
+
+            # Get room rect at position room.position
+            room_rect = room.scaled_surface.get_rect(topleft=room.position)
+            if self.rect.colliderect(room_rect):
+                self.current_room_key.set(key)
+                return
+
+
     def on_movement(self, changed_pos: tuple[int, int]):
         """
         - Call only on the 'Server' side
@@ -128,10 +154,11 @@ class Player(ReverbObject):
                             depending on its input.
         """
 
-        wall_colliders = self._room_manager.get_player_colliders(self.uid)
-        movement = Vector2(changed_pos)
-        self.block_collisions(Vector2(self.pos.get()), movement, wall_colliders)
+        self.block_collisions(Vector2(self.pos.get()), Vector2(*changed_pos))
         self.update_rect()
+
+        self.check_current_room()
+        self.check_visible_room()
 
     def movements(self):
         """

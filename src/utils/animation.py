@@ -22,7 +22,7 @@ class Animation:
             raise Exception(
                 f"Animation: Starting frame is out of range ! len(frames)={len(image_paths)}, {starting_frame=}")
 
-        self.frames: list[pygame.Surface] = [pygame.image.load(image) for image in image_paths]  # Open the images
+        self.frames: list[pygame.Surface] = [pygame.image.load(image).convert_alpha() for image in image_paths]  # Open the images
 
         # Resize the animation
         if resize_factor is not None:
