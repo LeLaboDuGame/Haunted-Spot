@@ -7,15 +7,7 @@ from pyreverb.reverb_kernel import server_event_registry
 
 TICK_RATE = 60
 
-class RoomManager:
-    def __init__(self):
-        self.players:dict[str, socket.socket] = {}
 
-    def add_player(self, name:str, sock:socket.socket):
-        self.players[name] = sock
-
-    def remove_player(self, name):
-        self.players.pop(name)
 
 
 

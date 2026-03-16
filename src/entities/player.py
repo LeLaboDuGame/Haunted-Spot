@@ -6,6 +6,7 @@ from src.config import *
 from src.utils.animation import Animator, Animation
 
 
+
 @ReverbManager.reverb_object_attribute
 class Player(ReverbObject):
     """
@@ -131,7 +132,15 @@ class Player(ReverbObject):
         """
 
         wall_colliders = self._room_manager.get_player_colliders(self.uid)
+
+        character_colliders = self._room_manager.get_character_colliders(self.uid)
+
+        wall_colliders += character_colliders
+
         movement = Vector2(changed_pos)
+
+
+
         self.block_collisions(Vector2(self.pos.get()), movement, wall_colliders)
         self.update_rect()
 

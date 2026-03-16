@@ -21,7 +21,8 @@ class Vampire(ReverbObject):
 
         self._room_manager = room_manager
 
-        self.facing = SyncVar("front")
+        self.facing = SyncVar((0, 1))  # gameplay direction facing front
+        self.anim_facing = "front"  # animation direction
         self.is_moving = False
 
         anim_folder_path = "assets/textures/characters/human-1/animation/running"
@@ -69,21 +70,22 @@ class Vampire(ReverbObject):
 
             self.movements()
 
-            changed_pos = Vector2(self.pos.get()) - self.old_pos
-
-            if changed_pos.x != 0:
-                self.facing.set("left") if changed_pos.x < 0 else self.facing.set("right")
-            elif changed_pos.y != 0:
-                self.facing.set("back") if changed_pos.y < 0 else self.facing.set("front")
-
             self.is_moving = Vector2(self.pos.get()) != self.old_pos
 
+            changed_pos = Vector2(self.pos.get()) - self.old_pos
+
+            if changed_pos != Vector2(0, 0): # update animation only when moving
+                dx = 0 if changed_pos.x == 0 else (1 if changed_pos.x > 0 else -1)
+                dy = 0 if changed_pos.y == 0 else (1 if changed_pos.y > 0 else -1)
+
+                self.anim_facing = self.tuple_to_anim((dx, dy))
+
             if self.is_moving:
-                self.animator.play(self.facing.get(), step=1)
+                self.animator.play(self.anim_facing, step=1)
                 self.image = self.animator.get_current_frame()
             else:
                 self.animator.stop()
-                self.image = self.animator.get_animation_by_name(self.facing.get()).get_frame_by_index(0)
+                self.image = self.animator.get_animation_by_name(self.anim_facing).get_frame_by_index(0)
 
 
 
@@ -162,43 +164,53 @@ class Vampire(ReverbObject):
                 player.take_damage(1)
 
     def get_attack_rect(self):
-        facing = self.facing.get()
 
-        if facing == "right":
+        dx, dy = self.facing.get()
 
-            return pygame.Rect(
-                self.rect.right,
-                self.rect.centery - ATTACK_HEIGHT // 2,
-                ATTACK_WIDTH,
-                ATTACK_HEIGHT
-            )
+        cx = self.rect.centerx
+        cy = self.rect.centery
 
-        if facing == "left":
+        # Right
+        if dx == 1 and dy == 0:
+            return pygame.Rect(self.rect.right, cy - ATTACK_HEIGHT // 2,
+                               ATTACK_WIDTH, ATTACK_HEIGHT)
 
-            return pygame.Rect(
-                self.rect.left - ATTACK_WIDTH,
-                self.rect.centery - ATTACK_HEIGHT // 2,
-                ATTACK_WIDTH,
-                ATTACK_HEIGHT
-            )
+        # Left
+        if dx == -1 and dy == 0:
+            return pygame.Rect(self.rect.left - ATTACK_WIDTH, cy - ATTACK_HEIGHT // 2,
+                               ATTACK_WIDTH, ATTACK_HEIGHT)
 
-        if facing == "front":
+        # Down
+        if dx == 0 and dy == 1:
+            return pygame.Rect(cx - ATTACK_WIDTH // 2, self.rect.bottom,
+                               ATTACK_WIDTH, ATTACK_HEIGHT)
 
-            return pygame.Rect(
-                self.rect.centerx - ATTACK_WIDTH // 2,
-                self.rect.bottom,
-                ATTACK_WIDTH,
-                ATTACK_HEIGHT
-            )
+        # Up
+        if dx == 0 and dy == -1:
+            return pygame.Rect(cx - ATTACK_WIDTH // 2, self.rect.top - ATTACK_HEIGHT,
+                               ATTACK_WIDTH, ATTACK_HEIGHT)
 
-        if facing == "back":
-            print("im facing back ")
-            return pygame.Rect(
-                self.rect.centerx - ATTACK_WIDTH // 2,
-                self.rect.top - ATTACK_HEIGHT,
-                ATTACK_WIDTH,
-                ATTACK_HEIGHT
-            )
+        # Down-right
+        if dx == 1 and dy == 1:
+            return pygame.Rect(self.rect.right, self.rect.bottom,
+                               ATTACK_WIDTH, ATTACK_HEIGHT)
+
+        # Down-left
+        if dx == -1 and dy == 1:
+            return pygame.Rect(self.rect.left - ATTACK_WIDTH, self.rect.bottom,
+                               ATTACK_WIDTH, ATTACK_HEIGHT)
+
+        # Up-right
+        if dx == 1 and dy == -1:
+            return pygame.Rect(self.rect.right, self.rect.top - ATTACK_HEIGHT,
+                               ATTACK_WIDTH, ATTACK_HEIGHT)
+
+        # Up-left
+        if dx == -1 and dy == -1:
+            return pygame.Rect(self.rect.left - ATTACK_WIDTH, self.rect.top - ATTACK_HEIGHT,
+                               ATTACK_WIDTH, ATTACK_HEIGHT)
+
+
 
     def debug_draw(self, screen):
 
@@ -241,17 +253,34 @@ class Vampire(ReverbObject):
 
         movement = Vector2(changed_pos)
 
-        # update facing on server
-        if movement.x != 0:
-            self.facing.set("left" if movement.x < 0 else "right")
-        elif movement.y != 0:
-            self.facing.set("back" if movement.y < 0 else "front")
+        if movement.length() != 0:
+            direction = movement.normalize()
+            dx = round(direction.x)
+            dy = round(direction.y)
+
+            self.facing.set((dx, dy))
 
         wall_colliders = self._room_manager.get_player_colliders(self.uid)
+
+        character_colliders = self._room_manager.get_character_colliders(self.uid)
+
+        wall_colliders += character_colliders
+
 
         self.block_collisions(Vector2(self.pos.get()), movement, wall_colliders)
 
         self.update_rect()
+
+    def tuple_to_anim(self, facing):
+
+        dx, dy = facing
+
+        if abs(dx) >= abs(dy):
+            return "right" if dx > 0 else "left"
+        else:
+            return "front" if dy > 0 else "back"
+
+
 
     def movements(self):
 
@@ -272,7 +301,11 @@ class Vampire(ReverbObject):
             if keys[pygame.K_SPACE]:
                 self.attack()
 
-
-
             if changed_pos != Vector2(0, 0):
+                dx = 0 if changed_pos.x == 0 else (1 if changed_pos.x > 0 else -1)
+                dy = 0 if changed_pos.y == 0 else (1 if changed_pos.y > 0 else -1)
+
+                # update facing locally for animation
+                self.facing.set((dx, dy))
+
                 self.compute_server(self.on_movement, tuple(changed_pos))

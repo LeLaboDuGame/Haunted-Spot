@@ -382,6 +382,27 @@ class RoomManager:
 
         return colliders
 
+    def get_character_colliders(self, uid: str) -> list[Rect]:
+        """
+        Return colliders for characters (Player and Vampire only).
+        Avoids circular imports by checking class names.
+        """
+
+        from pyreverb.reverb import ReverbManager
+
+        colliders = []
+
+        for obj in ReverbManager.REVERB_OBJECTS.values():
+
+            if obj.uid == uid:
+                continue
+
+            if obj.__class__.__name__ in ("Player", "Vampire"):
+                if hasattr(obj, "rect"):
+                    colliders.append(obj.rect)
+
+        return colliders
+
     # ========= CLIENT =========
 
     def draw_player_room(self, screen: Surface, player_id: str):
