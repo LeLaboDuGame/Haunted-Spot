@@ -65,6 +65,12 @@ class Vampire(ReverbObject):
         self.update_client()
 
     def update_client(self):
+        """
+        Main client update loop.
+        Handles animation, attack timers, and sprite updates.
+        Runs continuously while the entity is alive.
+        """
+
 
         while self.is_alive:
 
@@ -74,7 +80,9 @@ class Vampire(ReverbObject):
 
             changed_pos = Vector2(self.pos.get()) - self.old_pos
 
-            if changed_pos != Vector2(0, 0): # update animation only when moving
+            # Update animation direction only when the character moves
+            # (prevents resetting to a default direction when idle)
+            if changed_pos != Vector2(0, 0):
                 dx = 0 if changed_pos.x == 0 else (1 if changed_pos.x > 0 else -1)
                 dy = 0 if changed_pos.y == 0 else (1 if changed_pos.y > 0 else -1)
 
@@ -124,7 +132,9 @@ class Vampire(ReverbObject):
 
     def attack(self):
         """
-        CLIENT SIDE
+        Client-side attack trigger.
+        Starts the attack animation and requests the server
+        to perform the authoritative damage check.
         """
         if self.attack_cooldown > 0:
             return
@@ -141,13 +151,17 @@ class Vampire(ReverbObject):
 
     def server_attack(self):
         """
-        SERVER SIDE
+        Server-side attack validation.
+        Checks if the attack hitbox overlaps with any player
+        and applies damage if a collision occurs.
         """
 
         attack_rect = self.get_attack_rect()
 
         for player in ReverbManager.get_all_ro_by_type(Player):
 
+            """
+            FOR DEBUG
             print("attack:", attack_rect)
             print("player:", player.rect)
 
@@ -158,12 +172,17 @@ class Vampire(ReverbObject):
             print("overlap_y:",
                   min(attack_rect.bottom, player.rect.bottom)
                   - max(attack_rect.top, player.rect.top))
+            
+            """
 
             if attack_rect.colliderect(player.rect):
-                print("player does take damage")
+
                 player.take_damage(1)
 
     def get_attack_rect(self):
+        """
+        Compute and returns the attack in the direction facing : 8 different angles
+        """
 
         dx, dy = self.facing.get()
 
@@ -213,6 +232,10 @@ class Vampire(ReverbObject):
 
 
     def debug_draw(self, screen):
+        """
+        DEBUG FUNCTION
+        draw the attack hitbox and the vampire hitbox
+        """
 
         # Vampire body hitbox
         pygame.draw.rect(screen, (255, 0, 255), self.rect, 2)
@@ -225,6 +248,10 @@ class Vampire(ReverbObject):
 
 
     def block_collisions(self, actual_pos: Vector2, movement: Vector2, wall_colliders: list):
+        """
+        checks collision on axis-X and axis-Y of the wall
+        and prevents it
+        """
 
         new_pos = actual_pos + movement
         self.rect.x = int(new_pos.x)
@@ -250,6 +277,10 @@ class Vampire(ReverbObject):
         self.pos.set(tuple(new_pos))
 
     def on_movement(self, changed_pos: tuple[int, int]):
+        """
+        Prevent collision between players and vampires
+        and update the hitbox
+        """
 
         movement = Vector2(changed_pos)
 
@@ -272,6 +303,13 @@ class Vampire(ReverbObject):
         self.update_rect()
 
     def tuple_to_anim(self, facing):
+        """
+        HELPER FUNCTION for update_client
+
+        Convert a movement vector into one of the four
+        animation directions (front, back, left, right)
+
+        """
 
         dx, dy = facing
 

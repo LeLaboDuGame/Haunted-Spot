@@ -397,8 +397,8 @@ class RoomManager:
             if obj.uid == uid:
                 continue
 
-            if obj.__class__.__name__ in ("Player", "Vampire"):
-                if hasattr(obj, "rect"):
+            if obj.__class__.__name__ in ("Player", "Vampire"): # checks if any player or vampire
+                if hasattr(obj, "rect"): # if there is a hitbox
                     colliders.append(obj.rect)
 
         return colliders

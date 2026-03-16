@@ -285,6 +285,7 @@ def on_game_start():
     spawn_x = int(first_room.position.x) + int(TILESIZE * 3.0) * 2  # Giving random positions 100 after the top left corner is fine, we'll
     spawn_y = int(first_room.position.y) + int(TILESIZE * 3.0) * 2  # handle this later, I know how.
 
+    # temporary solution to choose which client is the vampire
     for i, clt in enumerate(ReverbManager.REVERB_CONNECTION.clients.keys()):
         membership = clt[1]
 
