@@ -1,8 +1,8 @@
+import os
 import socket
 
 import pygame
 from colorama.ansi import Fore, Back, Style
-from pygame import Vector2
 from pyreverb.reverb import ReverbManager
 from pyreverb.reverb_kernel import client_event_registry
 
@@ -40,7 +40,6 @@ class Camera:
         pygame.draw.rect(screen, color, (x, y, rect.width, rect.height))
 
 
-
 class GameRenderer:
     """
     This class will handle the core of the game.
@@ -48,22 +47,12 @@ class GameRenderer:
     running = True
 
     def __init__(self):
+        os.environ['SDL_VIDEO_CENTERED'] = '1'  # Center the window
         self.screen = pygame.display.set_mode(SETTINGS.screen_size,
                                               pygame.RESIZABLE | pygame.FULLSCREEN if SETTINGS.fullscreen else 0)
         self.camera = Camera(*SETTINGS.screen_size)
         pygame.display.set_caption(f"Haunted Spot: {'Host' if ReverbManager.IS_HOST else 'Client'}")
         self.clock = pygame.time.Clock()
-
-        from src.room import RoomManager
-        import os
-        self.room_manager = RoomManager()
-        rooms_dir = "assets/rooms/"
-        for file_name in os.listdir(rooms_dir):
-            if file_name.endswith(".fdy"):
-                name = file_name.replace(".fdy", "")
-                rx, ry = map(int, name.split("_"))
-                self.room_manager.add_room(RoomManager.load_room_from_fdy(rx, ry, file_name, scale=3.0))
-        self.room_manager.build()
 
     def events(self):
         """
@@ -94,14 +83,11 @@ class GameRenderer:
             for visible_room in local_player.visible_room_keys.get():
                 room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
                 self.camera.draw(self.screen, room.scaled_surface, *room.position)
-        else:
+            for p in ReverbManager.get_all_ro_by_type(Player):
+                if p.current_room_key.get() in local_player.visible_room_keys.get():
+                    self.camera.draw(self.screen, p.image, *p.rect.topleft)
+        elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
-
-
-
-        for p in ReverbManager.get_all_ro_by_type(Player):
-            if p.current_room_key.get() in local_player.visible_room_keys.get():
-                self.camera.draw(self.screen, p.image, *p.rect.topleft)
 
         self.clock.tick(FPS)
         pygame.display.update()
