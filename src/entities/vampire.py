@@ -43,7 +43,7 @@ class Vampire(ReverbObject):
         self.attack_timer = 0
 
         self.attack_cooldown = 0
-        self.attack_delay = 3 * FPS
+        self.attack_delay = VAMPIRE_ATTACK_DELAY
 
         self.image = self.animator.get_current_frame()
 
@@ -140,7 +140,7 @@ class Vampire(ReverbObject):
             return
 
         self.attacking = True
-        self.attack_timer = 15
+        self.attack_timer = 15 # number of frames the attack stays active
         self.attack_cooldown = self.attack_delay
 
         self.attack_rect = self.get_attack_rect()
@@ -293,6 +293,7 @@ class Vampire(ReverbObject):
 
         wall_colliders = self._room_manager.get_player_colliders(self.uid)
 
+        # new function added in roomManager in room.py
         character_colliders = self._room_manager.get_character_colliders(self.uid)
 
         wall_colliders += character_colliders
