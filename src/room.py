@@ -71,7 +71,7 @@ class DoorCollider(Collider):
         self.room_a = room_a
         self.room_b = room_b
 
-    def get_other_room(self, current_room: tuple[int, int]) -> tuple[int, int] | None:
+    def get_other_rooms(self, current_room: tuple[int, int]) -> tuple[int, int] | None:
         """
         This function will return the room that doesn't match the given room in parameters of a door collider
         :param current_room: The room we don't want to get
@@ -421,7 +421,7 @@ class RoomManager:
         colliders = room.get_wall_colliders()
 
         for door in room.get_door_colliders():
-            neighbor_key = door.get_other_room(current_room_key)
+            neighbor_key = door.get_other_rooms(current_room_key)
             if neighbor_key and neighbor_key in self.rooms:
                 colliders += self.rooms[neighbor_key].get_wall_colliders()
 

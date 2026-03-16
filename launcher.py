@@ -14,7 +14,7 @@ from src.settings import Settings, SETTINGS
 from src.ui import *
 from src.utils.animation import Animation, Animator
 
-FAST_START = False  # TODO: Set that to False if you want to have the animation of the main menu
+FAST_START = True  # TODO: Set that to False if you want to have the animation of the main menu
 
 COLOR_STYLE_BTN = ("white", (0, 0, 0, 0), "grey", (0, 0, 0, 0), (50, 50, 50, 255), (0, 0, 0, 0))
 COLOR_STYLE_BTN_WITH_BG = ("white", "#000a28", "lightgrey", (62, 92, 118, 255), (100, 100, 100),
@@ -818,7 +818,7 @@ class Launcher:
         """
         Launcher.is_launched = True
         # , pygame.FULLSCREEN) TODO: Add that to make it fullscreen but for the moment just dont do it for dev
-        self.screen = pygame.display.set_mode(self.screen_size, pygame.FULLSCREEN)
+        self.screen = pygame.display.set_mode(self.screen_size)
         self.rect = self.screen.get_rect()
 
         # Open the loading screen

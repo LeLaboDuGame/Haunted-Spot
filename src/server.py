@@ -323,7 +323,7 @@ if __name__ == "__main__":
 
                         for door in room.get_door_colliders():
                             if player.rect.colliderect(door.get_world_rect()):
-                                neighbor_key = door.get_other_room(current_room_key)
+                                neighbor_key = door.get_other_rooms(current_room_key)
                                 if neighbor_key and neighbor_key in room_manager.rooms:
                                     neighbor_room = room_manager.rooms[neighbor_key]
                                     neighbor_rect = pygame.Rect(

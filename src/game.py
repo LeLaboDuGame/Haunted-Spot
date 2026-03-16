@@ -93,7 +93,6 @@ class GameRenderer:
             print_game("DIDN'T FIND LOCAL PLAYER!")
 
         self.screen.fill("black")
-        local_player = next((p for p in ReverbManager.get_all_ro_by_type(Player) if p.is_owner()), None)
         if local_player:
             room_key = tuple(local_player.current_room.get())
             current_room = self.room_manager.rooms.get(room_key)
@@ -103,20 +102,13 @@ class GameRenderer:
 
                 for door in current_room.get_door_colliders():
                     if local_player.rect.colliderect(door.get_world_rect()):
-                        neighbor_key = door.get_other_room(room_key)
+                        neighbor_key = door.get_other_rooms(room_key)
                         if neighbor_key:
                             rooms_to_draw.add(neighbor_key)
 
-                for door in current_room.get_door_colliders():
-                    neighbor_key = door.get_other_room(room_key)
-                    if neighbor_key and neighbor_key in self.room_manager.rooms:
-                        neighbor_room = self.room_manager.rooms[neighbor_key]
-                        for neighbor_door in neighbor_room.get_door_colliders():
-                            if neighbor_door.get_other_room(neighbor_key) == room_key:
-                                if local_player.rect.colliderect(neighbor_door.get_world_rect()):
-                                    rooms_to_draw.add(neighbor_key)
 
                 for key in rooms_to_draw:
+                    print(key)
                     self.camera.draw(self.screen, self.room_manager.rooms[key].scaled_surface, *self.room_manager.rooms[key].position)
 
                 self.camera.draw(self.screen, current_room.scaled_surface,

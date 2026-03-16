@@ -18,16 +18,31 @@ class Player(ReverbObject):
         :param pos: The initial position of the player
         :param current_room: The room where the player actually is
         """
+        self.animator = None
         self.pos = SyncVar(pos)
         self.current_room = SyncVar(current_room if current_room is not None else [0, 0])
-
 
         self.facing = "front"
         self.is_moving = False
 
+        # Load animations into the animator
+
+        self.image = None
+        self.rect = None
+        self.old_pos = Vector2(self.pos.get())
+
+        super().__init__(self.pos, self.current_room, belonging_membership=belonging_membership)
+
+    def on_init_from_server(self):
+        self.image = pygame.Surface((26, 41))
+        self.rect = self.image.get_rect()
+        self.rect.x = self.pos.get()[0]
+        self.rect.y = self.pos.get()[1]
+
+
+    def on_init_from_client(self):
         anim_folder_path = "assets/textures/characters/human-1/animation/running"  # Animation folder path
 
-        # Load animations into the animator
         self.animator: Animator = Animator(
             back=Animation(*[f"{anim_folder_path}/1-running-back-frame-{i}.png" for i in range(1, 5)]),
             front=Animation(
@@ -37,19 +52,12 @@ class Player(ReverbObject):
             right=Animation(
                 *[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)]))
 
-        self.size = Vector2(PLAYER_SIZE, PLAYER_SIZE)
 
 
         self.image = self.animator.get_current_frame()
         self.rect = self.image.get_rect()
         self.rect.x = self.pos.get()[0]
         self.rect.y = self.pos.get()[1]
-
-        self.old_pos = Vector2(self.pos.get())
-
-        super().__init__(self.pos, self.current_room, belonging_membership=belonging_membership)
-
-    def on_init_from_client(self):
         self.update_client()
 
     def update_client(self):
