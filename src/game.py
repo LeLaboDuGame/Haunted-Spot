@@ -8,6 +8,7 @@ from pyreverb.reverb_kernel import client_event_registry
 
 from src.config import *
 from src.entities.player import Player
+from src.entities.vampire import Vampire
 from src.room import ROOM_MANAGER, Room
 from src.settings import SETTINGS
 
@@ -72,20 +73,37 @@ class GameRenderer:
 
     def draw(self):
         self.screen.fill("black")
-        local_player: Player = None
-        if local_player is None:
-            for p in ReverbManager.get_all_ro_by_type(Player):
-                if p.is_owner():
-                    local_player = p
+        local_entity = None
 
-        if local_player:
-            self.camera.follow(local_player.rect.x, local_player.rect.y)
-            for visible_room in local_player.visible_room_keys.get():
+        # check Player
+        for p in ReverbManager.get_all_ro_by_type(Player):
+            if p.is_owner():
+                local_entity = p
+                break
+
+        # if not found, check Vampire
+        if local_entity is None:
+
+
+            for v in ReverbManager.get_all_ro_by_type(Vampire):
+                if v.is_owner():
+                    local_entity = v
+                    break
+
+        if local_entity:
+            self.camera.follow(local_entity.rect.x, local_entity.rect.y)
+            for visible_room in local_entity.visible_room_keys.get():
                 room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
                 self.camera.draw(self.screen, room.scaled_surface, *room.position)
+
             for p in ReverbManager.get_all_ro_by_type(Player):
-                if p.current_room_key.get() in local_player.visible_room_keys.get():
+                if p.current_room_key.get() in local_entity.visible_room_keys.get():
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)
+
+            for v in ReverbManager.get_all_ro_by_type(Vampire):
+                if v.current_room_key.get() in local_entity.visible_room_keys.get():
+                    self.camera.draw(self.screen, v.image, *v.rect.topleft)
+
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
 

@@ -3,41 +3,31 @@ from pygame import Vector2
 from pyreverb.reverb import *
 
 from src.config import *
+from src.room import ROOM_MANAGER, DoorCollider
+from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
 from src.entities.player import Player
-
 
 
 @ReverbManager.reverb_object_attribute
 class Vampire(ReverbObject):
     """
-    Playable vampire character (same as Player but with red overlay on animation)
+    This class is a player object that will handle all player's functionalities
     """
 
-    def __init__(self, pos, current_room=None, room_manager=None, belonging_membership=None):
-
+    def __init__(self, pos, current_room_key, visible_room_keys, belonging_membership: int = None):
+        """
+        :param pos: The initial position of the player
+        :param current_room: The room where the player actually is
+        """
         self.pos = SyncVar(pos)
-        self.current_room = SyncVar(current_room if current_room is not None else [0, 0])
-
-        self._room_manager = room_manager
+        self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
+        self.visible_room_keys = SyncVar(visible_room_keys if visible_room_keys is not None else [(0, 0)])
+        self.hp = SyncVar(2)
 
         self.facing = SyncVar((0, 1))  # gameplay direction facing front
         self.anim_facing = "front"  # animation direction
         self.is_moving = False
-
-        anim_folder_path = "assets/textures/characters/human-1/animation/running"
-
-        self.animator: Animator = Animator(
-            back=Animation(*[f"{anim_folder_path}/1-running-back-frame-{i}.png" for i in range(1, 5)]),
-            front=Animation(*[f"{anim_folder_path}/1-running-front-frame-{i}.png" for i in range(1, 5)]),
-            left=Animation(*[f"{anim_folder_path}/1-running-left-frame-{i}.png" for i in range(1, 5)]),
-            right=Animation(*[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)])
-        )
-
-
-
-
-
 
         self.attacking = False
         self.attack_timer = 0
@@ -45,8 +35,9 @@ class Vampire(ReverbObject):
         self.attack_cooldown = 0
         self.attack_delay = VAMPIRE_ATTACK_DELAY
 
-        self.image = self.animator.get_current_frame()
+        # Load animations into the animator
 
+        self.image = pygame.Surface((26, 41))
         self.rect = pygame.Rect(
             self.pos.get()[0],
             self.pos.get()[1],
@@ -54,14 +45,27 @@ class Vampire(ReverbObject):
             PLAYER_HEIGHT
         )
 
-        print("sprite:", self.image.get_size())
-        print("rect:", self.rect.size)
-
         self.old_pos = Vector2(self.pos.get())
 
-        super().__init__(self.pos, self.current_room, belonging_membership=belonging_membership)
+        super().__init__(self.pos, self.current_room_key, self.visible_room_keys,
+                         belonging_membership=belonging_membership)
 
     def on_init_from_client(self):
+        anim_folder_path = "assets/textures/characters/human-1/animation/running"  # Animation folder path
+
+        self.animator: Animator = Animator(
+            back=Animation(*[f"{anim_folder_path}/1-running-back-frame-{i}.png" for i in range(1, 5)]),
+            front=Animation(
+                *[f"{anim_folder_path}/1-running-front-frame-{i}.png" for i in range(1, 5)]),
+            left=Animation(
+                *[f"{anim_folder_path}/1-running-left-frame-{i}.png" for i in range(1, 5)]),
+            right=Animation(
+                *[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)]))
+
+        self.image = self.animator.get_current_frame()
+        self.rect = self.image.get_rect()
+        self.rect.x = self.pos.get()[0]
+        self.rect.y = self.pos.get()[1]
         self.update_client()
 
     def update_client(self):
@@ -140,14 +144,12 @@ class Vampire(ReverbObject):
             return
 
         self.attacking = True
-        self.attack_timer = 15 # number of frames the attack stays active
+        self.attack_timer = 15  # number of frames the attack stays active
         self.attack_cooldown = self.attack_delay
 
         self.attack_rect = self.get_attack_rect()
 
         self.compute_server(self.server_attack)
-
-
 
     def server_attack(self):
         """
@@ -172,11 +174,10 @@ class Vampire(ReverbObject):
             print("overlap_y:",
                   min(attack_rect.bottom, player.rect.bottom)
                   - max(attack_rect.top, player.rect.top))
-            
+
             """
 
             if attack_rect.colliderect(player.rect):
-
                 player.take_damage(1)
 
     def get_attack_rect(self):
@@ -229,8 +230,6 @@ class Vampire(ReverbObject):
             return pygame.Rect(self.rect.left - ATTACK_WIDTH, self.rect.top - ATTACK_HEIGHT,
                                ATTACK_WIDTH, ATTACK_HEIGHT)
 
-
-
     def debug_draw(self, screen):
         """
         DEBUG FUNCTION
@@ -240,22 +239,20 @@ class Vampire(ReverbObject):
         # Vampire body hitbox
         pygame.draw.rect(screen, (255, 0, 255), self.rect, 2)
 
-
-
         # Attack hitbox if attacking
         if hasattr(self, "attack_rect"):
             pygame.draw.rect(screen, (255, 255, 255), self.attack_rect, 2)
 
-
-    def block_collisions(self, actual_pos: Vector2, movement: Vector2, wall_colliders: list):
+    def block_collisions(self, actual_pos: Vector2, movement: Vector2):
         """
-        checks collision on axis-X and axis-Y of the wall
-        and prevents it
+        This function will check for collisions between this player and the colliders' rect
+        :param actual_pos: The actual position of the player
+        :param movement: The movement of the player to check
         """
-
         new_pos = actual_pos + movement
         self.rect.x = int(new_pos.x)
-
+        # Get wall colliders rect
+        wall_colliders = ROOM_MANAGER.rooms.get(tuple(self.current_room_key.get())).get_colliders_rect(1)
         for hit in wall_colliders:
             if self.rect.colliderect(hit):
                 if movement.x > 0:
@@ -276,6 +273,32 @@ class Vampire(ReverbObject):
 
         self.pos.set(tuple(new_pos))
 
+
+
+
+
+    def check_visible_room(self):
+        # Check if the player is in a door collider
+        visible_room = []
+        # Get all door colliders
+        doors_col: list[DoorCollider] = ROOM_MANAGER.rooms.get(tuple(self.current_room_key.get())).get_colliders(2)
+        for door in doors_col:
+            if self.rect.colliderect(door.get_world_rect()):
+                visible_room.append(door.get_neighbor_room_key(tuple(self.current_room_key.get())))
+        visible_room.append(tuple(self.current_room_key.get()))
+        self.visible_room_keys.set(visible_room)
+
+    def check_current_room(self):
+        for key, room in ROOM_MANAGER.rooms.items():
+            # Check if the player is in the room
+
+            # Get room rect at position room.position
+            room_rect = room.scaled_surface.get_rect(topleft=room.position)
+            if self.rect.colliderect(room_rect):
+                self.current_room_key.set(key)
+                return
+
+
     def on_movement(self, changed_pos: tuple[int, int]):
         """
         Prevent collision between players and vampires
@@ -291,17 +314,11 @@ class Vampire(ReverbObject):
 
             self.facing.set((dx, dy))
 
-        wall_colliders = self._room_manager.get_player_colliders(self.uid)
-
-        # new function added in roomManager in room.py
-        character_colliders = self._room_manager.get_character_colliders(self.uid)
-
-        wall_colliders += character_colliders
-
-
-        self.block_collisions(Vector2(self.pos.get()), movement, wall_colliders)
-
+        self.block_collisions(Vector2(self.pos.get()), Vector2(*changed_pos))
         self.update_rect()
+
+        self.check_current_room()
+        self.check_visible_room()
 
     def tuple_to_anim(self, facing):
         """
@@ -320,27 +337,28 @@ class Vampire(ReverbObject):
             return "front" if dy > 0 else "back"
 
 
-
     def movements(self):
-
+        """
+        This will check for pressed keys and take into consideration the movements implied
+        Only run if it is the owner of the player
+        """
+        # Check if the player is the owner and if pygame is initialized
         if self.is_owner() and pygame.get_init():
-
             changed_pos = Vector2(0, 0)
             keys = pygame.key.get_pressed()
-
-            if keys[pygame.K_LEFT]:
-                changed_pos.x -= VAMPIRE_SPEED
-            if keys[pygame.K_RIGHT]:
-                changed_pos.x += VAMPIRE_SPEED
-            if keys[pygame.K_UP]:
-                changed_pos.y -= VAMPIRE_SPEED
-            if keys[pygame.K_DOWN]:
-                changed_pos.y += VAMPIRE_SPEED
+            if keys[pygame.key.key_code(SETTINGS.key_binds["left"])]:
+                changed_pos.x -= PLAYER_SPEED
+            if keys[pygame.key.key_code(SETTINGS.key_binds["right"])]:
+                changed_pos.x += PLAYER_SPEED
+            if keys[pygame.key.key_code(SETTINGS.key_binds["up"])]:
+                changed_pos.y -= PLAYER_SPEED
+            if keys[pygame.key.key_code(SETTINGS.key_binds["down"])]:
+                changed_pos.y += PLAYER_SPEED
 
             if keys[pygame.K_SPACE]:
                 self.attack()
 
-            if changed_pos != Vector2(0, 0):
+            if changed_pos != Vector2(0, 0): # if movement detected
                 dx = 0 if changed_pos.x == 0 else (1 if changed_pos.x > 0 else -1)
                 dy = 0 if changed_pos.y == 0 else (1 if changed_pos.y > 0 else -1)
 

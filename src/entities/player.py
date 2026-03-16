@@ -22,6 +22,7 @@ class Player(ReverbObject):
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
         self.visible_room_keys = SyncVar(visible_room_keys if visible_room_keys is not None else [(0, 0)])
+        self.hp = SyncVar(2)
 
         self.animator = None
         self.facing = "front"
@@ -30,9 +31,13 @@ class Player(ReverbObject):
         # Load animations into the animator
 
         self.image = pygame.Surface((26, 41))
-        self.rect = self.image.get_rect()
-        self.rect.x = self.pos.get()[0]
-        self.rect.y = self.pos.get()[1]
+        self.rect = pygame.Rect(
+            self.pos.get()[0],
+            self.pos.get()[1],
+            PLAYER_WIDTH,
+            PLAYER_HEIGHT
+        )
+
         self.old_pos = Vector2(self.pos.get())
 
         super().__init__(self.pos, self.current_room_key, self.visible_room_keys,
@@ -93,6 +98,18 @@ class Player(ReverbObject):
         self.rect.x = self.pos.get()[0]
         self.rect.y = self.pos.get()[1]
 
+    def take_damage(self, amount):
+        print("Ouch ! sa fait mal adrien il faut arrétééééeéeééeéeéeéeéeéeée")
+        hp = self.hp.get()
+
+        new_hp = max(0, hp - amount)
+
+        self.hp.set(new_hp)
+
+    def debug_draw(self, screen):
+        # Player body hitbox
+        pygame.draw.rect(screen, (0, 255, 0), self.rect, 2)
+
     def block_collisions(self, actual_pos: Vector2, movement: Vector2):
         """
         This function will check for collisions between this player and the colliders' rect
@@ -122,6 +139,8 @@ class Player(ReverbObject):
                 new_pos.y = self.rect.y
 
         self.pos.set(tuple(new_pos))
+
+
 
     def check_visible_room(self):
         # Check if the player is in a door collider
@@ -156,6 +175,7 @@ class Player(ReverbObject):
 
         self.block_collisions(Vector2(self.pos.get()), Vector2(*changed_pos))
         self.update_rect()
+
 
         self.check_current_room()
         self.check_visible_room()
