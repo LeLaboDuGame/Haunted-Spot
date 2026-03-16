@@ -8,6 +8,7 @@ from pyreverb.reverb_kernel import client_event_registry
 
 from src.config import *
 from src.entities.player import Player
+from src.room import ROOM_MANAGER, Room
 from src.settings import SETTINGS
 
 
@@ -81,41 +82,26 @@ class GameRenderer:
         # TilesManager.ALL_SPRITES_GROUP.update()
 
     def draw(self):
+        self.screen.fill("black")
         local_player: Player = None
         if local_player is None:
             for p in ReverbManager.get_all_ro_by_type(Player):
                 if p.is_owner():
                     local_player = p
 
-        if local_player is not None:
+        if local_player:
             self.camera.follow(local_player.rect.x, local_player.rect.y)
+            for visible_room in local_player.visible_room_keys.get():
+                room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
+                self.camera.draw(self.screen, room.scaled_surface, *room.position)
         else:
             print_game("DIDN'T FIND LOCAL PLAYER!")
 
-        self.screen.fill("black")
-        if local_player:
-            room_key = tuple(local_player.current_room.get())
-            current_room = self.room_manager.rooms.get(room_key)
 
-            if current_room:
-                rooms_to_draw = set()
-
-                for door in current_room.get_door_colliders():
-                    if local_player.rect.colliderect(door.get_world_rect()):
-                        neighbor_key = door.get_other_rooms(room_key)
-                        if neighbor_key:
-                            rooms_to_draw.add(neighbor_key)
-
-
-                for key in rooms_to_draw:
-                    print(key)
-                    self.camera.draw(self.screen, self.room_manager.rooms[key].scaled_surface, *self.room_manager.rooms[key].position)
-
-                self.camera.draw(self.screen, current_room.scaled_surface,
-                                 *current_room.position)
 
         for p in ReverbManager.get_all_ro_by_type(Player):
-            self.camera.draw(self.screen, p.image, *p.rect.topleft)
+            if p.current_room_key.get() in local_player.visible_room_keys.get():
+                self.camera.draw(self.screen, p.image, *p.rect.topleft)
 
         self.clock.tick(FPS)
         pygame.display.update()

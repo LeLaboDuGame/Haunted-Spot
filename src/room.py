@@ -1,6 +1,7 @@
-import json
 import base64
-import io
+import json
+import os
+
 import pygame
 from pygame import Rect, Surface
 from pygame.math import Vector2
@@ -46,6 +47,7 @@ class Collider:
         )
         return Collider(scaled_rect, self.col_id, Vector2(self.room_pos), self.tile_x, self.tile_y)
 
+
 class DoorCollider(Collider):
     def __init__(self, rect: Rect, col_id: int, room_pos: Vector2, tile_x: int, tile_y: int):
         """
@@ -56,8 +58,8 @@ class DoorCollider(Collider):
         :param tile_y: This collider is on the yth row of tiles in its room
         """
         super().__init__(rect, col_id, room_pos, tile_x, tile_y)
-        self.room_a: tuple[int, int] | None = None # One of the two rooms
-        self.room_b: tuple[int, int] | None = None # One of the two rooms
+        self.room_a: tuple[int, int] | None = None  # One of the two rooms
+        self.room_b: tuple[int, int] | None = None  # One of the two rooms
         # We get rooms by int tuples because if we just
         # get the Room class itself it will be circular (maybe causing errors)
         # room_a.doorCollider.room_a.doorCollider.room_a for example
@@ -71,7 +73,7 @@ class DoorCollider(Collider):
         self.room_a = room_a
         self.room_b = room_b
 
-    def get_other_rooms(self, current_room: tuple[int, int]) -> tuple[int, int] | None:
+    def get_neighbor_room_key(self, current_room: tuple[int, int]) -> tuple[int, int] | None:
         """
         This function will return the room that doesn't match the given room in parameters of a door collider
         :param current_room: The room we don't want to get
@@ -110,14 +112,14 @@ class Room:
     """
 
     def __init__(
-        self,
-        x: int,
-        y: int,
-        surface: Surface,
-        colliders: list[Collider],
-        scale_by: float = 1.0,
-        grid_width: int = 0,
-        grid_height: int = 0
+            self,
+            x: int,
+            y: int,
+            surface: Surface,
+            colliders: list[Collider],
+            scale_by: float = 1.0,
+            grid_width: int = 0,
+            grid_height: int = 0
     ):
         """
         Room constructor.
@@ -147,7 +149,8 @@ class Room:
         self.scale_by = scale_by
         self.position = Vector2(0, 0)
 
-        self.scaled_surface: Surface | None = None
+
+        self.scaled_surface: Surface = None
         self.scaled_colliders: list[Collider] = []
 
         # Apply initial scale
@@ -169,6 +172,8 @@ class Room:
             self.scaled_colliders.append(
                 collider.scale(self.scale_by)
             )
+
+
 
     def set_position(self, x: int, y: int):
         """
@@ -198,34 +203,39 @@ class Room:
 
     # ========= SERVER =========
 
-    def get_wall_colliders(self) -> list[Rect]:
+    def get_colliders_rect(self, id=-1) -> list[Rect]:
         """
-        Get the room's wall colliders' rect in world coordinates.
+        Get the room's colliders' rect in world coordinates.
         Server-side only, used for collision checks.
+        :param id: The ID of the collider to get. If -1, returns all colliders.
         :return: An array filled with Colliders' world rects
         """
 
-        wall_colliders = []
-
+        col = []
         for collider in self.scaled_colliders:
-            if collider.col_id == 1:
-                wall_colliders.append(collider.get_world_rect())
+            if id == -1:
+                col.append(collider.get_world_rect())
+            elif collider.col_id == id:
+                col.append(collider.get_world_rect())
 
-        return wall_colliders
+        return col
 
-    def get_door_colliders(self) -> list[DoorCollider]:
+    def get_colliders(self, id=-1) -> list[Collider]:
         """
-        Get the room's door colliders in world coordinates.
-        :return: An array filled with DoorColliders
+        Get the room's wall colliders.
+        Server-side only, used for collision checks.
+        :param id: The ID of the collider to get. If -1, returns all colliders.
+        :return: An array filled with Colliders
         """
 
-        door_colliders = []
+        if id == -1:
+            return self.scaled_colliders
 
+        col = []
         for collider in self.scaled_colliders:
-            if isinstance(collider, DoorCollider):
-                door_colliders.append(collider)
-
-        return door_colliders
+            if collider.col_id == id:
+                col.append(collider)
+        return col
 
 
 # ========= ROOM MANAGER =========
@@ -250,10 +260,10 @@ class RoomManager:
 
     @staticmethod
     def load_room_from_fdy(
-        room_x: int,
-        room_y: int,
-        file_name: str,
-        scale: float = 1.0
+            room_x: int,
+            room_y: int,
+            file_name: str,
+            scale: float = 1.0
     ) -> Room:
         """
         Load a room from a .fdy file.
@@ -340,7 +350,8 @@ class RoomManager:
         """
 
         for (rx, ry), room in self.rooms.items():
-            for door in room.get_door_colliders():
+            doors: list[DoorCollider] = room.get_colliders(2)
+            for door in doors:
                 neighbor_key = None
 
                 if door.tile_x <= DOOR_THRESHOLD:
@@ -421,7 +432,7 @@ class RoomManager:
         colliders = room.get_wall_colliders()
 
         for door in room.get_door_colliders():
-            neighbor_key = door.get_other_rooms(current_room_key)
+            neighbor_key = door.get_neighbor_room_key(current_room_key)
             if neighbor_key and neighbor_key in self.rooms:
                 colliders += self.rooms[neighbor_key].get_wall_colliders()
 
@@ -441,3 +452,14 @@ class RoomManager:
         room = self.get_player_room(player_id)
         if room:
             room.draw(screen)
+
+
+ROOM_MANAGER: RoomManager = RoomManager()
+print("Loading rooms...")
+rooms_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../assets/rooms/")
+for file_name in os.listdir(rooms_dir):
+    if file_name.endswith(".fdy"):
+        name = file_name.replace(".fdy", "")
+        rx, ry = map(int, name.split("_"))
+        ROOM_MANAGER.add_room(RoomManager.load_room_from_fdy(rx, ry, file_name, scale=3.0))
+ROOM_MANAGER.build()
