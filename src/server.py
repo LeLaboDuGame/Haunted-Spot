@@ -334,6 +334,8 @@ if __name__ == "__main__":
         while ServerParam.is_server_running:
             time.sleep(1 / TICK_RATE)
 
+
+
             if ServerParam.is_the_game_start:
                 if not _already_called_on_game_start:
                     on_game_start()

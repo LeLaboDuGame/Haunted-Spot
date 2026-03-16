@@ -96,6 +96,15 @@ class GameRenderer:
 
             self.screen.blit(v.image, v.rect)
 
+        """"
+        FOR DEBUG
+        # show mouse coordinates
+        mouse_x, mouse_y = pygame.mouse.get_pos()
+
+        print(mouse_x, mouse_y)
+        """
+
+
         self.clock.tick(FPS)
         pygame.display.update()
 

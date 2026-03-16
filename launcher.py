@@ -636,6 +636,7 @@ class PlayMenu(Menu):
         self.manager = manager
 
         # TODO: Do this fucking menu .............................. I am tired... HELP ME I WANT TO DIE AND DIDN'T REVISE FOR MY FUCKING MCQ AND I DIDN'T PUSH MY PROG TD zegijukzegoùjhbzergùjoibzeg
+        # just do it xd
         anchor = UIAnchor(self.rect.center + Vector2(400, -400))
 
         anim_folder_path = "assets/textures/characters/human-1/animation/running"  # Animation folder path

@@ -21,7 +21,7 @@ class Vampire(ReverbObject):
 
         self._room_manager = room_manager
 
-        self.facing = "front"
+        self.facing = SyncVar("front")
         self.is_moving = False
 
         anim_folder_path = "assets/textures/characters/human-1/animation/running"
@@ -72,21 +72,20 @@ class Vampire(ReverbObject):
             changed_pos = Vector2(self.pos.get()) - self.old_pos
 
             if changed_pos.x != 0:
-                self.facing = "left" if changed_pos.x < 0 else "right"
+                self.facing.set("left") if changed_pos.x < 0 else self.facing.set("right")
             elif changed_pos.y != 0:
-                self.facing = "back" if changed_pos.y < 0 else "front"
+                self.facing.set("back") if changed_pos.y < 0 else self.facing.set("front")
 
             self.is_moving = Vector2(self.pos.get()) != self.old_pos
 
             if self.is_moving:
-                self.animator.play(self.facing, step=1)
+                self.animator.play(self.facing.get(), step=1)
                 self.image = self.animator.get_current_frame()
             else:
                 self.animator.stop()
-                self.image = self.animator.get_animation_by_name(self.facing).get_frame_by_index(0)
+                self.image = self.animator.get_animation_by_name(self.facing.get()).get_frame_by_index(0)
 
-            # Apply red tint so we know it's the vampire
-            self._apply_vampire_tint(self.image)
+
 
             if self.attacking:
                 self.attack_timer -= 1
@@ -102,8 +101,7 @@ class Vampire(ReverbObject):
             if self.attack_cooldown > 0:
                 self.attack_cooldown -= 1
 
-
-            # Apply vampire tint
+            # Apply red tint so we know it's the vampire
             self._apply_vampire_tint(self.image)
 
             self.update_rect()
@@ -123,67 +121,91 @@ class Vampire(ReverbObject):
         self.rect.topleft = self.pos.get()
 
     def attack(self):
+        """
+        CLIENT SIDE
+        """
         if self.attack_cooldown > 0:
             return
 
         self.attacking = True
-        self.attack_timer = 15  # nb of frames the attack stays
+        self.attack_timer = 15
         self.attack_cooldown = self.attack_delay
+
+        self.attack_rect = self.get_attack_rect()
 
         self.compute_server(self.server_attack)
 
+
+
     def server_attack(self):
+        """
+        SERVER SIDE
+        """
 
         attack_rect = self.get_attack_rect()
 
-
         for player in ReverbManager.get_all_ro_by_type(Player):
-            print("vamp :", attack_rect)
-            print("player :", player.rect)
+
+            print("attack:", attack_rect)
+            print("player:", player.rect)
+
+            print("overlap_x:",
+                  min(attack_rect.right, player.rect.right)
+                  - max(attack_rect.left, player.rect.left))
+
+            print("overlap_y:",
+                  min(attack_rect.bottom, player.rect.bottom)
+                  - max(attack_rect.top, player.rect.top))
 
             if attack_rect.colliderect(player.rect):
                 print("player does take damage")
-
                 player.take_damage(1)
 
     def get_attack_rect(self):
+        facing = self.facing.get()
 
-        if self.facing == "right":
+        if facing == "right":
+
             return pygame.Rect(
                 self.rect.right,
-                self.rect.top,
-                ATTACK_RANGE,
-                self.rect.height
+                self.rect.centery - ATTACK_HEIGHT // 2,
+                ATTACK_WIDTH,
+                ATTACK_HEIGHT
             )
 
-        if self.facing == "left":
+        if facing == "left":
+
             return pygame.Rect(
-                self.rect.left - ATTACK_RANGE,
-                self.rect.top,
-                ATTACK_RANGE,
-                self.rect.height
+                self.rect.left - ATTACK_WIDTH,
+                self.rect.centery - ATTACK_HEIGHT // 2,
+                ATTACK_WIDTH,
+                ATTACK_HEIGHT
             )
 
-        if self.facing == "front":
+        if facing == "front":
+
             return pygame.Rect(
-                self.rect.left,
+                self.rect.centerx - ATTACK_WIDTH // 2,
                 self.rect.bottom,
-                self.rect.width,
-                ATTACK_RANGE
+                ATTACK_WIDTH,
+                ATTACK_HEIGHT
             )
 
-        if self.facing == "back":
+        if facing == "back":
+            print("im facing back ")
             return pygame.Rect(
-                self.rect.left,
-                self.rect.top - ATTACK_RANGE,
-                self.rect.width,
-                ATTACK_RANGE
+                self.rect.centerx - ATTACK_WIDTH // 2,
+                self.rect.top - ATTACK_HEIGHT,
+                ATTACK_WIDTH,
+                ATTACK_HEIGHT
             )
 
     def debug_draw(self, screen):
 
         # Vampire body hitbox
         pygame.draw.rect(screen, (255, 0, 255), self.rect, 2)
+
+
 
         # Attack hitbox if attacking
         if hasattr(self, "attack_rect"):
@@ -217,8 +239,15 @@ class Vampire(ReverbObject):
 
     def on_movement(self, changed_pos: tuple[int, int]):
 
-        wall_colliders = self._room_manager.get_player_colliders(self.uid)
         movement = Vector2(changed_pos)
+
+        # update facing on server
+        if movement.x != 0:
+            self.facing.set("left" if movement.x < 0 else "right")
+        elif movement.y != 0:
+            self.facing.set("back" if movement.y < 0 else "front")
+
+        wall_colliders = self._room_manager.get_player_colliders(self.uid)
 
         self.block_collisions(Vector2(self.pos.get()), movement, wall_colliders)
 
@@ -242,6 +271,7 @@ class Vampire(ReverbObject):
 
             if keys[pygame.K_SPACE]:
                 self.attack()
+
 
 
             if changed_pos != Vector2(0, 0):
