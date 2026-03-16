@@ -14,7 +14,7 @@ from src.settings import Settings, SETTINGS
 from src.ui import *
 from src.utils.animation import Animation, Animator
 
-FAST_START = True  # TODO: Set that to False if you want to have the animation of the main menu
+FAST_START = False  # TODO: Set that to False if you want to have the animation of the main menu
 
 COLOR_STYLE_BTN = ("white", (0, 0, 0, 0), "grey", (0, 0, 0, 0), (50, 50, 50, 255), (0, 0, 0, 0))
 COLOR_STYLE_BTN_WITH_BG = ("white", "#000a28", "lightgrey", (62, 92, 118, 255), (100, 100, 100),
@@ -77,7 +77,7 @@ class MainMenu(Menu):
         self.logo_image = pygame.image.load(logo_path)
         self.logo_image = pygame.transform.smoothscale_by(self.logo_image, 1 / 2.75)
         self.logo_rect = self.logo_image.get_rect(center=anchor.next_right_pos(90))
-
+        anchor.next_right_pos(100)
         self.btn_groups.add(
             UIButton(anchor.go_bottom_reset(120), BTN_SIZE, "Play", FONT_PATH, 60, *COLOR_STYLE_BTN,
                      callback_pressed=self.on_join_btn, text_align="center")
@@ -716,25 +716,17 @@ class PlayMenu(Menu):
         super().__init__(manager)
         self.rect = rect
         self.manager = manager
+        # Load the animation
+        bg_frames_dir = "assets/textures/ui/play_menu_bg_frames"
+        if not FAST_START:
+            self.play_menu_animation = Animation(*[f"{bg_frames_dir}/frame-{i}.png" for i in range(1, 147)],
+                                                 frame_rate=30)
+            self.play_menu_animation_rect = self.play_menu_animation.get_actual_frame().get_rect()
+
 
         # TODO: Do this fucking menu .............................. I am tired... HELP ME I WANT TO DIE AND DIDN'T REVISE FOR MY FUCKING MCQ AND I DIDN'T PUSH MY PROG TD zegijukzegoùjhbzergùjoibzeg
         anchor = UIAnchor(self.rect.center + Vector2(400, -400))
 
-        anim_folder_path = "assets/textures/characters/human-1/animation/running"  # Animation folder path
-        resize_factor = 16
-        self.animator: Animator = Animator(
-            back=Animation(
-                *[f"{anim_folder_path}/1-running-back-frame-{i}.png" for i in range(1, 5)],
-                resize_factor=resize_factor),
-            front=Animation(
-                *[f"{anim_folder_path}/1-running-front-frame-{i}.png" for i in range(1, 5)],
-                resize_factor=resize_factor),
-            left=Animation(
-                *[f"{anim_folder_path}/1-running-left-frame-{i}.png" for i in range(1, 5)],
-                resize_factor=resize_factor),
-            right=Animation(
-                *[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)],
-                resize_factor=resize_factor))
 
         # BUTTON
         self.btn_groups = pygame.sprite.Group()
@@ -767,26 +759,20 @@ class PlayMenu(Menu):
     def on_join_btn(self):
         self.manager.set_menu("join")
 
-    def on_quit_btn(self):
-        self.animator.stop()
+    def on_quitting(self):
+        if not FAST_START:
+            self.play_menu_animation.stop()
 
     def on_opening(self):
-        self.animator.stop()
+        if not FAST_START:
+            self.play_menu_animation.play()
 
     def draw(self, surface: pygame.Surface):
-        surface.fill("black")
+        if not FAST_START:
+            surface.blit(self.play_menu_animation.get_actual_frame(), self.play_menu_animation_rect)
+        else:
+            surface.fill("black")
 
-        match int(time.time()) % 4:
-            case 0:
-                self.animator.play("front")
-            case 1:
-                self.animator.play("right")
-            case 2:
-                self.animator.play("back")
-            case 3:
-                self.animator.play("left")
-
-        surface.blit(self.animator.get_current_frame(), (self.rect.centerx - 700, self.rect.centery - 300))
         self.title_text.draw(surface)
         self.btn_groups.draw(surface)
 
@@ -832,7 +818,7 @@ class Launcher:
         """
         Launcher.is_launched = True
         # , pygame.FULLSCREEN) TODO: Add that to make it fullscreen but for the moment just dont do it for dev
-        self.screen = pygame.display.set_mode(self.screen_size)
+        self.screen = pygame.display.set_mode(self.screen_size, pygame.FULLSCREEN)
         self.rect = self.screen.get_rect()
 
         # Open the loading screen
