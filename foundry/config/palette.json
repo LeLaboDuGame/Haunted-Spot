@@ -1,0 +1,23 @@
+{
+  "size": 16,
+  "dir_path": "../assets/textures/tiles",
+  "tiles": [
+    {"file": "blue-wood.png", "orient": 0},
+    {"file": "checkered1.png", "orient": 0},
+    {"file": "checkered2.png", "orient": 0},
+    {"file": "diamond-pattern.png", "orient": 0},
+    {"file": "fancay-lilac.png", "orient": 0},
+    {"file": "fancy-floor-blue.png", "orient": 0},
+    {"file": "fancy-floor-purple.png", "orient": 0},
+    {"file": "flower-pattern.png", "orient": 0},
+    {"file": "medium-texture.png", "orient": 0},
+    {"file": "purple-brick.png", "orient": 0},
+    {"file": "simple-blue.png", "orient": 0},
+    {"file": "TiledStone.png", "orient": 0},
+    {"file": "turquoise.png", "orient": 0},
+    {"file": "very-dark-texture.png", "orient": 0},
+    {"file": "violet-wood.png", "orient": 0},
+    {"file": "Void.png", "orient": 0},
+    {"file": "Watter.png", "orient": 0}
+  ]
+}
