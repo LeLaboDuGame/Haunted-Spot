@@ -16,6 +16,7 @@ class Player(ReverbObject):
     def __init__(self, pos, current_room=None, belonging_membership: int = None):
         """
         :param pos: The initial position of the player
+        :param current_room: The room where the player actually is
         """
         self.pos = SyncVar(pos)
         self.current_room = SyncVar(current_room if current_room is not None else [0, 0])
@@ -89,6 +90,12 @@ class Player(ReverbObject):
         self.rect.y = self.pos.get()[1]
 
     def block_collisions(self, actual_pos: Vector2, movement: Vector2, wall_colliders: list):
+        """
+        This function will check for collisions between this player and the colliders' rect
+        :param actual_pos: The actual position of the player
+        :param movement: The movement of the player to check
+        :param wall_colliders: The list containing the wall colliders to check collisions for
+        """
         new_pos = actual_pos + movement
         self.rect.x = int(new_pos.x)
 
