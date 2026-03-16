@@ -32,7 +32,7 @@ pygame.init()  # init pygame
 pygame.display.set_caption("Haunted Spot: Launcher")  # set the title
 pygame.display.set_icon(pygame.image.load("assets/textures/icons/launcher_logo.ico"))
 
-PORT = 62626
+PORT = 25565
 
 
 def try_to_connect(clt: Client, try_before_timeout: int = 5):

@@ -1,16 +1,40 @@
-Write-Host "Cloning PyReverb..."
-git clone https://github.com/LeLaboDuGame/PyReverb
+# Make sure we run from the script's own directory
+Set-Location -Path $PSScriptRoot
 
-Write-Host "Venv activation..."
-& ".\.venv\Scripts\Activate.ps1"
+Write-Host "Check if python is installed..."
+if (Get-Command python -ErrorAction SilentlyContinue)
+{
+    Write-Host "Python is installed."
+}
+else
+{
+    Write-Host "Python is not installed."
+    Write-Host "Installing python..."
+    winget install -e --id Python.Python.3
+}
 
-Write-Host "Pip update..."
-python -m pip install --upgrade pip
+Write-Host "Check if pip is installed..."
+if (Get-Command pip -ErrorAction SilentlyContinue)
+{
+    Write-Host "Pip is installed."
+}
+else
+{
+    Write-Host "Pip is not installed."
+    Write-Host "Installing pip..."
+    python -m ensurepip --default-pip
+}
 
-Write-Host "Dependencies installations..."
-pip install -r ".\PyReverb\requirements.txt"
+Write-Host "Installing requirement..."
+Write-Host "Creating virtual environment..."
+python -m venv venv
 
-Write-Host "Installation of PyReverb..."
-pip install -e ".\PyReverb"
+Write-Host "Activating virtual environment..."
+# Correct PowerShell activation script
+& "$PSScriptRoot\venv\Scripts\Activate.ps1"
 
-Write-Host "`nPyReverb installed !"
+Write-Host "Installing requirements..."
+pip install -r "$PSScriptRoot\requirements.txt"
+
+Write-Host "Installation finished !"
+continue

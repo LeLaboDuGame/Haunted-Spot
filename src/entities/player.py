@@ -3,7 +3,7 @@ from pygame import Vector2
 from pyreverb.reverb import *
 
 from src.config import *
-from src.settings import Settings, SETTINGS
+from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
 
 

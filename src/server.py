@@ -30,7 +30,7 @@ class ServerParam:
     """
     List of parameters of the server.
     """
-    PORT = 8080
+    PORT = 25565
     is_server_running = True
     is_the_game_start = False
     host_client: socket.socket = None
@@ -292,14 +292,13 @@ def on_game_start():
 
     print_server_game("Game init!")
 
-PORT = 62626
 if __name__ == "__main__":
     try:
         if len(sys.argv) > 1:
             ReverbManager.ADMIN_KEY = sys.argv[1]
 
         ReverbManager.REVERB_SIDE = ReverbSide.SERVER
-        serv = Server(port=PORT)
+        serv = Server(port=ServerParam.PORT)
         ReverbManager.REVERB_CONNECTION = serv
         serv.start_server()
 
