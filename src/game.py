@@ -1,15 +1,43 @@
+import os
 import socket
-import pygame
 
+import pygame
 from colorama.ansi import Fore, Back, Style
 from pyreverb.reverb import ReverbManager
 from pyreverb.reverb_kernel import client_event_registry
 
-from src.entities.player import Player
 from src.config import *
+from src.entities.player import Player
+from src.room import ROOM_MANAGER, Room
+from src.settings import SETTINGS
+
 
 def print_game(msg):
     print(f"{Back.LIGHTRED_EX + Fore.RED}[{Fore.RESET}GAME{Fore.RED}]{Style.RESET_ALL} {msg}")
+
+
+class Camera:
+
+    def __init__(self, width, height):
+        self.width = width
+        self.height = height
+        self.x = 0
+        self.y = 0
+
+    def follow(self, target_x, target_y):
+        self.x = target_x - self.width // 2
+        self.y = target_y - self.height // 2
+
+    def world_to_screen(self, x, y):
+        return x - self.x, y - self.y
+
+    def draw(self, screen, surface, x, y):
+        screen_pos = self.world_to_screen(x, y)
+        screen.blit(surface, screen_pos)
+
+    def draw_rect(self, screen, color, rect):
+        x, y = self.world_to_screen(rect.x, rect.y)
+        pygame.draw.rect(screen, color, (x, y, rect.width, rect.height))
 
 
 class GameRenderer:
@@ -19,20 +47,12 @@ class GameRenderer:
     running = True
 
     def __init__(self):
-        self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.RESIZABLE)
+        os.environ['SDL_VIDEO_CENTERED'] = '1'  # Center the window
+        self.screen = pygame.display.set_mode(SETTINGS.screen_size,
+                                              pygame.RESIZABLE | pygame.FULLSCREEN if SETTINGS.fullscreen else 0)
+        self.camera = Camera(*SETTINGS.screen_size)
         pygame.display.set_caption(f"Haunted Spot: {'Host' if ReverbManager.IS_HOST else 'Client'}")
         self.clock = pygame.time.Clock()
-
-        from src.room import RoomManager
-        import os
-        self.room_manager = RoomManager()
-        rooms_dir = "assets/rooms/"
-        for file_name in os.listdir(rooms_dir):
-            if file_name.endswith(".fdy"):
-                name = file_name.replace(".fdy", "")
-                rx, ry = map(int, name.split("_"))
-                self.room_manager.add_room(RoomManager.load_room_from_fdy(rx, ry, file_name, scale=3.0))
-        self.room_manager.build()
 
     def events(self):
         """
@@ -48,43 +68,26 @@ class GameRenderer:
         This will update the game by calling the update function
             of each sprite in the game.
         """
-        #TilesManager.ALL_SPRITES_GROUP.update()
+        # TilesManager.ALL_SPRITES_GROUP.update()
 
     def draw(self):
         self.screen.fill("black")
+        local_player: Player = None
+        if local_player is None:
+            for p in ReverbManager.get_all_ro_by_type(Player):
+                if p.is_owner():
+                    local_player = p
 
-        local_player = next((p for p in ReverbManager.get_all_ro_by_type(Player) if p.is_owner()), None)
         if local_player:
-            room_key = tuple(local_player.current_room.get())
-            current_room = self.room_manager.rooms.get(room_key)
-
-            if current_room:
-                rooms_to_draw = set()
-
-
-                for door in current_room.get_door_colliders():
-                    if local_player.rect.colliderect(door.get_world_rect()):
-                        neighbor_key = door.get_other_room(room_key)
-                        if neighbor_key:
-                            rooms_to_draw.add(neighbor_key)
-
-
-                for door in current_room.get_door_colliders():
-                    neighbor_key = door.get_other_room(room_key)
-                    if neighbor_key and neighbor_key in self.room_manager.rooms:
-                        neighbor_room = self.room_manager.rooms[neighbor_key]
-                        for neighbor_door in neighbor_room.get_door_colliders():
-                            if neighbor_door.get_other_room(neighbor_key) == room_key:
-                                if local_player.rect.colliderect(neighbor_door.get_world_rect()):
-                                    rooms_to_draw.add(neighbor_key)
-
-                for key in rooms_to_draw:
-                    self.room_manager.rooms[key].draw(self.screen)
-
-                current_room.draw(self.screen)
-
-        for p in ReverbManager.get_all_ro_by_type(Player):
-            self.screen.blit(p.image, p.rect)
+            self.camera.follow(local_player.rect.x, local_player.rect.y)
+            for visible_room in local_player.visible_room_keys.get():
+                room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
+                self.camera.draw(self.screen, room.scaled_surface, *room.position)
+            for p in ReverbManager.get_all_ro_by_type(Player):
+                if p.current_room_key.get() in local_player.visible_room_keys.get():
+                    self.camera.draw(self.screen, p.image, *p.rect.topleft)
+        elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
+            print_game("DIDN'T FIND LOCAL PLAYER!")
 
         self.clock.tick(FPS)
         pygame.display.update()

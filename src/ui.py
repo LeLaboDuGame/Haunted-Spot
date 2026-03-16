@@ -358,7 +358,6 @@ class UIButton(pygame.sprite.Sprite):
         :param callback_pressed: Callback function that is call when the button is pressed
         :param global_pos: Default None so that mean that this feature doesn't work, if not None then a Vector2 that represent the global pos base on the screen
         :param callback_args: Args of the callback
-        :param callback_kwargs: Kwargs of the callback
         :param text_align: The text alignement: left, right, center
         """
         # Params
@@ -377,7 +376,9 @@ class UIButton(pygame.sprite.Sprite):
         self.text_color = text_color
         self.size = Vector2(size)
         self.callback_args = callback_args
-        self.callback_kwargs = callback_kwargs
+
+
+
 
         self.text_align = text_align
 
@@ -407,7 +408,8 @@ class UIButton(pygame.sprite.Sprite):
             is_clicked = self.is_mouse_clicked(event)
 
             if self.callback_pressed is not None and not is_clicked and self.was_pressed:
-                self.callback_pressed(*self.callback_args, **self.callback_kwargs)
+                self.callback_pressed(*self.callback_args)
+
             if is_clicked:
                 self.was_pressed = True
                 self.image.fill(self.bg_click_color)

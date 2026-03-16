@@ -1,8 +1,8 @@
 {
-  "size": 16,
+  "size": 32,
   "dir_path": "../assets/textures/tiles",
   "tiles": [
-    {"file": "blue-wood.png", "orient": 0},
+    {"file": "test1.JPG", "orient": 0},
     {"file": "checkered1.png", "orient": 0},
     {"file": "checkered2.png", "orient": 0},
     {"file": "diamond-pattern.png", "orient": 0},
@@ -19,5 +19,7 @@
     {"file": "violet-wood.png", "orient": 0},
     {"file": "Void.png", "orient": 0},
     {"file": "Watter.png", "orient": 0}
+
+
   ]
 }
