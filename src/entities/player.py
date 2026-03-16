@@ -3,8 +3,9 @@ from pygame import Vector2
 from pyreverb.reverb import *
 
 from src.config import *
+from src.room import ROOM_MANAGER, DoorCollider
+from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
-
 
 
 @ReverbManager.reverb_object_attribute
@@ -13,21 +14,33 @@ class Player(ReverbObject):
     This class is a player object that will handle all player's functionalities
     """
 
-    def __init__(self, pos, current_room=None, belonging_membership: int = None):
+    def __init__(self, pos, current_room_key, visible_room_keys, belonging_membership: int = None):
         """
         :param pos: The initial position of the player
+        :param current_room: The room where the player actually is
         """
         self.pos = SyncVar(pos)
-        self.current_room = SyncVar(current_room if current_room is not None else [0, 0])
+        self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
+        self.visible_room_keys = SyncVar(visible_room_keys if visible_room_keys is not None else [(0, 0)])
 
-        self.hp = SyncVar(2)
-
+        self.animator = None
         self.facing = "front"
         self.is_moving = False
 
+        # Load animations into the animator
+
+        self.image = pygame.Surface((26, 41))
+        self.rect = self.image.get_rect()
+        self.rect.x = self.pos.get()[0]
+        self.rect.y = self.pos.get()[1]
+        self.old_pos = Vector2(self.pos.get())
+
+        super().__init__(self.pos, self.current_room_key, self.visible_room_keys,
+                         belonging_membership=belonging_membership)
+
+    def on_init_from_client(self):
         anim_folder_path = "assets/textures/characters/human-1/animation/running"  # Animation folder path
 
-        # Load animations into the animator
         self.animator: Animator = Animator(
             back=Animation(*[f"{anim_folder_path}/1-running-back-frame-{i}.png" for i in range(1, 5)]),
             front=Animation(
@@ -38,19 +51,9 @@ class Player(ReverbObject):
                 *[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)]))
 
         self.image = self.animator.get_current_frame()
-
-        self.rect = pygame.Rect(
-            self.pos.get()[0],
-            self.pos.get()[1],
-            PLAYER_WIDTH,
-            PLAYER_HEIGHT
-        )
-
-        self.old_pos = Vector2(self.pos.get())
-
-        super().__init__(self.pos, self.current_room, belonging_membership=belonging_membership)
-
-    def on_init_from_client(self):
+        self.rect = self.image.get_rect()
+        self.rect.x = self.pos.get()[0]
+        self.rect.y = self.pos.get()[1]
         self.update_client()
 
     def update_client(self):
@@ -83,25 +86,23 @@ class Player(ReverbObject):
             time.sleep(1 / FPS)
 
     def update_rect(self):
-        self.rect.topleft = self.pos.get()
+        """
+        Update the player's rect according to the image rect and position
+        """
+        self.rect = self.image.get_rect()
+        self.rect.x = self.pos.get()[0]
+        self.rect.y = self.pos.get()[1]
 
-    def take_damage(self, amount):
-
-        hp = self.hp.get()
-
-        new_hp = max(0, hp - amount)
-
-        self.hp.set(new_hp)
-
-    def debug_draw(self, screen):
-        # Player body hitbox
-        pygame.draw.rect(screen, (0, 255, 0), self.rect, 2)
-
-
-    def block_collisions(self, actual_pos: Vector2, movement: Vector2, wall_colliders: list):
+    def block_collisions(self, actual_pos: Vector2, movement: Vector2):
+        """
+        This function will check for collisions between this player and the colliders' rect
+        :param actual_pos: The actual position of the player
+        :param movement: The movement of the player to check
+        """
         new_pos = actual_pos + movement
         self.rect.x = int(new_pos.x)
-
+        # Get wall colliders rect
+        wall_colliders = ROOM_MANAGER.rooms.get(tuple(self.current_room_key.get())).get_colliders_rect(1)
         for hit in wall_colliders:
             if self.rect.colliderect(hit):
                 if movement.x > 0:
@@ -122,6 +123,28 @@ class Player(ReverbObject):
 
         self.pos.set(tuple(new_pos))
 
+    def check_visible_room(self):
+        # Check if the player is in a door collider
+        visible_room = []
+        # Get all door colliders
+        doors_col: list[DoorCollider] = ROOM_MANAGER.rooms.get(tuple(self.current_room_key.get())).get_colliders(2)
+        for door in doors_col:
+            if self.rect.colliderect(door.get_world_rect()):
+                visible_room.append(door.get_neighbor_room_key(tuple(self.current_room_key.get())))
+        visible_room.append(tuple(self.current_room_key.get()))
+        self.visible_room_keys.set(visible_room)
+
+    def check_current_room(self):
+        for key, room in ROOM_MANAGER.rooms.items():
+            # Check if the player is in the room
+
+            # Get room rect at position room.position
+            room_rect = room.scaled_surface.get_rect(topleft=room.position)
+            if self.rect.colliderect(room_rect):
+                self.current_room_key.set(key)
+                return
+
+
     def on_movement(self, changed_pos: tuple[int, int]):
         """
         - Call only on the 'Server' side
@@ -131,18 +154,11 @@ class Player(ReverbObject):
                             depending on its input.
         """
 
-        wall_colliders = self._room_manager.get_player_colliders(self.uid)
-
-        character_colliders = self._room_manager.get_character_colliders(self.uid)
-
-        wall_colliders += character_colliders
-
-        movement = Vector2(changed_pos)
-
-
-
-        self.block_collisions(Vector2(self.pos.get()), movement, wall_colliders)
+        self.block_collisions(Vector2(self.pos.get()), Vector2(*changed_pos))
         self.update_rect()
+
+        self.check_current_room()
+        self.check_visible_room()
 
     def movements(self):
         """
@@ -153,13 +169,13 @@ class Player(ReverbObject):
         if self.is_owner() and pygame.get_init():
             changed_pos = Vector2(0, 0)
             keys = pygame.key.get_pressed()
-            if keys[pygame.K_LEFT]:
+            if keys[pygame.key.key_code(SETTINGS.key_binds["left"])]:
                 changed_pos.x -= PLAYER_SPEED
-            if keys[pygame.K_RIGHT]:
+            if keys[pygame.key.key_code(SETTINGS.key_binds["right"])]:
                 changed_pos.x += PLAYER_SPEED
-            if keys[pygame.K_UP]:
+            if keys[pygame.key.key_code(SETTINGS.key_binds["up"])]:
                 changed_pos.y -= PLAYER_SPEED
-            if keys[pygame.K_DOWN]:
+            if keys[pygame.key.key_code(SETTINGS.key_binds["down"])]:
                 changed_pos.y += PLAYER_SPEED
 
             if changed_pos != Vector2(0, 0):  # if movement detected

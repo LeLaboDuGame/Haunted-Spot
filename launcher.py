@@ -1,8 +1,6 @@
-import asyncio
 import random
 import socket
 import subprocess
-import time
 from warnings import warn
 
 import pygame.image
@@ -10,7 +8,9 @@ from colorama.ansi import Fore, Back, Style
 from pyreverb.reverb import ReverbManager, start_distant, stop_subprocess, client_event_registry, ReverbSide
 from pyreverb.reverb_kernel import Client
 
+from src.config import SETTINGS_PATH
 from src.game import start_game
+from src.settings import Settings, SETTINGS
 from src.ui import *
 from src.utils.animation import Animation, Animator
 
@@ -32,8 +32,7 @@ pygame.init()  # init pygame
 pygame.display.set_caption("Haunted Spot: Launcher")  # set the title
 pygame.display.set_icon(pygame.image.load("assets/textures/icons/launcher_logo.ico"))
 
-
-PORT = 62626
+PORT = 25565
 
 
 def try_to_connect(clt: Client, try_before_timeout: int = 5):
@@ -69,7 +68,7 @@ class MainMenu(Menu):
         bg_frames_dir = "assets/textures/ui/main_menu_bg_frames"
         if not FAST_START:
             self.main_menu_animation = Animation(*[f"{bg_frames_dir}/frame_00{i:03}.png" for i in range(1, 300)],
-                                                 frame_rate=15)
+                                                 frame_rate=30)
             self.main_menu_animation_rect = self.main_menu_animation.get_actual_frame().get_rect()
 
         BTN_SIZE = (300, 75)
@@ -78,7 +77,7 @@ class MainMenu(Menu):
         self.logo_image = pygame.image.load(logo_path)
         self.logo_image = pygame.transform.smoothscale_by(self.logo_image, 1 / 2.75)
         self.logo_rect = self.logo_image.get_rect(center=anchor.next_right_pos(90))
-
+        anchor.next_right_pos(100)
         self.btn_groups.add(
             UIButton(anchor.go_bottom_reset(120), BTN_SIZE, "Play", FONT_PATH, 60, *COLOR_STYLE_BTN,
                      callback_pressed=self.on_join_btn, text_align="center")
@@ -223,7 +222,6 @@ class CreditMenu(Menu):
     def handle_event(self, event):
         super().handle_event(event)
         self.scrollable.on_event(event)
-        self.btn_groups.update(event)
 
     def draw(self, surface: pygame.Surface):
         surface.blit(self.bg_image, self.bg_rect)
@@ -366,7 +364,7 @@ class JoinMenu(Menu):
         self.connecting_status_text.set_text_and_color("CONNECTED!", "green")
         self.connecting_status_text.set_reset_time(5)
         self.client.send("joining_lobby")
-        self.connection_btn.content = "Disconnect"
+        self.connection_btn.text.set_text("Disconnect")
         self.connection_btn.callback_pressed = self.on_disconnect_btn
         self.btn_groups.add(self.change_pseudo_btn)
         ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
@@ -381,7 +379,7 @@ class JoinMenu(Menu):
     def on_disconnect_btn(self):
         if self.client.is_connected:
             self.client.disconnect()
-        self.connection_btn.content = "Connect"
+        self.connection_btn.text.set_text("Connect")
         self.connection_btn.callback_pressed = self.on_connect_btn
         self.btn_groups.remove(self.change_pseudo_btn)
 
@@ -609,23 +607,107 @@ class OptionsMenu(Menu):
         super().__init__(manager)
         self.rect = rect
 
-        anchor = UIAnchor(self.rect.center - Vector2(0, 300))
+        bg_image_path = "assets/textures/ui/credit_menu_background.jpg"
+        self.bg_image = pygame.image.load(bg_image_path)
+        self.bg_rect = self.bg_image.get_rect()
 
-        self.title_text = UIText("Options", FONT_PATH, 60, anchor.actual, align="center",
-                                 anchor="center", color=(120, 6, 6))
+        anchor = UIAnchor(self.rect.center - Vector2(200, 200))
+        # 16:9 ratio
+        self.screen_sizes = [[3840, 2160], [1920, 1080], [1280, 720], [1024, 768], [800, 600], [640, 480]]
+        self.screen_size_index = self.screen_sizes.index(SETTINGS.screen_size)
+
+        self.screen_size_btn = UIButton(anchor.actual, (200, 50), "x".join(list(map(str, SETTINGS.screen_size))),
+                                        FONT_PATH,
+                                        40, *COLOR_STYLE_BTN_WITH_BG, callback_pressed=self.on_screen_size_btn)
+
+        self.fullscreen_btn = UIButton(anchor.next_low_pos(60), (200, 50),
+                                       f"Fullscreen: {'Yes' if SETTINGS.fullscreen else 'No'}", FONT_PATH, 40,
+                                       *COLOR_STYLE_BTN_WITH_BG, callback_pressed=self.on_fullscreen_btn)
+
+        # Key Bind Btn
+        self.up_key_btn = UIButton(anchor.next_xy(-50, 60), (90, 50), f"Up: {SETTINGS.key_binds['up'].upper()}",
+                                   FONT_PATH, 40, *COLOR_STYLE_BTN_WITH_BG, callback_pressed=self.on_key_set_btn,
+                                   callback_args=["up"])
+        self.down_key_btn = UIButton(anchor.next_right_pos(95), (95, 50),
+                                     f"Down: {SETTINGS.key_binds['down'].upper()}",
+                                     FONT_PATH, 40, *COLOR_STYLE_BTN_WITH_BG,
+                                     callback_pressed=self.on_key_set_btn, callback_args=["down"])
+        self.left_key_btn = UIButton(anchor.next_right_pos(100), (95, 50),
+                                     f"Left: {SETTINGS.key_binds['left'].upper()}",
+                                     FONT_PATH, 40, *COLOR_STYLE_BTN_WITH_BG, callback_pressed=self.on_key_set_btn,
+                                     callback_args=["left"])
+        self.right_key_btn = UIButton(anchor.next_right_pos(100), (95, 50),
+                                      f"Right: {SETTINGS.key_binds['right'].upper()}",
+                                      FONT_PATH, 40, *COLOR_STYLE_BTN_WITH_BG, callback_pressed=self.on_key_set_btn,
+                                      callback_args=["right"])
+        self.interact_key_btn = UIButton(anchor.go_bottom_reset(60), (135, 50),
+                                         f"Interact: {SETTINGS.key_binds['interact'].upper()}",
+                                         FONT_PATH, 40, *COLOR_STYLE_BTN_WITH_BG, callback_pressed=self.on_key_set_btn,
+                                         callback_args=["interact"])
+        self.btn_groups = pygame.sprite.Group(self.fullscreen_btn, self.up_key_btn, self.down_key_btn,
+                                              self.left_key_btn, self.right_key_btn, self.interact_key_btn)
 
         self.btn_groups = pygame.sprite.Group()
+        self.btn_groups.add(self.fullscreen_btn)
+        self.btn_groups.add(self.up_key_btn)
+        self.btn_groups.add(self.down_key_btn)
+        self.btn_groups.add(self.left_key_btn)
+        self.btn_groups.add(self.right_key_btn)
+        self.btn_groups.add(self.interact_key_btn)
+        self.btn_groups.add(self.screen_size_btn)
+
         self.btn_groups.add(
             UIButton(anchor.next_low_pos(500), (200, 75), "Go Back", FONT_PATH, 50, *COLOR_STYLE_BTN,
                      callback_pressed=self.manager.quit_menu)
         )
 
+        self.lesson_for_key: bool = False
+        self.key_type_to_set: str = ""
+
+    def on_screen_size_btn(self):
+        self.screen_size_index = (self.screen_size_index + 1) % len(self.screen_sizes)
+        size = self.screen_sizes[self.screen_size_index]
+        size_cv = list(map(str, size))
+        SETTINGS.screen_size = size
+        self.screen_size_btn.text.set_text("x".join(size_cv))
+
+    def on_key_set_btn(self, key_type):
+        self.key_type_to_set = key_type
+        self.lesson_for_key = True
+
+    def on_fullscreen_btn(self):
+        SETTINGS.fullscreen = not SETTINGS.fullscreen
+        self.fullscreen_btn.text.set_text(f"Fullscreen: {'Yes' if SETTINGS.fullscreen else 'No'}")
+
+    def on_quitting(self):
+        SETTINGS.save_settings()
+
     def handle_event(self, event):
         super().handle_event(event)
+
+        if self.lesson_for_key and event.type == pygame.KEYDOWN:
+            print("lesson for key: ", pygame.key.name(event.key).upper())
+            if self.key_type_to_set == "up":
+                self.up_key_btn.text.set_text(f"Up: {pygame.key.name(event.key).upper()}")
+                SETTINGS.key_binds["up"] = pygame.key.name(event.key)
+            elif self.key_type_to_set == "down":
+                self.down_key_btn.text.set_text(f"Down: {pygame.key.name(event.key).upper()}")
+                SETTINGS.key_binds["down"] = pygame.key.name(event.key)
+            elif self.key_type_to_set == "left":
+                self.left_key_btn.text.set_text(f"Left: {pygame.key.name(event.key).upper()}")
+                SETTINGS.key_binds["left"] = pygame.key.name(event.key)
+            elif self.key_type_to_set == "right":
+                self.right_key_btn.text.set_text(f"Right: {pygame.key.name(event.key).upper()}")
+                SETTINGS.key_binds["right"] = pygame.key.name(event.key)
+            elif self.key_type_to_set == "interact":
+                self.interact_key_btn.text.set_text(f"Interact: {pygame.key.name(event.key).upper()}")
+                SETTINGS.key_binds["interact"] = pygame.key.name(event.key)
+            self.lesson_for_key = False
+
         self.btn_groups.update(event)
 
     def draw(self, surface: pygame.Surface):
-        self.title_text.draw(surface)
+        surface.blit(self.bg_image, self.bg_rect)
         self.btn_groups.draw(surface)
 
 
@@ -634,46 +716,42 @@ class PlayMenu(Menu):
         super().__init__(manager)
         self.rect = rect
         self.manager = manager
+        # Load the animation
+        bg_frames_dir = "assets/textures/ui/play_menu_bg_frames"
+        if not FAST_START:
+            self.play_menu_animation = Animation(*[f"{bg_frames_dir}/frame-{i}.png" for i in range(1, 147)],
+                                                 frame_rate=30)
+            self.play_menu_animation_rect = self.play_menu_animation.get_actual_frame().get_rect()
 
-        # TODO: Do this fucking menu .............................. I am tired... HELP ME I WANT TO DIE AND DIDN'T REVISE FOR MY FUCKING MCQ AND I DIDN'T PUSH MY PROG TD zegijukzegoùjhbzergùjoibzeg
-        # just do it xd
-        anchor = UIAnchor(self.rect.center + Vector2(400, -400))
 
-        anim_folder_path = "assets/textures/characters/human-1/animation/running"  # Animation folder path
-        resize_factor = 16
-        self.animator: Animator = Animator(
-            back=Animation(
-                *[f"{anim_folder_path}/1-running-back-frame-{i}.png" for i in range(1, 5)],
-                resize_factor=resize_factor),
-            front=Animation(
-                *[f"{anim_folder_path}/1-running-front-frame-{i}.png" for i in range(1, 5)],
-                resize_factor=resize_factor),
-            left=Animation(
-                *[f"{anim_folder_path}/1-running-left-frame-{i}.png" for i in range(1, 5)],
-                resize_factor=resize_factor),
-            right=Animation(
-                *[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)],
-                resize_factor=resize_factor))
+        anchor = UIAnchor(self.rect.center + Vector2(200, -300))
 
         # BUTTON
+
+
+        IMAGE_BTN_STYLE = ("white", (0, 0, 0, 0), "white", (0, 0, 0, 0), "white", (0, 0, 0, 0))
+
+        join_img = pygame.image.load("assets/textures/play_menu_buttons/join_bt.png").convert_alpha()
+        host_img = pygame.image.load("assets/textures/play_menu_buttons/host_bt.png").convert_alpha()
+        back_img = pygame.image.load("assets/textures/play_menu_buttons/back_bt.png").convert_alpha()
+
+        join_img = pygame.transform.smoothscale(join_img, (500, 300))
+        host_img = pygame.transform.smoothscale(host_img, (500, 300))
+        back_img = pygame.transform.smoothscale(back_img, (250, 100))
+
+        # BUTTON
+        #JOIN
         self.btn_groups = pygame.sprite.Group()
         self.btn_groups.add(
-            UIButton(anchor.actual, (300, 100), "Join", FONT_PATH, "auto", *COLOR_STYLE_BTN_WITH_BG,
-                     callback_pressed=self.on_join_btn, text_align="center")
+            UIButton(anchor.actual, (500, 300), join_img, callback_pressed=self.on_join_btn, *IMAGE_BTN_STYLE)
         )
-        # TITLE
-        self.title_text = UIText("Join or Host", FONT_PATH, 60, anchor.next_low_pos(200), align="center",
-                                 anchor="center", color=(120, 6, 6))
-
-        # BUTTON
+        #HOST
         self.btn_groups.add(
-            UIButton(anchor.next_low_pos(200), (300, 100), "Host", FONT_PATH, "auto", *COLOR_STYLE_BTN_WITH_BG,
-                     callback_pressed=self.on_host_btn, text_align="center")
+            UIButton(anchor.next_low_pos(400), (500, 350), host_img, callback_pressed=self.on_host_btn,*IMAGE_BTN_STYLE)
         )
-
+        #QUIT
         self.btn_groups.add(
-            UIButton(anchor.next_xy(200, 200), (150, 75), "Quit", FONT_PATH, 50, *COLOR_STYLE_BTN_WITH_BG,
-                     callback_pressed=self.manager.quit_menu)
+            UIButton(anchor.next_xy(450, 300), (250, 100), back_img, callback_pressed=self.manager.quit_menu,*IMAGE_BTN_STYLE)
         )
 
     def handle_event(self, event):
@@ -686,27 +764,21 @@ class PlayMenu(Menu):
     def on_join_btn(self):
         self.manager.set_menu("join")
 
-    def on_quit_btn(self):
-        self.animator.stop()
+    def on_quitting(self):
+        if not FAST_START:
+            self.play_menu_animation.stop()
 
     def on_opening(self):
-        self.animator.stop()
+        if not FAST_START:
+            self.play_menu_animation.play()
 
     def draw(self, surface: pygame.Surface):
-        surface.fill("black")
+        if not FAST_START:
+            surface.blit(self.play_menu_animation.get_actual_frame(), self.play_menu_animation_rect)
+        else:
+            surface.fill("black")
 
-        match int(time.time()) % 4:
-            case 0:
-                self.animator.play("front")
-            case 1:
-                self.animator.play("right")
-            case 2:
-                self.animator.play("back")
-            case 3:
-                self.animator.play("left")
 
-        surface.blit(self.animator.get_current_frame(), (self.rect.centerx - 700, self.rect.centery - 300))
-        self.title_text.draw(surface)
         self.btn_groups.draw(surface)
 
 
