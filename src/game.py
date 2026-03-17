@@ -8,6 +8,7 @@ from pyreverb.reverb_kernel import client_event_registry
 
 from src.config import *
 from src.entities.player import Player
+from src.entities.ghost import Ghost
 from src.room import ROOM_MANAGER, Room
 from src.settings import SETTINGS
 
@@ -88,6 +89,9 @@ class GameRenderer:
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
+
+        for g in ReverbManager.get_all_ro_by_type(Ghost):
+            g.debug_draw(self.screen) #for now the drawing of the ghost will use this
 
         self.clock.tick(FPS)
         pygame.display.update()

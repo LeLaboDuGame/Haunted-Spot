@@ -1,11 +1,11 @@
 import math
-import random
+
 import pygame
 from pygame import Vector2
 from pyreverb.reverb import *
 
 from src.config import GHOST_SIZE, SCREEN_WIDTH, SCREEN_HEIGHT
-from src.sprites import PURPLE, GHOST_LAYER, BLUE
+
 
 
 @ReverbManager.reverb_object_attribute
@@ -24,21 +24,18 @@ class Ghost(ReverbObject):
     # =========================
     # INIT
     # =========================
-    def __init__(self, pos, facing=None, state=None, belonging_membership=None):
-        pos = Vector2(pos)
+    def __init__(self, pos, current_room_key, visible_room_keys, facing, state, belonging_membership=None):
 
-        if facing is None:
-            facing = [1.0, 0.0]
-        if state is None:
-            state = "SEARCH"
-
-        # ---- SyncVars (JSON-safe) ----
-        self.pos = SyncVar([pos.x, pos.y])
-        self.facing = SyncVar(list(facing))
+        self.pos = SyncVar(pos)
+        self.current_room_key = SyncVar(current_room_key)
+        self.visible_room_keys = SyncVar(visible_room_keys)
+        self.facing = SyncVar(facing)
         self.state = SyncVar(state)
 
         super().__init__(
             self.pos,
+            self.current_room_key,
+            self.visible_room_keys,
             self.facing,
             self.state,
             belonging_membership=belonging_membership
@@ -65,6 +62,8 @@ class Ghost(ReverbObject):
         self.roam_speed = 1 # calm search
         self.search_speed = 2 # agg. search
 
+        self.rect = pygame.Rect(pos[0], pos[1], GHOST_SIZE, GHOST_SIZE)
+
         self.roam_node = None
         self.search_timer = 0
         self.search_duration = 1800
@@ -73,14 +72,9 @@ class Ghost(ReverbObject):
     # CLIENT INIT (VISUAL ONLY)
     # =========================
     def on_init_from_client(self):
+        return
 
 
-        from src.utils.tilesmanager import TilesManager
-        GhostSprite(
-            self,
-            TilesManager.ALL_SPRITES_GROUP,
-            TilesManager.ENTITIES_GROUP
-        )
 
     # =========================
     # SERVER AI TICK
@@ -180,6 +174,7 @@ class Ghost(ReverbObject):
 
         self.pos.set([ghost_pos.x, ghost_pos.y])
         self.facing.set([direction.x, direction.y])
+        self.rect.center = (ghost_pos.x, ghost_pos.y)
 
     def find_visible_player(self):
         """
@@ -258,71 +253,41 @@ class Ghost(ReverbObject):
 
         return point
 
-
-
-# =========================
-# CLIENT SPRITE
-# =========================
-class GhostSprite(pygame.sprite.Sprite):
-    def __init__(self, ghost, *groups):
-        super().__init__(*groups)
-
-        self.ghost = ghost
-        self._layer = GHOST_LAYER
-
-        self.image = pygame.Surface((GHOST_SIZE, GHOST_SIZE))
-        self.image.fill(PURPLE)
-        self.rect = self.image.get_rect()
-
-    def update(self):
-        x, y = self.ghost.pos.get()
-        self.rect.topleft = (x, y)
-
-    def draw(self, surface):
+    def debug_draw(self, screen):
         """
-        (this function does not get called automatically
-            it gets called manually in game.py, in function->draw)
-
-        FUNCTION to debug the ghost sprite.
-
+        always activate this function because for now ghost has no  animation
         """
-
-        ghost = self.ghost
+        #ghost hitbox
+        pygame.draw.rect(screen, (0, 255, 0), self.rect, 2)
 
         center = Vector2(self.rect.center)
-        facing = Vector2(ghost.facing.get())
+        facing = Vector2(self.facing.get())
 
         # -------------------------
         # VISION RADIUS
         # -------------------------
         pygame.draw.circle(
-            surface,
-            PURPLE,
+            screen,
+            (255, 0, 255),
             center,
-            ghost.vision_radius,
+            self.vision_radius,
             1
         )
 
         # -------------------------
         # VISION CONE
         # -------------------------
-        left = facing.rotate(ghost.vision_angle / 2)
-        right = facing.rotate(-ghost.vision_angle / 2)
+        left = facing.rotate(self.vision_angle / 2)
+        right = facing.rotate(-self.vision_angle / 2)
 
         pygame.draw.polygon(
-            surface,
-            PURPLE,
+            screen,
+            (255, 0, 255),
             [
                 center,
-                center + left * ghost.vision_radius,
-                center + right * ghost.vision_radius
+                center + left * self.vision_radius,
+                center + right * self.vision_radius
             ],
             1
         )
 
-        # -------------------------
-        # ROAM NODE -> In game.py
-        # -------------------------
-
-        # -------------------------
-        # ROAM AREA -> In game.py

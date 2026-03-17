@@ -8,6 +8,7 @@ from colorama.ansi import Fore, Back, Style
 from pyreverb.reverb import ReverbManager, ReverbSide
 from pyreverb.reverb_kernel import server_event_registry, Server
 
+from entities.ghost import Ghost
 from src.config import *
 from src.entities.player import Player
 from src.room import ROOM_MANAGER
@@ -275,6 +276,12 @@ def on_game_start():
                                 belonging_membership=clt[1])
         ReverbManager.add_new_reverb_object(player_to_load)
         ROOM_MANAGER.set_player_room(player_to_load.uid, *init_room)
+
+        ghost_to_load = Ghost(pos=[spawn_x + 50, spawn_y + 50], current_room_key=init_room, visible_room_keys=[init_room],
+                                belonging_membership=clt[1], facing=[1.0, 0.0], state="SEARCH")
+
+        ReverbManager.add_new_reverb_object(ghost_to_load)
+        ROOM_MANAGER.set_player_room(ghost_to_load.uid, *init_room)
 
     print_server_game("Game init!")
 
