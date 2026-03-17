@@ -106,7 +106,7 @@ class UIAnchor:
         :param y_offset: The offset to apply to the anchor
         :return: The new position
         """
-        self.x_offset = self.x_offset
+        self.x_offset = self.base_pos.x
         self.y_offset -= y_offset
         self.actual = Vector2(self.x_offset, self.y_offset)
 

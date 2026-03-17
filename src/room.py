@@ -124,18 +124,14 @@ class Room:
         """
         Room constructor.
 
-        :param x: Room X coordinate in the room grid
-        :param y: Room Y coordinate in the room grid
+        :param x: Room x position in the room grid
+        :param y: Room Y position in the room grid
         :param surface: Base (unscaled) room image surface
         :param colliders: List of base colliders generated from the .fdy grid
         :param scale_by: Scale factor applied to the room (zoom in / out)
         :param grid_width: The width of the grid counted by tile (just to store it)
         :param grid_height: The height of the grid counted by tile (just to store it)
         """
-
-        # Room grid position (not pixel position)
-        self.x = x
-        self.y = y
 
         # Room grid size (not pixel size)
         self.grid_width = grid_width
@@ -147,9 +143,7 @@ class Room:
 
         # Runtime attributes
         self.scale_by = scale_by
-        self.position = Vector2(0, 0)
-
-
+        self.position = Vector2(x, y)
         self.scaled_surface: Surface = None
         self.scaled_colliders: list[Collider] = []
 
@@ -172,8 +166,6 @@ class Room:
             self.scaled_colliders.append(
                 collider.scale(self.scale_by)
             )
-
-
 
     def set_position(self, x: int, y: int):
         """
@@ -259,23 +251,19 @@ class RoomManager:
     # ========= LOADING =========
 
     @staticmethod
-    def load_room_from_fdy(
-            room_x: int,
-            room_y: int,
-            file_name: str,
-            scale: float = 1.0
-    ) -> Room:
+    def load_room_from_fdy(pos_in_tiles: tuple[int, int] | Vector2,
+                           fdy_file: str,
+                           scale: float = 1.0
+                           ) -> Room:
         """
         Load a room from a .fdy file.
-
-        :param room_x: Room X coordinate in the room grid
-        :param room_y: Room Y coordinate in the room grid
-        :param file_name: Name of the .fdy file to load
-        :param scale: Scale factor applied to the room
+        :param pos_in_tiles: The position of the room in terms of tile in the world (x, y)
+        :param fdy_file: Name of the .fdy file to load
+        :param scale: a Scale factor applied to the room
         :return: A fully initialized Room object
         """
 
-        path = f"assets/rooms/{file_name}"
+        path = f"assets/rooms/{fdy_file}"
 
         with open(path, "r") as f:
             content = json.load(f)
@@ -325,8 +313,8 @@ class RoomManager:
                 # TODO: add the col_id == 3 to be able to set a spawn point for the room.
 
         return Room(
-            x=room_x,
-            y=room_y,
+            x=pos_in_tiles.x * TILESIZE,
+            y=pos_in_tiles.y * TILESIZE,
             surface=image_surface,
             colliders=colliders,
             scale_by=scale,
@@ -334,14 +322,15 @@ class RoomManager:
             grid_height=len(grid)
         )
 
-    def add_room(self, room: Room):
+    def add_room(self, actual_room: Room, room_x: int, room_y: int):
         """
         Add a room to the manager.
-
-        :param room: Room instance to add
+        :param room_x: Room X coordinate in terms of room position. Exemple: for a room in (0, 0), and (1, 0) is the room at his right
+        :param room_y: Room Y coordinate in terms of room position. Exemple: for a room in (0, 0), and (0, 1) is the room at his bottom
+        :param actual_room: Room instance to add
         """
 
-        self.rooms[(room.x, room.y)] = room
+        self.rooms[(room_x, room_y)] = actual_room
 
     def _link_door_colliders(self):
         """
@@ -371,15 +360,8 @@ class RoomManager:
         Automatically place all rooms next to each other
         based on their grid coordinates.
         """
-
-        for room in self.rooms.values():
-            room_width = room.scaled_surface.get_width()
-            room_height = room.scaled_surface.get_height()
-
-            room.set_position(
-                room.x * room_width,
-                room.y * room_height
-            )
+        for room_key, room in self.rooms.items():
+            room.set_position(*room.position)
 
     def build(self):
         """
@@ -389,70 +371,6 @@ class RoomManager:
         self.place_rooms_grid()
         self._link_door_colliders()
 
-    def set_player_room(self, player_id: str, room_x: int, room_y: int):
-        """
-        Assign a player to a room.
-        Server-side only.
-
-        :param player_id: Unique identifier of the player
-        :param room_x: Room X coordinate
-        :param room_y: Room Y coordinate
-        """
-
-        self.player_rooms[player_id] = (room_x, room_y)
-
-    def get_player_room(self, player_id: str) -> Room | None:
-        """
-        Get the room in which a player currently is.
-        Server & client safe.
-
-        :param player_id: Unique identifier of the player
-        :return: Room instance or None if not found
-        """
-
-        key = self.player_rooms.get(player_id)
-        if key is None:
-            return None
-        return self.rooms.get(key)
-
-    def get_player_colliders(self, player_id: str) -> list[Rect]:
-        """
-        Get the colliders of the room a player is currently in.
-        Server-side only.
-
-        :param player_id: Unique identifier of the player
-        :return: List of world-space colliders
-        """
-
-        current_room_key = self.player_rooms.get(player_id)
-        room = self.rooms.get(current_room_key)
-        if room is None:
-            return []
-
-        colliders = room.get_wall_colliders()
-
-        for door in room.get_door_colliders():
-            neighbor_key = door.get_neighbor_room_key(current_room_key)
-            if neighbor_key and neighbor_key in self.rooms:
-                colliders += self.rooms[neighbor_key].get_wall_colliders()
-
-        return colliders
-
-    # ========= CLIENT =========
-
-    def draw_player_room(self, screen: Surface, player_id: str):
-        """
-        Draw the room of a specific player.
-        Client-side only.
-
-        :param screen: Pygame surface to render the room on
-        :param player_id: Unique identifier of the player
-        """
-
-        room = self.get_player_room(player_id)
-        if room:
-            room.draw(screen)
-
 
 ROOM_MANAGER: RoomManager = RoomManager()
 print("Loading rooms...")
@@ -460,6 +378,8 @@ rooms_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../assets/
 for file_name in os.listdir(rooms_dir):
     if file_name.endswith(".fdy"):
         name = file_name.replace(".fdy", "")
-        rx, ry = map(int, name.split("_"))
-        ROOM_MANAGER.add_room(RoomManager.load_room_from_fdy(rx, ry, file_name, scale=3.0))
+        rx, ry, offset_x, offset_y = map(int, name.split("_"))
+
+        room = RoomManager.load_room_from_fdy(Vector2(offset_x, offset_y), file_name, scale=1.0)
+        ROOM_MANAGER.add_room(room, rx, ry)
 ROOM_MANAGER.build()

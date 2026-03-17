@@ -80,9 +80,12 @@ class GameRenderer:
 
         if local_player:
             self.camera.follow(local_player.rect.x, local_player.rect.y)
+            print(local_player.visible_room_keys.get())
+
             for visible_room in local_player.visible_room_keys.get():
-                room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
-                self.camera.draw(self.screen, room.scaled_surface, *room.position)
+                if visible_room:  # Check if the room is not None
+                    room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
+                    self.camera.draw(self.screen, room.scaled_surface, *room.position)
             for p in ReverbManager.get_all_ro_by_type(Player):
                 if p.current_room_key.get() in local_player.visible_room_keys.get():
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)

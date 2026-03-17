@@ -263,7 +263,7 @@ def on_game_start():
 
     print_server_game("Spawning players...")
     # Spawn a player for each client
-    init_room = (1, 0)  # The initial room
+    init_room = (0, 0)  # The initial room
 
     first_room = ROOM_MANAGER.rooms.get(init_room)  # Setting the first room as 0 0, to check later
     spawn_x = int(first_room.position.x) + int(
@@ -274,7 +274,6 @@ def on_game_start():
         player_to_load = Player(pos=[spawn_x, spawn_y], current_room_key=init_room, visible_room_keys=[init_room],
                                 belonging_membership=clt[1])
         ReverbManager.add_new_reverb_object(player_to_load)
-        ROOM_MANAGER.set_player_room(player_to_load.uid, *init_room)
 
     print_server_game("Game init!")
 
