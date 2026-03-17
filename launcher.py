@@ -68,7 +68,7 @@ class MainMenu(Menu):
         bg_frames_dir = "assets/textures/ui/main_menu_bg_frames"
         if not FAST_START:
             self.main_menu_animation = Animation(*[f"{bg_frames_dir}/frame_00{i:03}.png" for i in range(1, 300)],
-                                                 frame_rate=15)
+                                                 frame_rate=30)
             self.main_menu_animation_rect = self.main_menu_animation.get_actual_frame().get_rect()
 
         BTN_SIZE = (300, 75)
@@ -724,29 +724,34 @@ class PlayMenu(Menu):
             self.play_menu_animation_rect = self.play_menu_animation.get_actual_frame().get_rect()
 
 
-        # TODO: Do this fucking menu .............................. I am tired... HELP ME I WANT TO DIE AND DIDN'T REVISE FOR MY FUCKING MCQ AND I DIDN'T PUSH MY PROG TD zegijukzegoùjhbzergùjoibzeg
-        anchor = UIAnchor(self.rect.center + Vector2(400, -400))
-
+        anchor = UIAnchor(self.rect.center + Vector2(200, -300))
 
         # BUTTON
+
+
+        IMAGE_BTN_STYLE = ("white", (0, 0, 0, 0), "white", (0, 0, 0, 0), "white", (0, 0, 0, 0))
+
+        join_img = pygame.image.load("assets/textures/play_menu_buttons/join_bt.png").convert_alpha()
+        host_img = pygame.image.load("assets/textures/play_menu_buttons/host_bt.png").convert_alpha()
+        back_img = pygame.image.load("assets/textures/play_menu_buttons/back_bt.png").convert_alpha()
+
+        join_img = pygame.transform.smoothscale(join_img, (500, 300))
+        host_img = pygame.transform.smoothscale(host_img, (500, 300))
+        back_img = pygame.transform.smoothscale(back_img, (250, 100))
+
+        # BUTTON
+        #JOIN
         self.btn_groups = pygame.sprite.Group()
         self.btn_groups.add(
-            UIButton(anchor.actual, (300, 100), "Join", FONT_PATH, "auto", *COLOR_STYLE_BTN_WITH_BG,
-                     callback_pressed=self.on_join_btn, text_align="center")
+            UIButton(anchor.actual, (500, 300), join_img, callback_pressed=self.on_join_btn, *IMAGE_BTN_STYLE)
         )
-        # TITLE
-        self.title_text = UIText("Join or Host", FONT_PATH, 60, anchor.next_low_pos(200), align="center",
-                                 anchor="center", color=(120, 6, 6))
-
-        # BUTTON
+        #HOST
         self.btn_groups.add(
-            UIButton(anchor.next_low_pos(200), (300, 100), "Host", FONT_PATH, "auto", *COLOR_STYLE_BTN_WITH_BG,
-                     callback_pressed=self.on_host_btn, text_align="center")
+            UIButton(anchor.next_low_pos(400), (500, 350), host_img, callback_pressed=self.on_host_btn,*IMAGE_BTN_STYLE)
         )
-
+        #QUIT
         self.btn_groups.add(
-            UIButton(anchor.next_xy(200, 200), (150, 75), "Quit", FONT_PATH, 50, *COLOR_STYLE_BTN_WITH_BG,
-                     callback_pressed=self.manager.quit_menu)
+            UIButton(anchor.next_xy(450, 300), (250, 100), back_img, callback_pressed=self.manager.quit_menu,*IMAGE_BTN_STYLE)
         )
 
     def handle_event(self, event):
@@ -773,7 +778,7 @@ class PlayMenu(Menu):
         else:
             surface.fill("black")
 
-        self.title_text.draw(surface)
+
         self.btn_groups.draw(surface)
 
 

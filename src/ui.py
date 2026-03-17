@@ -377,6 +377,9 @@ class UIButton(pygame.sprite.Sprite):
         self.size = Vector2(size)
         self.callback_args = callback_args
 
+
+
+
         self.text_align = text_align
 
         self.image = pygame.Surface(size, SRCALPHA)
