@@ -140,6 +140,7 @@ class Room:
         # Base (unscaled) data
         self.base_surface = surface
         self.base_colliders = colliders
+        self.room_rect: Rect = None
 
         # Runtime attributes
         self.scale_by = scale_by
@@ -155,10 +156,10 @@ class Room:
         Scale the room image and colliders together.
         This guarantees perfect alignment between visuals and collisions.
         """
-
-        self.scaled_surface = pygame.transform.scale_by(
-            self.base_surface, self.scale_by
-        )
+        if self.base_surface:  # Check if the base_surface is not None before scaling
+            self.scaled_surface = pygame.transform.scale_by(
+                self.base_surface, self.scale_by
+            ).convert_alpha()
 
         # Scale colliders
         self.scaled_colliders = []
@@ -166,6 +167,8 @@ class Room:
             self.scaled_colliders.append(
                 collider.scale(self.scale_by)
             )
+
+        self.room_rect = Rect(*self.position, self.grid_width * TILESIZE, self.grid_height * TILESIZE)
 
     def set_position(self, x: int, y: int):
         """
@@ -190,7 +193,8 @@ class Room:
 
         :param screen: The pygame surface where the room will be rendered
         """
-
+        if self.scaled_surface is None:
+            return
         screen.blit(self.scaled_surface, self.position)
 
     # ========= SERVER =========
@@ -253,13 +257,14 @@ class RoomManager:
     @staticmethod
     def load_room_from_fdy(pos_in_tiles: tuple[int, int] | Vector2,
                            fdy_file: str,
-                           scale: float = 1.0
+                           scale: float = 1.0, only_rect: bool = False
                            ) -> Room:
         """
         Load a room from a .fdy file.
         :param pos_in_tiles: The position of the room in terms of tile in the world (x, y)
         :param fdy_file: Name of the .fdy file to load
         :param scale: a Scale factor applied to the room
+        :param only_rect: If True, only the room's rect will be loaded, not images
         :return: A fully initialized Room object
         """
 
@@ -269,12 +274,16 @@ class RoomManager:
             content = json.load(f)
 
         grid = content["grid"]
-        image_data = base64.b64decode(content["image"])
+        image_data = None
+        if not only_rect:
+            image_data = base64.b64decode(content["image"])
 
         # Load room image
         width = len(grid[0]) * TILESIZE
         height = len(grid) * TILESIZE
-        image_surface = pygame.image.frombytes(image_data, (width, height), "RGBA")
+        image_surface: pygame.Surface = None
+        if not only_rect:
+            image_surface = pygame.image.frombytes(image_data, (width, height), "RGBA").convert_alpha()
 
         # Generate colliders from grid
         colliders: list[Collider] = []
@@ -373,13 +382,18 @@ class RoomManager:
 
 
 ROOM_MANAGER: RoomManager = RoomManager()
-print("Loading rooms...")
-rooms_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../assets/rooms/")
-for file_name in os.listdir(rooms_dir):
-    if file_name.endswith(".fdy"):
-        name = file_name.replace(".fdy", "")
-        rx, ry, offset_x, offset_y = map(int, name.split("_"))
 
-        room = RoomManager.load_room_from_fdy(Vector2(offset_x, offset_y), file_name, scale=1.0)
-        ROOM_MANAGER.add_room(room, rx, ry)
-ROOM_MANAGER.build()
+
+def load_room_manager(only_rect: bool = False):
+    global ROOM_MANAGER
+
+    print("Loading rooms...")
+    rooms_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../assets/rooms/")
+    for file_name in os.listdir(rooms_dir):
+        if file_name.endswith(".fdy"):
+            name = file_name.replace(".fdy", "")
+            rx, ry, offset_x, offset_y = map(int, name.split("_"))
+
+            room = RoomManager.load_room_from_fdy(Vector2(offset_x, offset_y), file_name, scale=1.0, only_rect=only_rect)
+            ROOM_MANAGER.add_room(room, rx, ry)
+    ROOM_MANAGER.build()

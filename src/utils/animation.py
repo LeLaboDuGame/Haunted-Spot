@@ -7,7 +7,8 @@ from pygame import Vector2
 
 class Animation:
     def __init__(self, *image_paths: pygame.Surface, frame_rate: int = 10, starting_frame: int = 0,
-                 anchor: str | Vector2 = "topleft", resize_factor: float = None, resize_smooth: bool = False):
+                 anchor: str | Vector2 = "topleft", resize_factor: float = None, resize_smooth: bool = False,
+                 convert: bool = True):
         """
         A class to manage animation
         :param image_paths: The image paths of the animation
@@ -16,13 +17,19 @@ class Animation:
         :param anchor: The anchor of the animation
         :param resize_factor: The resize factor of the animation
         :param resize_smooth: If the resize is smooth
+        :param convert: Convert the image
         """
         self.frame_anchor = anchor
         if len(image_paths) <= starting_frame < 0:
             raise Exception(
                 f"Animation: Starting frame is out of range ! len(frames)={len(image_paths)}, {starting_frame=}")
 
-        self.frames: list[pygame.Surface] = [pygame.image.load(image).convert_alpha() for image in image_paths]  # Open the images
+        if convert and not resize_factor:
+            self.frames: list[pygame.Surface] = [pygame.image.load(image).convert_alpha() for image in
+                                                 image_paths]  # Open the images
+        else:
+            self.frames: list[pygame.Surface] = [pygame.image.load(image) for image in
+                                                 image_paths]
 
         # Resize the animation
         if resize_factor is not None:
@@ -31,6 +38,8 @@ class Animation:
                     self.frames[i] = pygame.transform.smoothscale_by(self.frames[i], resize_factor)
                 else:
                     self.frames[i] = pygame.transform.scale_by(self.frames[i], resize_factor)
+                if convert:
+                    self.frames[i] = self.frames[i].convert_alpha()
 
         self.frame_index: int = starting_frame
         self.frame_rate: int = frame_rate

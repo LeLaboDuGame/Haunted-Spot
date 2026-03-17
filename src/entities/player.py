@@ -151,7 +151,7 @@ class Player(ReverbObject):
             # Check if the player is in the room
 
             # Get room rect at position room.position
-            room_rect = room.scaled_surface.get_rect(topleft=room.position)
+            room_rect = room.room_rect
             if self.rect.colliderect(room_rect):
                 self.current_room_key.set(key)
                 return

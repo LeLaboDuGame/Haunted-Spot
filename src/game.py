@@ -8,7 +8,7 @@ from pyreverb.reverb_kernel import client_event_registry
 
 from src.config import *
 from src.entities.player import Player
-from src.room import ROOM_MANAGER, Room
+from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
 
 
@@ -47,6 +47,7 @@ class GameRenderer:
     running = True
 
     def __init__(self):
+        load_room_manager()
         os.environ['SDL_VIDEO_CENTERED'] = '1'  # Center the window
         self.screen = pygame.display.set_mode(SETTINGS.screen_size,
                                               pygame.RESIZABLE | pygame.FULLSCREEN if SETTINGS.fullscreen else 0)

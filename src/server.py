@@ -10,7 +10,7 @@ from pyreverb.reverb_kernel import server_event_registry, Server
 
 from src.config import *
 from src.entities.player import Player
-from src.room import ROOM_MANAGER
+from src.room import ROOM_MANAGER, load_room_manager
 
 TICK_RATE = 60
 pyreverb.reverb.PATH_LOG = "./logs/"
@@ -251,7 +251,6 @@ def on_game_start():
     """
     Call one time at the start of the game.
     """
-
     print_server_game("Waiting to everyone to be ready...")
     # Wait for all players to be ready
     while not lm.number_player_connected == ServerParam.number_client_ready and ServerParam.is_server_running:
@@ -260,6 +259,8 @@ def on_game_start():
     if not ServerParam.is_server_running:  # Prevent the game from starting if the host disconnects
         print_server_game("The game was closed by the host during the player game ready waiting phase!")
         return
+
+    load_room_manager(only_rect=True)  # Only load rect, as this is the server we don't care about images
 
     print_server_game("Spawning players...")
     # Spawn a player for each client

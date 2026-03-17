@@ -45,8 +45,8 @@ def try_to_connect(clt: Client, try_before_timeout: int = 5):
     for i in range(int(try_before_timeout)):
         if clt.connect():
             print("CONNECTED TO SERVER")
-            return True
-    return False
+            return
+    pygame.event.post(pygame.event.Event(pygame.USEREVENT, {"type": "CLIENT_CONNECTION_TIMEOUT"}))
 
 
 @client_event_registry.on_event("server_start_the_game")
@@ -75,7 +75,7 @@ class MainMenu(Menu):
 
         logo_path = "assets/textures/ui/haunted_spot_logo.png"  # It the thing above the buttons
         self.logo_image = pygame.image.load(logo_path)
-        self.logo_image = pygame.transform.smoothscale_by(self.logo_image, 1 / 2.75)
+        self.logo_image = pygame.transform.smoothscale_by(self.logo_image, 1 / 2.75).convert_alpha()
         self.logo_rect = self.logo_image.get_rect(center=anchor.next_right_pos(90))
         anchor.next_right_pos(100)
         self.btn_groups.add(
@@ -141,7 +141,7 @@ class CreditMenu(Menu):
         anchor = UIAnchor(self.rect.center - Vector2(0, 300))
 
         bg_image_path = "assets/textures/ui/credit_menu_background.jpg"
-        self.bg_image = pygame.image.load(bg_image_path)
+        self.bg_image = pygame.image.load(bg_image_path).convert_alpha()
         self.bg_rect = self.bg_image.get_rect()
 
         self.btn_groups = pygame.sprite.Group()
@@ -420,7 +420,6 @@ class JoinMenu(Menu):
         client_event_registry.add_event(self.on_player_default_pseudo, "give_default_pseudo")
         client_event_registry.add_event(self.on_server_stop, "server_stop")
         client_event_registry.add_event(self.on_ip_not_found, "ip_not_found")
-        client_event_registry.add_event(self.on_time_out, "connection_timeout")
         client_event_registry.add_event(self.on_connection_unreachable, "connection_refused")
         client_event_registry.add_event(self.on_connected, "connection")
         client_event_registry.add_event(self.on_disconnect_btn, "disconnect")
@@ -511,11 +510,6 @@ class HostMenu(Menu):
     def on_quit_btn(self):
         self.manager.quit_menu()
 
-    def on_time_out(self, clt):
-        self.connecting_status_text.set_text_and_color("Connection TimeOut: Go back and restart the server!", "red")
-        self.connecting_status_text.set_reset_time(5)
-        self.btn_groups.remove(self.change_pseudo_btn)
-
     def on_connection_unreachable(self, clt):
         self.connecting_status_text.set_text_and_color("Server Unreachable: Go back and restart the server!", "red")
         self.connecting_status_text.set_reset_time(5)
@@ -535,7 +529,6 @@ class HostMenu(Menu):
         client_event_registry.add_event(self.on_room_error, "room_error")
         client_event_registry.add_event(self.on_players_pseudo_update, "update_players_pseudo")
         client_event_registry.add_event(self.on_player_default_pseudo, "give_default_pseudo")
-        client_event_registry.add_event(self.on_time_out, "connection_timeout")
         client_event_registry.add_event(self.on_connection_unreachable, "connection_refused")
         client_event_registry.add_event(self.on_connected, "connection")
 
@@ -543,12 +536,11 @@ class HostMenu(Menu):
         self.serv_process = start_distant("./src/server.py", str(random.randint(1000, 9999)))
 
         # threading.Thread(target=lambda : (time.sleep(0.5), self.client.connect()), daemon=True).start()
+
         Launcher.print_launcher(f"Trying connection n {self.timeout} time!")
-        if not try_to_connect(self.client, self.timeout):
-            Launcher.print_launcher("The server reach is maximum tried !")
-            self.connecting_status_text.set_text_and_color("TIMEOUT: The server reach is maximum tried !", "red")
-            self.connecting_status_text.set_reset_time(5)
-            return
+        threading.Thread(target=try_to_connect, args=(self.client, self.timeout), daemon=True).start()
+
+
 
     def on_quitting(self):
         ReverbManager.IS_HOST = False
@@ -581,8 +573,8 @@ class HostMenu(Menu):
             self.client.send("start_game")
         else:
             Launcher.print_launcher("Server not started ! Or server crash...")
-            self.connecting_status_text.set_text_and_color("The server is not open yet or it crashed!\n"
-                                                           "Please wait few seconds before trying again...", "yellow")
+            self.connecting_status_text.set_text_and_color("The client is not connected. The server is not open yet or it crashed!\n"
+                                                           "Press go back and then host again!", "yellow")
             self.connecting_status_text.set_reset_time(5)
 
     def handle_event(self, event):
@@ -591,6 +583,12 @@ class HostMenu(Menu):
             self.on_quitting()
         self.pseudo_input_field.update(event)
         self.btn_groups.update(event)
+
+        if event.type == "CLIENT_CONNECTION_TIMEOUT":
+            Launcher.print_launcher("The server reach is maximum tried !")
+            self.connecting_status_text.set_text_and_color("TIMEOUT: The client reach is maximum tried !", "red")
+            self.connecting_status_text.set_reset_time(5)
+
 
     def draw(self, surface: pygame.Surface):
         surface.fill("black")
@@ -608,7 +606,7 @@ class OptionsMenu(Menu):
         self.rect = rect
 
         bg_image_path = "assets/textures/ui/credit_menu_background.jpg"
-        self.bg_image = pygame.image.load(bg_image_path)
+        self.bg_image = pygame.image.load(bg_image_path).convert_alpha()
         self.bg_rect = self.bg_image.get_rect()
 
         anchor = UIAnchor(self.rect.center - Vector2(200, 200))
@@ -731,13 +729,13 @@ class PlayMenu(Menu):
 
         IMAGE_BTN_STYLE = ("white", (0, 0, 0, 0), "white", (0, 0, 0, 0), "white", (0, 0, 0, 0))
 
-        join_img = pygame.image.load("assets/textures/play_menu_buttons/join_bt.png").convert_alpha()
-        host_img = pygame.image.load("assets/textures/play_menu_buttons/host_bt.png").convert_alpha()
-        back_img = pygame.image.load("assets/textures/play_menu_buttons/back_bt.png").convert_alpha()
+        join_img = pygame.image.load("assets/textures/play_menu_buttons/join_bt.png")
+        host_img = pygame.image.load("assets/textures/play_menu_buttons/host_bt.png")
+        back_img = pygame.image.load("assets/textures/play_menu_buttons/back_bt.png")
 
-        join_img = pygame.transform.smoothscale(join_img, (500, 300))
-        host_img = pygame.transform.smoothscale(host_img, (500, 300))
-        back_img = pygame.transform.smoothscale(back_img, (250, 100))
+        join_img = pygame.transform.smoothscale(join_img, (500, 300)).convert_alpha()
+        host_img = pygame.transform.smoothscale(host_img, (500, 300)).convert_alpha()
+        back_img = pygame.transform.smoothscale(back_img, (250, 100)).convert_alpha()
 
         # BUTTON
         #JOIN
