@@ -8,13 +8,10 @@ from colorama.ansi import Fore, Back, Style
 from pyreverb.reverb import ReverbManager, start_distant, stop_subprocess, client_event_registry, ReverbSide
 from pyreverb.reverb_kernel import Client
 
-from src.config import SETTINGS_PATH
 from src.game import start_game
-from src.settings import Settings, SETTINGS
+from src.settings import SETTINGS
 from src.ui import *
-from src.utils.animation import Animation, Animator
-
-FAST_START = True  # TODO: Set that to False if you want to have the animation of the main menu
+from src.utils.animation import Video
 
 COLOR_STYLE_BTN = ("white", (0, 0, 0, 0), "grey", (0, 0, 0, 0), (50, 50, 50, 255), (0, 0, 0, 0))
 COLOR_STYLE_BTN_WITH_BG = ("white", "#000a28", "lightgrey", (62, 92, 118, 255), (100, 100, 100),
@@ -64,12 +61,9 @@ class MainMenu(Menu):
 
         anchor = UIAnchor(Vector2(self.rect.center) - Vector2(700, 120))
 
-        # Load the animation
-        bg_frames_dir = "assets/textures/ui/main_menu_bg_frames"
-        if not FAST_START:
-            self.main_menu_animation = Animation(*[f"{bg_frames_dir}/frame_00{i:03}.png" for i in range(1, 300)],
-                                                 frame_rate=30)
-            self.main_menu_animation_rect = self.main_menu_animation.get_actual_frame().get_rect()
+        # Load the video
+        self.main_menu_video = Video("assets/videos/main-menu-background-video.mp4")
+        self.main_menu_video_rect = self.main_menu_video.image.get_rect()
 
         BTN_SIZE = (300, 75)
 
@@ -117,18 +111,13 @@ class MainMenu(Menu):
         self.btn_groups.update(event)
 
     def on_opening(self):
-        if not FAST_START:
-            self.main_menu_animation.play()
+        self.main_menu_video.play()
 
     def on_quitting(self):
-        if not FAST_START:
-            self.main_menu_animation.stop()
+        self.main_menu_video.stop()
 
     def draw(self, surface: pygame.Surface):
-        if not FAST_START:
-            surface.blit(self.main_menu_animation.get_actual_frame(), self.main_menu_animation_rect)
-        else:
-            surface.fill("black")
+        surface.blit(self.main_menu_video.image, self.main_menu_video_rect)
         surface.blit(self.logo_image, self.logo_rect)
         self.btn_groups.draw(surface)
 
@@ -540,8 +529,6 @@ class HostMenu(Menu):
         Launcher.print_launcher(f"Trying connection n {self.timeout} time!")
         threading.Thread(target=try_to_connect, args=(self.client, self.timeout), daemon=True).start()
 
-
-
     def on_quitting(self):
         ReverbManager.IS_HOST = False
         self.client.disconnect()
@@ -573,8 +560,9 @@ class HostMenu(Menu):
             self.client.send("start_game")
         else:
             Launcher.print_launcher("Server not started ! Or server crash...")
-            self.connecting_status_text.set_text_and_color("The client is not connected. The server is not open yet or it crashed!\n"
-                                                           "Press go back and then host again!", "yellow")
+            self.connecting_status_text.set_text_and_color(
+                "The client is not connected. The server is not open yet or it crashed!\n"
+                "Press go back and then host again!", "yellow")
             self.connecting_status_text.set_reset_time(5)
 
     def handle_event(self, event):
@@ -588,7 +576,6 @@ class HostMenu(Menu):
             Launcher.print_launcher("The server reach is maximum tried !")
             self.connecting_status_text.set_text_and_color("TIMEOUT: The client reach is maximum tried !", "red")
             self.connecting_status_text.set_reset_time(5)
-
 
     def draw(self, surface: pygame.Surface):
         surface.fill("black")
@@ -714,18 +701,14 @@ class PlayMenu(Menu):
         super().__init__(manager)
         self.rect = rect
         self.manager = manager
-        # Load the animation
-        bg_frames_dir = "assets/textures/ui/play_menu_bg_frames"
-        if not FAST_START:
-            self.play_menu_animation = Animation(*[f"{bg_frames_dir}/frame-{i}.png" for i in range(1, 147)],
-                                                 frame_rate=30)
-            self.play_menu_animation_rect = self.play_menu_animation.get_actual_frame().get_rect()
 
+        # Load the video
+        self.play_menu_video = Video("assets/videos/play-menu-background-video.mp4")
+        self.play_menu_video_rect = self.play_menu_video.image.get_rect()
 
         anchor = UIAnchor(self.rect.center + Vector2(200, -300))
 
         # BUTTON
-
 
         IMAGE_BTN_STYLE = ("white", (0, 0, 0, 0), "white", (0, 0, 0, 0), "white", (0, 0, 0, 0))
 
@@ -738,18 +721,20 @@ class PlayMenu(Menu):
         back_img = pygame.transform.smoothscale(back_img, (250, 100)).convert_alpha()
 
         # BUTTON
-        #JOIN
+        # JOIN
         self.btn_groups = pygame.sprite.Group()
         self.btn_groups.add(
             UIButton(anchor.actual, (500, 300), join_img, callback_pressed=self.on_join_btn, *IMAGE_BTN_STYLE)
         )
-        #HOST
+        # HOST
         self.btn_groups.add(
-            UIButton(anchor.next_low_pos(400), (500, 350), host_img, callback_pressed=self.on_host_btn,*IMAGE_BTN_STYLE)
+            UIButton(anchor.next_low_pos(400), (500, 350), host_img, callback_pressed=self.on_host_btn,
+                     *IMAGE_BTN_STYLE)
         )
-        #QUIT
+        # QUIT
         self.btn_groups.add(
-            UIButton(anchor.next_xy(450, 300), (250, 100), back_img, callback_pressed=self.manager.quit_menu,*IMAGE_BTN_STYLE)
+            UIButton(anchor.next_xy(450, 300), (250, 100), back_img, callback_pressed=self.manager.quit_menu,
+                     *IMAGE_BTN_STYLE)
         )
 
     def handle_event(self, event):
@@ -763,19 +748,13 @@ class PlayMenu(Menu):
         self.manager.set_menu("join")
 
     def on_quitting(self):
-        if not FAST_START:
-            self.play_menu_animation.stop()
+        self.play_menu_video.stop()
 
     def on_opening(self):
-        if not FAST_START:
-            self.play_menu_animation.play()
+        self.play_menu_video.play()
 
     def draw(self, surface: pygame.Surface):
-        if not FAST_START:
-            surface.blit(self.play_menu_animation.get_actual_frame(), self.play_menu_animation_rect)
-        else:
-            surface.fill("black")
-
+        surface.blit(self.play_menu_video.image, self.play_menu_video_rect)
 
         self.btn_groups.draw(surface)
 

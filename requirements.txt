@@ -1,4 +1,5 @@
 pygame
 numpy
+cv2
 colorama
 pyreverb

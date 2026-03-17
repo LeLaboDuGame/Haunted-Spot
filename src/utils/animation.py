@@ -1,8 +1,63 @@
 import threading
 import time
 
+import cv2
 import pygame
 from pygame import Vector2
+
+
+class Video:
+    def __init__(self, path: str, frame_rate: int = 30):
+        """
+        Load a video. It is used to manage big size of frames.
+        :param path: The path of the video
+        :param frame_rate: The frame rate of the video
+        """
+        self.frame_rate = frame_rate
+        self.path = path
+        self.cap = cv2.VideoCapture(path)
+        self.running = False
+        self.is_stopped = True
+        ret, f = self.cap.read()
+        frame = cv2.cvtColor(f, cv2.COLOR_BGR2RGB)
+        self.image: pygame.Surface = pygame.surfarray.make_surface(frame.swapaxes(0, 1))
+        self.frame: int = f
+
+    def play(self, step: int = 1):
+        """
+        Play the animation
+        :param step: The step to go (reversed = negative)
+        """
+        if self.running or not self.is_stopped:
+            return
+        self.running = True
+        threading.Thread(target=self._run, args=[step], daemon=True).start()
+
+    def stop(self):
+        """
+        Stop the animation
+        """
+        self.running = False
+
+    def next(self):
+        ret, f = self.cap.read()
+        if not ret:  # Mean that we are the end of the anim
+            self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ret, f = self.cap.read()
+
+        fram = cv2.cvtColor(f, cv2.COLOR_BGR2RGB)
+        self.image = pygame.surfarray.make_surface(fram.swapaxes(0, 1))
+
+    def _run(self, step: int = 1):
+        """
+        Thread function to run the animation
+        :param step: The step to go (reversed = negative)
+        """
+        self.is_stopped = False
+        while self.running:
+            self.next()
+            time.sleep(1 / self.frame_rate)
+        self.is_stopped = True
 
 
 class Animation:
