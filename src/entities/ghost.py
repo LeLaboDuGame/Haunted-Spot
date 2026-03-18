@@ -259,6 +259,12 @@ class Ghost(ReverbObject):
         return point
 
     def client_update(self):
+        """
+            Called on draw in game.py
+            Update the position for debug draw to work
+
+        """
+
         x, y = self.pos.get()
 
         new_pos = Vector2(x, y)
@@ -278,6 +284,9 @@ class Ghost(ReverbObject):
         self.rect.center = (int(x), int(y))
 
     def debug_draw(self, screen, camera):
+        """
+        Called on draw in game.py
+        """
         # =========================
         # POSITION
         # =========================
