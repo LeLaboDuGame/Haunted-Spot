@@ -277,11 +277,17 @@ def on_game_start():
         ReverbManager.add_new_reverb_object(player_to_load)
         ROOM_MANAGER.set_player_room(player_to_load.uid, *init_room)
 
-        ghost_to_load = Ghost(pos=[spawn_x + 50, spawn_y + 50], current_room_key=init_room, visible_room_keys=[init_room],
-                                belonging_membership=clt[1], facing=[1.0, 0.0], state="SEARCH")
+    print_server_game("Spawning GHOST...")
+    ghost_to_load = Ghost(
+        pos=[spawn_x + 50, spawn_y + 50],
+        current_room_key=init_room,
+        visible_room_keys=[init_room],
+        belonging_membership=None  # important
+    )
 
-        ReverbManager.add_new_reverb_object(ghost_to_load)
-        ROOM_MANAGER.set_player_room(ghost_to_load.uid, *init_room)
+    ReverbManager.add_new_reverb_object(ghost_to_load)
+    ROOM_MANAGER.set_player_room(ghost_to_load.uid, *init_room)
+
 
     print_server_game("Game init!")
 
@@ -305,6 +311,9 @@ if __name__ == "__main__":
                 if not _already_called_on_game_start:
                     on_game_start()
                     _already_called_on_game_start = True
+
+                for ghost in ReverbManager.get_all_ro_by_type(Ghost):
+                    ghost.server_tick()
 
             ReverbManager.server_sync()  # Sync the server with the clients
         serv.stop_server()

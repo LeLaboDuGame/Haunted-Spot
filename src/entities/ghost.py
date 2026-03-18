@@ -1,5 +1,5 @@
 import math
-
+import random
 import pygame
 from pygame import Vector2
 from pyreverb.reverb import *
@@ -24,20 +24,18 @@ class Ghost(ReverbObject):
     # =========================
     # INIT
     # =========================
-    def __init__(self, pos, current_room_key, visible_room_keys, facing, state, belonging_membership=None):
+    def __init__(self, pos, current_room_key, visible_room_keys, belonging_membership=None):
 
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key)
         self.visible_room_keys = SyncVar(visible_room_keys)
-        self.facing = SyncVar(facing)
-        self.state = SyncVar(state)
+        self.facing = SyncVar((1.0, 0.0))
+        self.state = SyncVar("SEARCH")
 
         super().__init__(
             self.pos,
             self.current_room_key,
             self.visible_room_keys,
-            self.facing,
-            self.state,
             belonging_membership=belonging_membership
         )
 
@@ -85,6 +83,8 @@ class Ghost(ReverbObject):
 
         Called manually on server.py
         """
+
+
 
         player = self.find_visible_player()
         see_player = player is not None
@@ -248,46 +248,22 @@ class Ghost(ReverbObject):
         offset = Vector2(math.cos(angle), math.sin(angle)) * distance
         point = center + offset
 
-        point.x = max(0, min(point.x, SCREEN_WIDTH))
-        point.y = max(0, min(point.y, SCREEN_HEIGHT))
+        point.x = max(0, min(point.x, radius))
+        point.y = max(0, min(point.y, radius))
 
         return point
 
-    def debug_draw(self, screen):
-        """
-        always activate this function because for now ghost has no  animation
-        """
-        #ghost hitbox
-        pygame.draw.rect(screen, (0, 255, 0), self.rect, 2)
+    def debug_draw(self, screen, camera):
+        camera.draw_rect(screen, (0, 255, 0), self.rect)
 
         center = Vector2(self.rect.center)
-        facing = Vector2(self.facing.get())
+        screen_center = camera.world_to_screen(center.x, center.y)
 
-        # -------------------------
-        # VISION RADIUS
-        # -------------------------
         pygame.draw.circle(
             screen,
             (255, 0, 255),
-            center,
+            screen_center,
             self.vision_radius,
-            1
-        )
-
-        # -------------------------
-        # VISION CONE
-        # -------------------------
-        left = facing.rotate(self.vision_angle / 2)
-        right = facing.rotate(-self.vision_angle / 2)
-
-        pygame.draw.polygon(
-            screen,
-            (255, 0, 255),
-            [
-                center,
-                center + left * self.vision_radius,
-                center + right * self.vision_radius
-            ],
             1
         )
 

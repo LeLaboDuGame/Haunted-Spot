@@ -91,7 +91,7 @@ class GameRenderer:
             print_game("DIDN'T FIND LOCAL PLAYER!")
 
         for g in ReverbManager.get_all_ro_by_type(Ghost):
-            g.debug_draw(self.screen) #for now the drawing of the ghost will use this
+            g.debug_draw(self.screen, self.camera)
 
         self.clock.tick(FPS)
         pygame.display.update()
