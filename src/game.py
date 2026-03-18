@@ -81,7 +81,6 @@ class GameRenderer:
 
         if local_player:
             self.camera.follow(local_player.rect.x, local_player.rect.y)
-            print(local_player.visible_room_keys.get())
 
             for visible_room in local_player.visible_room_keys.get():
                 if visible_room:  # Check if the room is not None
