@@ -29,8 +29,8 @@ class Ghost(ReverbObject):
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key)
         self.visible_room_keys = SyncVar(visible_room_keys)
-        self.facing = SyncVar((1.0, 0.0))
-        self.state = SyncVar("SEARCH")
+        self.facing = SyncVar((1.0, 0.0)) # for now syncvar bcs i cant put it super()
+        self.state = SyncVar("SEARCH")  # for now syncvar bcs i cant put it super()
 
         super().__init__(
             self.pos,
@@ -61,6 +61,8 @@ class Ghost(ReverbObject):
         self.search_speed = 2 # agg. search
 
         self.rect = pygame.Rect(pos[0], pos[1], GHOST_SIZE, GHOST_SIZE)
+
+
 
         self.roam_node = None
         self.search_timer = 0
@@ -107,6 +109,7 @@ class Ghost(ReverbObject):
         # ==========================================
         if self.state.get() == "CHASE":
 
+
             # If player is NOT visible anymore → SEARCH
             if not see_player:
                 self.state.set("SEARCH")
@@ -131,6 +134,7 @@ class Ghost(ReverbObject):
         if self.state.get() == "SEARCH":
 
 
+
             self.search_timer -= 1
 
             # Search ends → return to calm roaming
@@ -147,6 +151,7 @@ class Ghost(ReverbObject):
         # 4. CALM ROAM MODE
         # ==========================================
         if self.state.get() == "ROAM":
+
             self.roam(self.home_pos, self.roam_radius, self.roam_speed)
 
     # =========================
@@ -174,7 +179,7 @@ class Ghost(ReverbObject):
 
         self.pos.set([ghost_pos.x, ghost_pos.y])
         self.facing.set([direction.x, direction.y])
-        self.rect.center = (ghost_pos.x, ghost_pos.y)
+        self.rect.center = (int(ghost_pos.x), int(ghost_pos.y))
 
     def find_visible_player(self):
         """
@@ -248,17 +253,44 @@ class Ghost(ReverbObject):
         offset = Vector2(math.cos(angle), math.sin(angle)) * distance
         point = center + offset
 
-        point.x = max(0, min(point.x, radius))
-        point.y = max(0, min(point.y, radius))
+        point.x = max(center.x - radius, min(point.x, center.x + radius))
+        point.y = max(center.y - radius, min(point.y, center.y + radius))
 
         return point
 
+    def client_update(self):
+        x, y = self.pos.get()
+
+        new_pos = Vector2(x, y)
+
+        if not hasattr(self, "_prev_pos"):
+            self._prev_pos = new_pos
+
+        direction = new_pos - self._prev_pos
+
+        if direction.length() > 0:
+            direction.normalize_ip()
+            self._debug_facing = direction
+
+        self._prev_pos = new_pos
+        self.rect.center = (int(x), int(y))
+
+        self.rect.center = (int(x), int(y))
+
     def debug_draw(self, screen, camera):
+        # =========================
+        # POSITION
+        # =========================
         camera.draw_rect(screen, (0, 255, 0), self.rect)
 
         center = Vector2(self.rect.center)
         screen_center = camera.world_to_screen(center.x, center.y)
 
+        facing = getattr(self, "_debug_facing", Vector2(1, 0))
+
+        # =========================
+        # VISION RADIUS
+        # =========================
         pygame.draw.circle(
             screen,
             (255, 0, 255),
@@ -266,4 +298,72 @@ class Ghost(ReverbObject):
             self.vision_radius,
             1
         )
+
+        # =========================
+        # VISION CONE
+        # =========================
+        left = facing.rotate(self.vision_angle / 2)
+        right = facing.rotate(-self.vision_angle / 2)
+
+        left_point = center + left * self.vision_radius
+        right_point = center + right * self.vision_radius
+
+        pygame.draw.polygon(
+            screen,
+            (255, 0, 255),
+            [
+                screen_center,
+                camera.world_to_screen(left_point.x, left_point.y),
+                camera.world_to_screen(right_point.x, right_point.y)
+            ],
+            1
+        )
+
+        # =========================
+        # HOME POSITION
+        # =========================
+        """ NOT WORKING
+        home_screen = camera.world_to_screen(self.home_pos.x, self.home_pos.y)
+
+        pygame.draw.circle(
+            screen,
+            (0, 0, 255),
+            home_screen,
+            5
+        )
+
+        pygame.draw.circle(
+            screen,
+            (0, 0, 255),
+            home_screen,
+            self.roam_radius,
+            1
+        )"""
+
+        # =========================
+        # LAST PLAYER POS (SEARCH AREA)
+        # =========================
+        """ NOT WORKING
+        fake_search = center + facing * 80
+        search_screen = camera.world_to_screen(fake_search.x, fake_search.y)
+
+        pygame.draw.circle(screen, (255, 255, 0), search_screen, 5)
+        pygame.draw.circle(screen, (255, 255, 0), search_screen, self.search_radius, 1)"""
+
+        # =========================
+        # ROAM NODE (TARGET)
+        # =========================
+        """ NOT WORKING
+        fake_node = center + facing * 50
+        node_screen = camera.world_to_screen(fake_node.x, fake_node.y)
+
+        pygame.draw.circle(screen, (255, 0, 0), node_screen, 6)
+
+        pygame.draw.line(
+            screen,
+            (255, 0, 0),
+            screen_center,
+            node_screen,
+            1
+        )"""
 

@@ -79,6 +79,8 @@ class GameRenderer:
                 if p.is_owner():
                     local_player = p
 
+
+
         if local_player:
             self.camera.follow(local_player.rect.x, local_player.rect.y)
             for visible_room in local_player.visible_room_keys.get():
@@ -90,7 +92,10 @@ class GameRenderer:
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
 
+
+
         for g in ReverbManager.get_all_ro_by_type(Ghost):
+            g.client_update()
             g.debug_draw(self.screen, self.camera)
 
         self.clock.tick(FPS)
