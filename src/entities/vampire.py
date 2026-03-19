@@ -118,6 +118,8 @@ class Vampire(ReverbObject):
             # Apply red tint so we know it's the vampire
             self._apply_vampire_tint(self.image)
 
+
+
             self.update_rect()
             self.old_pos = Vector2(self.pos.get())
 
@@ -230,18 +232,18 @@ class Vampire(ReverbObject):
             return pygame.Rect(self.rect.left - ATTACK_WIDTH, self.rect.top - ATTACK_HEIGHT,
                                ATTACK_WIDTH, ATTACK_HEIGHT)
 
-    def debug_draw(self, screen):
+    def debug_draw(self, screen, camera):
         """
         DEBUG FUNCTION
         draw the attack hitbox and the vampire hitbox
         """
 
-        # Vampire body hitbox
-        pygame.draw.rect(screen, (255, 0, 255), self.rect, 2)
+        # Vampire body hitbox ( you will not be able to see the vampire if u do this )
+        #camera.draw_rect(screen, (255, 0, 255), self.rect)
 
         # Attack hitbox if attacking
         if hasattr(self, "attack_rect"):
-            pygame.draw.rect(screen, (255, 255, 255), self.attack_rect, 2)
+            camera.draw_rect(screen, (255, 0, 0), self.attack_rect)
 
     def block_collisions(self, actual_pos: Vector2, movement: Vector2):
         """
@@ -290,10 +292,11 @@ class Vampire(ReverbObject):
 
     def check_current_room(self):
         for key, room in ROOM_MANAGER.rooms.items():
-            # Check if the player is in the room
+            if room is None: # it bugged if i dont do this
+                continue
 
             # Get room rect at position room.position
-            room_rect = room.scaled_surface.get_rect(topleft=room.position)
+            room_rect = room.room_rect
             if self.rect.colliderect(room_rect):
                 self.current_room_key.set(key)
                 return
