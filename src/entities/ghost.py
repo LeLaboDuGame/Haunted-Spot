@@ -29,8 +29,10 @@ class Ghost(ReverbObject):
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key)
         self.visible_room_keys = SyncVar(visible_room_keys)
-        self.facing = SyncVar((1.0, 0.0)) # for now syncvar bcs i cant put it super()
-        self.state = SyncVar("SEARCH")  # for now syncvar bcs i cant put it super()
+        # these 2 are syncvar bcs i need them in network for debug but for now i cant put them in network
+        # so the debug does not work, maybe with an update of pyreverb it may work
+        self.facing = SyncVar((1.0, 0.0))
+        self.state = SyncVar("SEARCH")
 
         super().__init__(
             self.pos,
@@ -49,6 +51,10 @@ class Ghost(ReverbObject):
 
         self.chase_duration = 300
         self.chase_timer = 0
+
+        self.is_active = True
+        self.respawn_timer = 0
+        self.respawn_delay = 300  # 5 sec at 60 FPS
 
         x, y = self.pos.get()
         self.home_pos = Vector2(x, y)
@@ -92,7 +98,21 @@ class Ghost(ReverbObject):
         see_player = player is not None
 
         # ==========================================
-        # 1. DETECTION → START CHASE
+        # 1. PLAYER INTERACTION ( COLLISION )
+        # ==========================================
+        if not self.is_active:
+            self.respawn_timer -= 1
+
+            if self.respawn_timer <= 0:
+                self.respawn()
+            return
+
+        if player and self.rect.colliderect(player.rect):
+            self.on_touch_player() # need to add slow down for player
+            # need to add effect on screen when on touch
+
+        # ==========================================
+        # 2. DETECTION → START CHASE
         # ==========================================
         if see_player:
             # Save last seen position
@@ -105,7 +125,7 @@ class Ghost(ReverbObject):
             self.chase_timer = self.chase_duration
 
         # ==========================================
-        # 2. CHASE MODE
+        # 3. CHASE MODE
         # ==========================================
         if self.state.get() == "CHASE":
 
@@ -129,7 +149,7 @@ class Ghost(ReverbObject):
             return
 
         # ==========================================
-        # 3. SEARCH MODE (Aggressive Roam)
+        # 4. SEARCH MODE (Aggressive Roam)
         # ==========================================
         if self.state.get() == "SEARCH":
 
@@ -148,11 +168,14 @@ class Ghost(ReverbObject):
             return
 
         # ==========================================
-        # 4. CALM ROAM MODE
+        # 5. CALM ROAM MODE
         # ==========================================
         if self.state.get() == "ROAM":
 
             self.roam(self.home_pos, self.roam_radius, self.roam_speed)
+
+
+
 
     # =========================
     # HELPERS (SERVER)
@@ -174,11 +197,26 @@ class Ghost(ReverbObject):
 
         direction.normalize_ip()
 
+        current_facing = Vector2(self.facing.get())
+
+        # If first frame or invalid
+        if current_facing.length() == 0:
+            current_facing = direction
+
+        # Interpolation factor
+        rotation_speed = 0.1  # smaller = smoother
+
+        # Interpolate
+        new_facing = current_facing.lerp(direction, rotation_speed) # linear interpolation
+        new_facing.normalize_ip() # normalize the smooth rotation
+
+
+
         # apply movement
-        ghost_pos += direction * speed
+        ghost_pos += new_facing * speed
 
         self.pos.set([ghost_pos.x, ghost_pos.y])
-        self.facing.set([direction.x, direction.y])
+        self.facing.set((new_facing.x, new_facing.y))
         self.rect.center = (int(ghost_pos.x), int(ghost_pos.y))
 
     def find_visible_player(self):
@@ -195,6 +233,10 @@ class Ghost(ReverbObject):
             if self.check_los(player):
                 return player
         return None
+
+    def on_touch_player(self):
+        self.is_active = False
+        self.respawn_timer = self.respawn_delay
 
     def check_los(self, player):
         """
@@ -258,19 +300,29 @@ class Ghost(ReverbObject):
 
         return point
 
+    def respawn(self):
+        self.is_active = True
+
+        # reset position (example: home)
+        self.pos.set([self.home_pos.x, self.home_pos.y])
+        self.rect.center = (int(self.home_pos.x), int(self.home_pos.y))
+
+        # reset state
+        self.state.set("ROAM")
+        self.roam_node = None
+
     def client_update(self):
-        """
-            Called on draw in game.py
-            Update the position for debug draw to work
-
-        """
-
         x, y = self.pos.get()
-
         new_pos = Vector2(x, y)
 
+        # =========================
+        # PREVIOUS POSITION TRACKING
+        # =========================
         if not hasattr(self, "_prev_pos"):
             self._prev_pos = new_pos
+
+        if not hasattr(self, "_debug_home_pos"):
+            self._debug_home_pos = new_pos
 
         direction = new_pos - self._prev_pos
 
@@ -281,10 +333,12 @@ class Ghost(ReverbObject):
         self._prev_pos = new_pos
         self.rect.center = (int(x), int(y))
 
-        self.rect.center = (int(x), int(y))
 
     def debug_draw(self, screen, camera):
         """
+        this thing does not work for now i cant syncvar all the things i need for this
+        function to work so for now it does not rly work
+
         Called on draw in game.py
         """
         # =========================
@@ -300,13 +354,13 @@ class Ghost(ReverbObject):
         # =========================
         # VISION RADIUS
         # =========================
-        pygame.draw.circle(
+        """pygame.draw.circle(
             screen,
             (255, 0, 255),
             screen_center,
             self.vision_radius,
             1
-        )
+        )"""
 
         # =========================
         # VISION CONE
@@ -331,8 +385,9 @@ class Ghost(ReverbObject):
         # =========================
         # HOME POSITION
         # =========================
-        """ NOT WORKING
-        home_screen = camera.world_to_screen(self.home_pos.x, self.home_pos.y)
+
+        home = getattr(self, "_debug_home_pos", Vector2(self.rect.center))
+        home_screen = camera.world_to_screen(home.x, home.y)
 
         pygame.draw.circle(
             screen,
@@ -347,7 +402,8 @@ class Ghost(ReverbObject):
             home_screen,
             self.roam_radius,
             1
-        )"""
+        )
+
 
         # =========================
         # LAST PLAYER POS (SEARCH AREA)
@@ -362,9 +418,10 @@ class Ghost(ReverbObject):
         # =========================
         # ROAM NODE (TARGET)
         # =========================
-        """ NOT WORKING
-        fake_node = center + facing * 50
-        node_screen = camera.world_to_screen(fake_node.x, fake_node.y)
+
+        """ NOT WORKING 
+        node = getattr(self, "_debug_roam_node", center)
+        node_screen = camera.world_to_screen(node.x, node.y)
 
         pygame.draw.circle(screen, (255, 0, 0), node_screen, 6)
 
