@@ -286,7 +286,7 @@ def on_game_start():
     )
 
     ReverbManager.add_new_reverb_object(ghost_to_load)
-    ROOM_MANAGER.set_player_room(ghost_to_load.uid, *init_room)
+
 
 
     print_server_game("Game init!")
