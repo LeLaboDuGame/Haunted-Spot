@@ -57,12 +57,14 @@ class SideMenu:
 
         self.layer_text = UIText("Actual Layer ID: 0", TEXT_FONT, 20, pos=tools_anchor.go_bottom_reset(30), align="center")
 
-        tile_size = self.fdconfig.size
         tiles_anchor = UIAnchor(Vector2(0, self.image.get_size()[1]))
-        tile_factor = self.image.get_size()[1] / tile_size
+        tile_size = self.fdconfig.size
+        max_tile_by_line = self.rect.size[0] // 64
+        print(len(self.fdconfig.tiles), max_tile_by_line, tile_size, self.rect.size)
         for i in range(len(self.fdconfig.tiles)):
-            if i % tile_factor == 0:
+            if i % max_tile_by_line == 0:
                 tiles_anchor.go_top_reset(64)
+                print("ok", max_tile_by_line, i, tiles_anchor.actual)
             image: pygame.Surface = self.fdconfig.tiles[i]["image"]
             image = pygame.transform.scale(pygame.transform.scale(image, (tile_size, tile_size)), (64, 64))
             self.btn_groups.add(UIButton(tiles_anchor.actual, (64, 64), image, anchor="topleft",
@@ -121,7 +123,8 @@ class Foundry:
         self.resources_path = resources_path
         self.saving_folder = saving_folder
         self.grid_size = grid_size
-        self.grid = np.zeros(self.grid_size, dtype=int)
+        self.grid = np.zeros(self.grid_size, dtype=int).T
+        print(self.grid.shape, self.grid_size)
         self.tile_size = 64
         self.screen_size = screen_size
         self.is_launched = False
@@ -171,8 +174,7 @@ class Foundry:
             name = name.replace(".fdy", "")
 
         image_bytes = pygame.image.tobytes(image, "RGBA")
-        transposed_grid = np.array(grid).T.tolist()  # transpose so it becomes grid[y][x]
-        json.dump({"image": base64.b64encode(image_bytes).decode("utf8"), "grid": transposed_grid},
+        json.dump({"image": base64.b64encode(image_bytes).decode("utf8"), "grid": grid},
                   open(os.path.join(self.saving_folder, f"{name}.fdy"), "w"))
         print(f"File: '{name}' saved in {self.saving_folder}{name}.fdy | {image.get_size()=}")
 
@@ -231,6 +233,29 @@ class Foundry:
             diff = mouse_pos - self.init_mouse_pos
             self.offset = self.init_offset + diff
 
+    def load(self):
+        file_room_list = self.list_all_all_file_in_folder(self.saving_folder)
+        for i, f in enumerate(file_room_list):
+            print(f"{i} - {f}")
+
+        id_room = int(input("\nChoose the index of the room >>> "))
+        self.file_name = file_room_list[id_room]
+        print("Loading the room...")
+        content = json.load(open(f"{self.saving_folder}/{self.file_name}"))
+        self.grid = np.array(content["grid"])
+        self.grid_size = self.grid.shape
+        self.tiles_surface = pygame.image.fromstring(base64.b64decode(content["image"]),
+                                                     (self.grid_size[0] * self.tile_size,
+                                                      self.grid_size[1] * self.tile_size),
+                                                     "RGBA")
+        # Load colliders
+        # for each layer draw a circle on the grid to show the actual tile ID
+        for y in range(len(self.grid)):
+            for x in range(len(self.grid[y])):
+                pygame.draw.circle(self.layer_surface, Foundry.COLOR_ID[self.grid[y][x]],
+                                   (Vector2(x, y) * self.tile_size + Vector2(1, 1) * self.tile_size // 2),
+                                   self.tile_size // 4)
+
     def start(self):
 
         pygame.init()
@@ -269,20 +294,7 @@ class Foundry:
 
         # Loading a room
         if choice == 2:
-            file_room_list = self.list_all_all_file_in_folder(self.saving_folder)
-            for i, f in enumerate(file_room_list):
-                print(f"{i} - {f}")
-
-            id_room = int(input("\nChoose the index of the room >>> "))
-            self.file_name = file_room_list[id_room]
-            print("Loading the room...")
-            content = json.load(open(f"{self.saving_folder}/{self.file_name}"))
-            self.grid = np.array(content["grid"])
-            self.grid_size = self.grid.shape
-            self.tiles_surface = pygame.image.fromstring(base64.b64decode(content["image"]),
-                                                         (self.grid_size[0] * self.tile_size,
-                                                          self.grid_size[1] * self.tile_size),
-                                                         "RGBA")
+            self.load()
             print("Room loaded!")
 
         self.screen = pygame.display.set_mode(self.screen_size)
@@ -317,7 +329,7 @@ class Foundry:
 
             if self.mods_status["right_mouse"]:
                 if 0 <= mouse_on_grid_pos.x < self.grid_size[0] and 0 <= mouse_on_grid_pos.y < self.grid_size[1]:
-                    self.grid[int(mouse_on_grid_pos.x), int(mouse_on_grid_pos.y)] = self.side_menu.layer_id
+                    self.grid[int(mouse_on_grid_pos.y), int(mouse_on_grid_pos.x)] = self.side_menu.layer_id
 
                     # Draw a small circle on the grid to show the actual tile ID
                     pygame.draw.circle(self.layer_surface, Foundry.COLOR_ID[self.side_menu.layer_id],
@@ -341,7 +353,7 @@ class Foundry:
 
 
 if __name__ == "__main__":
-    foundry = Foundry(grid_size=(10, 10), screen_size=(1280, 720),
+    foundry = Foundry(grid_size=(5, 10), screen_size=(1280, 720),
                       fdconfigs_path=f"{WORKING_DIR}/config/",
                       resources_path=f"{WORKING_DIR}/../resources",
                       saving_folder=f"{WORKING_DIR}/../assets/rooms/")

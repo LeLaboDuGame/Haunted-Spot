@@ -8,13 +8,10 @@ from colorama.ansi import Fore, Back, Style
 from pyreverb.reverb import ReverbManager, start_distant, stop_subprocess, client_event_registry, ReverbSide
 from pyreverb.reverb_kernel import Client
 
-from src.config import SETTINGS_PATH
 from src.game import start_game
-from src.settings import Settings, SETTINGS
+from src.settings import SETTINGS
 from src.ui import *
-from src.utils.animation import Animation, Animator
-
-FAST_START = True  # TODO: Set that to False if you want to have the animation of the main menu
+from src.utils.animation import Video
 
 COLOR_STYLE_BTN = ("white", (0, 0, 0, 0), "grey", (0, 0, 0, 0), (50, 50, 50, 255), (0, 0, 0, 0))
 COLOR_STYLE_BTN_WITH_BG = ("white", "#000a28", "lightgrey", (62, 92, 118, 255), (100, 100, 100),
@@ -45,8 +42,8 @@ def try_to_connect(clt: Client, try_before_timeout: int = 5):
     for i in range(int(try_before_timeout)):
         if clt.connect():
             print("CONNECTED TO SERVER")
-            return True
-    return False
+            return
+    pygame.event.post(pygame.event.Event(pygame.USEREVENT, {"type": "CLIENT_CONNECTION_TIMEOUT"}))
 
 
 @client_event_registry.on_event("server_start_the_game")
@@ -64,18 +61,15 @@ class MainMenu(Menu):
 
         anchor = UIAnchor(Vector2(self.rect.center) - Vector2(700, 120))
 
-        # Load the animation
-        bg_frames_dir = "assets/textures/ui/main_menu_bg_frames"
-        if not FAST_START:
-            self.main_menu_animation = Animation(*[f"{bg_frames_dir}/frame_00{i:03}.png" for i in range(1, 300)],
-                                                 frame_rate=30)
-            self.main_menu_animation_rect = self.main_menu_animation.get_actual_frame().get_rect()
+        # Load the video
+        self.main_menu_video = Video("assets/videos/main-menu-background-video.mp4")
+        self.main_menu_video_rect = self.main_menu_video.image.get_rect()
 
         BTN_SIZE = (300, 75)
 
         logo_path = "assets/textures/ui/haunted_spot_logo.png"  # It the thing above the buttons
         self.logo_image = pygame.image.load(logo_path)
-        self.logo_image = pygame.transform.smoothscale_by(self.logo_image, 1 / 2.75)
+        self.logo_image = pygame.transform.smoothscale_by(self.logo_image, 1 / 2.75).convert_alpha()
         self.logo_rect = self.logo_image.get_rect(center=anchor.next_right_pos(90))
         anchor.next_right_pos(100)
         self.btn_groups.add(
@@ -117,18 +111,13 @@ class MainMenu(Menu):
         self.btn_groups.update(event)
 
     def on_opening(self):
-        if not FAST_START:
-            self.main_menu_animation.play()
+        self.main_menu_video.play()
 
     def on_quitting(self):
-        if not FAST_START:
-            self.main_menu_animation.stop()
+        self.main_menu_video.stop()
 
     def draw(self, surface: pygame.Surface):
-        if not FAST_START:
-            surface.blit(self.main_menu_animation.get_actual_frame(), self.main_menu_animation_rect)
-        else:
-            surface.fill("black")
+        surface.blit(self.main_menu_video.image, self.main_menu_video_rect)
         surface.blit(self.logo_image, self.logo_rect)
         self.btn_groups.draw(surface)
 
@@ -141,7 +130,7 @@ class CreditMenu(Menu):
         anchor = UIAnchor(self.rect.center - Vector2(0, 300))
 
         bg_image_path = "assets/textures/ui/credit_menu_background.jpg"
-        self.bg_image = pygame.image.load(bg_image_path)
+        self.bg_image = pygame.image.load(bg_image_path).convert_alpha()
         self.bg_rect = self.bg_image.get_rect()
 
         self.btn_groups = pygame.sprite.Group()
@@ -420,7 +409,6 @@ class JoinMenu(Menu):
         client_event_registry.add_event(self.on_player_default_pseudo, "give_default_pseudo")
         client_event_registry.add_event(self.on_server_stop, "server_stop")
         client_event_registry.add_event(self.on_ip_not_found, "ip_not_found")
-        client_event_registry.add_event(self.on_time_out, "connection_timeout")
         client_event_registry.add_event(self.on_connection_unreachable, "connection_refused")
         client_event_registry.add_event(self.on_connected, "connection")
         client_event_registry.add_event(self.on_disconnect_btn, "disconnect")
@@ -511,11 +499,6 @@ class HostMenu(Menu):
     def on_quit_btn(self):
         self.manager.quit_menu()
 
-    def on_time_out(self, clt):
-        self.connecting_status_text.set_text_and_color("Connection TimeOut: Go back and restart the server!", "red")
-        self.connecting_status_text.set_reset_time(5)
-        self.btn_groups.remove(self.change_pseudo_btn)
-
     def on_connection_unreachable(self, clt):
         self.connecting_status_text.set_text_and_color("Server Unreachable: Go back and restart the server!", "red")
         self.connecting_status_text.set_reset_time(5)
@@ -535,7 +518,6 @@ class HostMenu(Menu):
         client_event_registry.add_event(self.on_room_error, "room_error")
         client_event_registry.add_event(self.on_players_pseudo_update, "update_players_pseudo")
         client_event_registry.add_event(self.on_player_default_pseudo, "give_default_pseudo")
-        client_event_registry.add_event(self.on_time_out, "connection_timeout")
         client_event_registry.add_event(self.on_connection_unreachable, "connection_refused")
         client_event_registry.add_event(self.on_connected, "connection")
 
@@ -543,12 +525,9 @@ class HostMenu(Menu):
         self.serv_process = start_distant("./src/server.py", str(random.randint(1000, 9999)))
 
         # threading.Thread(target=lambda : (time.sleep(0.5), self.client.connect()), daemon=True).start()
+
         Launcher.print_launcher(f"Trying connection n {self.timeout} time!")
-        if not try_to_connect(self.client, self.timeout):
-            Launcher.print_launcher("The server reach is maximum tried !")
-            self.connecting_status_text.set_text_and_color("TIMEOUT: The server reach is maximum tried !", "red")
-            self.connecting_status_text.set_reset_time(5)
-            return
+        threading.Thread(target=try_to_connect, args=(self.client, self.timeout), daemon=True).start()
 
     def on_quitting(self):
         ReverbManager.IS_HOST = False
@@ -581,8 +560,9 @@ class HostMenu(Menu):
             self.client.send("start_game")
         else:
             Launcher.print_launcher("Server not started ! Or server crash...")
-            self.connecting_status_text.set_text_and_color("The server is not open yet or it crashed!\n"
-                                                           "Please wait few seconds before trying again...", "yellow")
+            self.connecting_status_text.set_text_and_color(
+                "The client is not connected. The server is not open yet or it crashed!\n"
+                "Press go back and then host again!", "yellow")
             self.connecting_status_text.set_reset_time(5)
 
     def handle_event(self, event):
@@ -591,6 +571,11 @@ class HostMenu(Menu):
             self.on_quitting()
         self.pseudo_input_field.update(event)
         self.btn_groups.update(event)
+
+        if event.type == "CLIENT_CONNECTION_TIMEOUT":
+            Launcher.print_launcher("The server reach is maximum tried !")
+            self.connecting_status_text.set_text_and_color("TIMEOUT: The client reach is maximum tried !", "red")
+            self.connecting_status_text.set_reset_time(5)
 
     def draw(self, surface: pygame.Surface):
         surface.fill("black")
@@ -608,7 +593,7 @@ class OptionsMenu(Menu):
         self.rect = rect
 
         bg_image_path = "assets/textures/ui/credit_menu_background.jpg"
-        self.bg_image = pygame.image.load(bg_image_path)
+        self.bg_image = pygame.image.load(bg_image_path).convert_alpha()
         self.bg_rect = self.bg_image.get_rect()
 
         anchor = UIAnchor(self.rect.center - Vector2(200, 200))
@@ -716,42 +701,40 @@ class PlayMenu(Menu):
         super().__init__(manager)
         self.rect = rect
         self.manager = manager
-        # Load the animation
-        bg_frames_dir = "assets/textures/ui/play_menu_bg_frames"
-        if not FAST_START:
-            self.play_menu_animation = Animation(*[f"{bg_frames_dir}/frame-{i}.png" for i in range(1, 147)],
-                                                 frame_rate=30)
-            self.play_menu_animation_rect = self.play_menu_animation.get_actual_frame().get_rect()
 
+        # Load the video
+        self.play_menu_video = Video("assets/videos/play-menu-background-video.mp4")
+        self.play_menu_video_rect = self.play_menu_video.image.get_rect()
 
         anchor = UIAnchor(self.rect.center + Vector2(200, -300))
 
         # BUTTON
 
-
         IMAGE_BTN_STYLE = ("white", (0, 0, 0, 0), "white", (0, 0, 0, 0), "white", (0, 0, 0, 0))
 
-        join_img = pygame.image.load("assets/textures/play_menu_buttons/join_bt.png").convert_alpha()
-        host_img = pygame.image.load("assets/textures/play_menu_buttons/host_bt.png").convert_alpha()
-        back_img = pygame.image.load("assets/textures/play_menu_buttons/back_bt.png").convert_alpha()
+        join_img = pygame.image.load("assets/textures/play_menu_buttons/join_bt.png")
+        host_img = pygame.image.load("assets/textures/play_menu_buttons/host_bt.png")
+        back_img = pygame.image.load("assets/textures/play_menu_buttons/back_bt.png")
 
-        join_img = pygame.transform.smoothscale(join_img, (500, 300))
-        host_img = pygame.transform.smoothscale(host_img, (500, 300))
-        back_img = pygame.transform.smoothscale(back_img, (250, 100))
+        join_img = pygame.transform.smoothscale(join_img, (500, 300)).convert_alpha()
+        host_img = pygame.transform.smoothscale(host_img, (500, 300)).convert_alpha()
+        back_img = pygame.transform.smoothscale(back_img, (250, 100)).convert_alpha()
 
         # BUTTON
-        #JOIN
+        # JOIN
         self.btn_groups = pygame.sprite.Group()
         self.btn_groups.add(
             UIButton(anchor.actual, (500, 300), join_img, callback_pressed=self.on_join_btn, *IMAGE_BTN_STYLE)
         )
-        #HOST
+        # HOST
         self.btn_groups.add(
-            UIButton(anchor.next_low_pos(400), (500, 350), host_img, callback_pressed=self.on_host_btn,*IMAGE_BTN_STYLE)
+            UIButton(anchor.next_low_pos(400), (500, 350), host_img, callback_pressed=self.on_host_btn,
+                     *IMAGE_BTN_STYLE)
         )
-        #QUIT
+        # QUIT
         self.btn_groups.add(
-            UIButton(anchor.next_xy(450, 300), (250, 100), back_img, callback_pressed=self.manager.quit_menu,*IMAGE_BTN_STYLE)
+            UIButton(anchor.next_xy(450, 300), (250, 100), back_img, callback_pressed=self.manager.quit_menu,
+                     *IMAGE_BTN_STYLE)
         )
 
     def handle_event(self, event):
@@ -765,19 +748,13 @@ class PlayMenu(Menu):
         self.manager.set_menu("join")
 
     def on_quitting(self):
-        if not FAST_START:
-            self.play_menu_animation.stop()
+        self.play_menu_video.stop()
 
     def on_opening(self):
-        if not FAST_START:
-            self.play_menu_animation.play()
+        self.play_menu_video.play()
 
     def draw(self, surface: pygame.Surface):
-        if not FAST_START:
-            surface.blit(self.play_menu_animation.get_actual_frame(), self.play_menu_animation_rect)
-        else:
-            surface.fill("black")
-
+        surface.blit(self.play_menu_video.image, self.play_menu_video_rect)
 
         self.btn_groups.draw(surface)
 
