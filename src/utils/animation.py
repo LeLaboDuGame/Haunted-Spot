@@ -1,13 +1,69 @@
 import threading
 import time
 
+import cv2
 import pygame
 from pygame import Vector2
 
 
+class Video:
+    def __init__(self, path: str, frame_rate: int = 30):
+        """
+        Load a video. It is used to manage big size of frames.
+        :param path: The path of the video
+        :param frame_rate: The frame rate of the video
+        """
+        self.frame_rate = frame_rate
+        self.path = path
+        self.cap = cv2.VideoCapture(path)
+        self.running = False
+        self.is_stopped = True
+        ret, f = self.cap.read()
+        frame = cv2.cvtColor(f, cv2.COLOR_BGR2RGB)
+        self.image: pygame.Surface = pygame.surfarray.make_surface(frame.swapaxes(0, 1))
+        self.frame: int = f
+
+    def play(self, step: int = 1):
+        """
+        Play the animation
+        :param step: The step to go (reversed = negative)
+        """
+        if self.running or not self.is_stopped:
+            return
+        self.running = True
+        threading.Thread(target=self._run, args=[step], daemon=True).start()
+
+    def stop(self):
+        """
+        Stop the animation
+        """
+        self.running = False
+
+    def next(self):
+        ret, f = self.cap.read()
+        if not ret:  # Mean that we are the end of the anim
+            self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ret, f = self.cap.read()
+
+        fram = cv2.cvtColor(f, cv2.COLOR_BGR2RGB)
+        self.image = pygame.surfarray.make_surface(fram.swapaxes(0, 1))
+
+    def _run(self, step: int = 1):
+        """
+        Thread function to run the animation
+        :param step: The step to go (reversed = negative)
+        """
+        self.is_stopped = False
+        while self.running:
+            self.next()
+            time.sleep(1 / self.frame_rate)
+        self.is_stopped = True
+
+
 class Animation:
     def __init__(self, *image_paths: pygame.Surface, frame_rate: int = 10, starting_frame: int = 0,
-                 anchor: str | Vector2 = "topleft", resize_factor: float = None, resize_smooth: bool = False):
+                 anchor: str | Vector2 = "topleft", resize_factor: float = None, resize_smooth: bool = False,
+                 convert: bool = True):
         """
         A class to manage animation
         :param image_paths: The image paths of the animation
@@ -16,13 +72,19 @@ class Animation:
         :param anchor: The anchor of the animation
         :param resize_factor: The resize factor of the animation
         :param resize_smooth: If the resize is smooth
+        :param convert: Convert the image
         """
         self.frame_anchor = anchor
         if len(image_paths) <= starting_frame < 0:
             raise Exception(
                 f"Animation: Starting frame is out of range ! len(frames)={len(image_paths)}, {starting_frame=}")
 
-        self.frames: list[pygame.Surface] = [pygame.image.load(image).convert_alpha() for image in image_paths]  # Open the images
+        if convert and not resize_factor:
+            self.frames: list[pygame.Surface] = [pygame.image.load(image).convert_alpha() for image in
+                                                 image_paths]  # Open the images
+        else:
+            self.frames: list[pygame.Surface] = [pygame.image.load(image) for image in
+                                                 image_paths]
 
         # Resize the animation
         if resize_factor is not None:
@@ -31,6 +93,8 @@ class Animation:
                     self.frames[i] = pygame.transform.smoothscale_by(self.frames[i], resize_factor)
                 else:
                     self.frames[i] = pygame.transform.scale_by(self.frames[i], resize_factor)
+                if convert:
+                    self.frames[i] = self.frames[i].convert_alpha()
 
         self.frame_index: int = starting_frame
         self.frame_rate: int = frame_rate

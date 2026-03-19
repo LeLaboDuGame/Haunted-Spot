@@ -124,22 +124,34 @@ class Player(ReverbObject):
         self.pos.set(tuple(new_pos))
 
     def check_visible_room(self):
+        """
+        Check for rooms that the player can see
+        :return: True if can is into a door collider, False otherwise
+        """
         # Check if the player is in a door collider
         visible_room = []
         # Get all door colliders
         doors_col: list[DoorCollider] = ROOM_MANAGER.rooms.get(tuple(self.current_room_key.get())).get_colliders(2)
+        is_in_door = False
+        door_col: DoorCollider = None
         for door in doors_col:
             if self.rect.colliderect(door.get_world_rect()):
-                visible_room.append(door.get_neighbor_room_key(tuple(self.current_room_key.get())))
+                is_in_door = True
+                door_col = door
+                break
+        if door_col:
+            visible_room.append(door_col.get_neighbor_room_key(tuple(self.current_room_key.get())))
+
         visible_room.append(tuple(self.current_room_key.get()))
         self.visible_room_keys.set(visible_room)
+        return is_in_door
 
     def check_current_room(self):
         for key, room in ROOM_MANAGER.rooms.items():
             # Check if the player is in the room
 
             # Get room rect at position room.position
-            room_rect = room.scaled_surface.get_rect(topleft=room.position)
+            room_rect = room.room_rect
             if self.rect.colliderect(room_rect):
                 self.current_room_key.set(key)
                 return

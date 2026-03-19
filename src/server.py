@@ -11,7 +11,7 @@ from pyreverb.reverb_kernel import server_event_registry, Server
 from entities.ghost import Ghost
 from src.config import *
 from src.entities.player import Player
-from src.room import ROOM_MANAGER
+from src.room import ROOM_MANAGER, load_room_manager
 
 TICK_RATE = 60
 pyreverb.reverb.PATH_LOG = "./logs/"
@@ -252,7 +252,6 @@ def on_game_start():
     """
     Call one time at the start of the game.
     """
-
     print_server_game("Waiting to everyone to be ready...")
     # Wait for all players to be ready
     while not lm.number_player_connected == ServerParam.number_client_ready and ServerParam.is_server_running:
@@ -262,9 +261,11 @@ def on_game_start():
         print_server_game("The game was closed by the host during the player game ready waiting phase!")
         return
 
+    load_room_manager(only_rect=True)  # Only load rect, as this is the server we don't care about images
+
     print_server_game("Spawning players...")
     # Spawn a player for each client
-    init_room = (1, 0)  # The initial room
+    init_room = (0, 0)  # The initial room
 
     first_room = ROOM_MANAGER.rooms.get(init_room)  # Setting the first room as 0 0, to check later
     spawn_x = int(first_room.position.x) + int(
@@ -275,7 +276,6 @@ def on_game_start():
         player_to_load = Player(pos=[spawn_x, spawn_y], current_room_key=init_room, visible_room_keys=[init_room],
                                 belonging_membership=clt[1])
         ReverbManager.add_new_reverb_object(player_to_load)
-        ROOM_MANAGER.set_player_room(player_to_load.uid, *init_room)
 
     print_server_game("Spawning GHOST...")
     ghost_to_load = Ghost(

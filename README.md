@@ -1,101 +1,160 @@
-# THIS IS THE BEST GAME EVER!!!!!!!!!!!!!!!!!!! HAUNTED SPOT :
-
-## How to build/clone the project
-
-You will need to have python and pip installed on your computer:
-https://www.python.org/downloads/
-
-### After that clone the repo: 
-Into a Powershell on Windows or a terminal on Linux
-```bash
-git clone https://github.com/LeLaboDuGame/Haunted-Spot
-cd ./Haunted-Spot
-```
-
-### Activate the virtual environement:
-#### On Windows:
-```powershell
-./.venv/Scripts/activate
-```
-#### On Linux:
-```bash
-source ./.venv/bin/activate
-```
-
-### Install requirement:
-`pip install -r requirement.txt`
-
-You now have everything!
+# Haunted Spot
 
 
-<br/>
-<br/>
-
-# Explaination of Foundry:
-Foundry is a python program that help you to create rooms/map by adding tiles on a grid
-
-## HOW TO START ? :
-### First you need to create your own palette of tiles:
-For that create a new json file or edit the file into the directory: `./foundry/palettes/`
-
-<br/>
-
-An exemple of what a palette should look:
-```json
-{
-  "size": 64,
-  "tiles": [
-    {
-      "id": 0, 
-      "file": "./assets/textures/tiles/Void.png",
-      "orient": 0
-    },
-    {
-      "id": 1,
-      "file": "./assets/textures/tiles/TiledStone.png",
-      "orient": 0
-    },
-    {
-      "id": 2,
-      "file": "./assets/textures/tiles/Watter.png",
-      "orient": 0
-    }
-  ]
-}
-```
-<br/>
-
- - ### Size:
-The size of one tile in pixel. If the image is bigger or smaller it will be resized by a square of 'size' pixels
-- ### IDs:
-IDs represent the type of the tile: Basicaly `id=0` represent an empty tile (a void tile).<br/>
-But it can be wathever. For exemple id=1 can represent a wall or watter or a door.<br/>
-It is important to respect a paterne in IDs for the programming part. Because it will represent what the tile do (as I sayed a wall is a wall not watter)  
-
-- ### File:
-
-The file of the image tile
-
-- ### Orient:
-
-The orientation of the tile in degree.
-`orient=0` dont rotate the tile.
+## Haunted Spot is a 2D multiplayer survival horror game by **Nameless Squad**, somewhere between *Dead by Daylight* and *Among Us*.
 
 ---
 
-# NOW HOW TO USE IT ?!:
-## Before run it it
-#### Edit into the file at the end where you see foundry = Foundry(...) by: <br/>
- - `grid_size` -> Tuple of grid size tile (You dont care about that if you want to edit a room)<br/>
-- `screen_size` -> The screen size in pixel (Let it by default I think it is ok or scale it if you want. That's dont change the room anyway. It's just for you)<br/>
-- `saving_folder` -> The path where the room is or where the file you want to edit is<br/>
+- 🏚️ The action takes place in a carefully crafted haunted manor.  
+- 🧛 One player becomes the **vampire**, hunting the others.  
+- 🧒 Up to **4 other players** play as children, trying to gather clues to **exorcise the manor** and escape.  
+- ⏱️ You only have **10 minutes** before the vampire inevitably catches up…
 
-## Run it:
-#### Run the script:
-Follow everything<br/>
-And you're good !
+---
 
-## Shortcut:
-- `MOUSE WHEEL BTN` -> Move the view<br/>
-- `MOUSE WHEEL` -> Zoom/Unzoom<br/>
-- `'M' KEY BUTTON` -> Save<br/>
+## Table of Contents:
+
+- [🎮 Game Icon](#-game-icon)
+- [👥 Team – Nameless Squad](#-team--nameless-squad)
+- [Quick Start](#quick-start)
+    - [1. Requirements](#1-requirements)
+    - [2. Clone the Repository](#2-clone-the-repository)
+    - [3. Create & Activate a Virtual Environment](#3-create--activate-a-virtual-environment)
+    - [4. Install Python Dependencies](#4-install-python-dependencies)
+- [Run the Game](#run-the-game)
+- [Optional: Project Structure (Overview)](#optional-project-structure-overview)
+- [Troubleshooting](#troubleshooting)
+- [Website & Links](#website--links)
+- [Authors](#authors)
+
+---
+
+### 🎮 Game Icon:
+
+<p align="center">
+  <img src="assets/textures/icons/launcher_logo.ico" alt="Haunted Spot gameplay screenshot" width="640">
+</p>
+
+### 👥 Team – Nameless Squad:
+
+<p align="center">
+  <img src="assets/textures/icons/nameless-squad-logo.png" alt="Nameless Squad logo" width="320">
+</p>
+
+---
+
+## Quick Start:
+
+### 1. Requirements:
+
+- **Python 3.13+** (Python 3.14+ is not recommended)  
+  Download: https://www.python.org/downloads/
+
+On Windows, during installation, ensure **“Add Python to PATH”** is checked.
+The Linux and macOS version of the game are not tested. It may not work.
+
+---
+
+### 2. Clone the Repository:
+```shell
+git clone https://github.com/LeLaboDuGame/Haunted-Spot cd Haunted-Spot
+```
+---
+
+### 3. Create & Activate a Virtual Environment:
+
+From inside the project folder:
+
+#### Windows (PowerShell):
+```powershell
+powershell python -m venv venv 
+.\venv\Scripts\activate
+``` 
+
+#### Linux / macOS (bash / zsh):
+```bash
+python -m venv venv 
+source ./venv/bin/activate
+``` 
+
+You should now see `(venv)` in your terminal prompt.
+
+---
+
+### 4. Install Python Dependencies:
+```bash
+pip install --upgrade pip pip install -r requirements.txt
+``` 
+
+> **Note:** Do **not** use `installer.ps1` or `installer.crumpy.ps1` – they are deprecated / not supported.
+
+---
+
+## Run the Game:
+
+Once your virtual environment is activated and dependencies are installed:
+```bash
+python launcher.py
+``` 
+
+This will start **Haunted Spot** via the main launcher script.
+
+If your system has multiple Python versions, you may need to use:
+```bash
+python3 launcher.py
+``` 
+
+---
+
+## Optional: Project Structure (Overview):
+
+- `launcher.py` – Main entry point to start the game.  
+- `assets/` – Art, sounds, and other game assets (manor, characters, UI…).  
+- `src/` – Core game source code.  
+- `foundry/` – Internal tools (e.g. for building maps/rooms).  
+- `logs/` – Logs generated while the game runs.  
+- `requirements.txt` – Python dependencies.
+
+You usually only need to care about:
+
+1. **Installing** (`pip install -r requirements.txt`)  
+2. **Running** (`python launcher.py`)
+
+---
+
+## Troubleshooting:
+
+- **Command not found: `python`**  
+  - Use `python3` instead, or ensure Python is added to your system PATH.
+- **Module not found / ImportError**  
+  - Check that your virtual environment is activated and re-run  
+    `pip install -r requirements.txt`.
+  - Or install the missing module manually.
+- **Still stuck?**  
+  - Delete the `venv` folder, recreate the virtual environment, and reinstall dependencies.
+
+---
+
+## Website & Links:
+
+- 🌐 Official site: **In progress**
+
+- 🧪 GitHub repository:  
+  https://github.com/LeLaboDuGame/Haunted-Spot
+
+---
+
+## Authors:
+ ### Nameless Squad
+
+- **Marwan Yousef** : Team Leader, Gameplay Programmer, Communication Director (direction générale, gameplay, comm’)
+- **Adrien Dumontet** : Technical Director, Lead Programmer, Technical Artist (tech, code, intégration technique de l’art)
+- **Naomi Ivanissevich Machado Zhao** : Art Director, Lead Game Designer/UX, Lead Artist (graphismes, animation, UI, design & UX, narration support)
+- **Julien Allane-Allion** : Audio Director, Lead Musician/FX, AI Programmer, Narrative Designer & Lead Narrator (musique, sound design, IA, histoire/voix)
+- **Marin Parent** : Communication Director, Web Programmer, Web Designer (site web, design web, communication)
+
+---
+
+Thank you for playing **Haunted Spot**!  
+If you have feedback or issues, please open an issue on the repository or contact **Nameless Squad** via your preferred channel.
+

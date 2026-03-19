@@ -8,8 +8,7 @@ from pyreverb.reverb_kernel import client_event_registry
 
 from src.config import *
 from src.entities.player import Player
-from src.entities.ghost import Ghost
-from src.room import ROOM_MANAGER, Room
+from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
 
 
@@ -48,6 +47,7 @@ class GameRenderer:
     running = True
 
     def __init__(self):
+        load_room_manager()
         os.environ['SDL_VIDEO_CENTERED'] = '1'  # Center the window
         self.screen = pygame.display.set_mode(SETTINGS.screen_size,
                                               pygame.RESIZABLE | pygame.FULLSCREEN if SETTINGS.fullscreen else 0)
@@ -79,24 +79,18 @@ class GameRenderer:
                 if p.is_owner():
                     local_player = p
 
-
-
         if local_player:
             self.camera.follow(local_player.rect.x, local_player.rect.y)
+
             for visible_room in local_player.visible_room_keys.get():
-                room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
-                self.camera.draw(self.screen, room.scaled_surface, *room.position)
+                if visible_room:  # Check if the room is not None
+                    room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
+                    self.camera.draw(self.screen, room.scaled_surface, *room.position)
             for p in ReverbManager.get_all_ro_by_type(Player):
                 if p.current_room_key.get() in local_player.visible_room_keys.get():
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
-
-
-
-        for g in ReverbManager.get_all_ro_by_type(Ghost):
-            g.client_update()
-            g.debug_draw(self.screen, self.camera)
 
         self.clock.tick(FPS)
         pygame.display.update()
