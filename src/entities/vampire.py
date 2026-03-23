@@ -184,7 +184,9 @@ class Vampire(ReverbObject):
 
     def get_attack_rect(self):
         """
+
         Compute and returns the attack in the direction facing : 8 different angles
+        ATTACK_WIDTH and ATTACK_HEIGHT in config.py
         """
 
         dx, dy = self.facing.get()
