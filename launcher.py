@@ -1,3 +1,4 @@
+import platform
 import random
 import socket
 import subprocess
@@ -38,12 +39,19 @@ def try_to_connect(clt: Client, try_before_timeout: int = 5):
     :param clt: The client to connect
     :param try_before_timeout: The amount of time we try to connect before timeout
     """
-
-    for i in range(int(try_before_timeout)):
-        if clt.connect():
-            print("CONNECTED TO SERVER")
-            return
-    pygame.event.post(pygame.event.Event(pygame.USEREVENT, {"type": "CLIENT_CONNECTION_TIMEOUT"}))
+    if platform.system() == "Windows":
+        for i in range(int(try_before_timeout)):
+            if clt.connect():
+                print("CONNECTED TO SERVER")
+                return
+        pygame.event.post(pygame.event.Event(pygame.USEREVENT, {"type": "CLIENT_CONNECTION_TIMEOUT"}))
+    else:
+        for i in range(int(try_before_timeout)):
+            time.sleep(1)
+            if clt.connect():
+                print("CONNECTED TO SERVER")
+                return
+        pygame.event.post(pygame.event.Event(pygame.USEREVENT, {"type": "CLIENT_CONNECTION_TIMEOUT"}))
 
 
 @client_event_registry.on_event("server_start_the_game")
@@ -550,7 +558,6 @@ class HostMenu(Menu):
         client_event_registry.remove_event(self.on_room_error)
         client_event_registry.remove_event(self.on_players_pseudo_update)
         client_event_registry.remove_event(self.on_player_default_pseudo)
-        client_event_registry.remove_event(self.on_time_out)
         client_event_registry.remove_event(self.on_connection_unreachable)
         client_event_registry.remove_event(self.on_connected)
 
@@ -628,9 +635,11 @@ class OptionsMenu(Menu):
         self.interact_key_btn = UIButton(anchor.go_bottom_reset(60), (135, 50),
                                          f"Interact: {SETTINGS.key_binds['interact'].upper()}",
                                          FONT_PATH, 40, *COLOR_STYLE_BTN_WITH_BG, callback_pressed=self.on_key_set_btn,
-                                         callback_args=["interact"])
-        self.btn_groups = pygame.sprite.Group(self.fullscreen_btn, self.up_key_btn, self.down_key_btn,
-                                              self.left_key_btn, self.right_key_btn, self.interact_key_btn)
+                                         callback_args=["interact"], anchor="midleft")
+        self.attack_key_btn = UIButton(anchor.next_right_pos(145), (170, 50),
+                                         f"Attack: {SETTINGS.key_binds['attack'].upper()}",
+                                         FONT_PATH, 40, *COLOR_STYLE_BTN_WITH_BG, callback_pressed=self.on_key_set_btn,
+                                         callback_args=["attack"], anchor="midleft")
 
         self.btn_groups = pygame.sprite.Group()
         self.btn_groups.add(self.fullscreen_btn)
@@ -640,6 +649,7 @@ class OptionsMenu(Menu):
         self.btn_groups.add(self.right_key_btn)
         self.btn_groups.add(self.interact_key_btn)
         self.btn_groups.add(self.screen_size_btn)
+        self.btn_groups.add(self.attack_key_btn)
 
         self.btn_groups.add(
             UIButton(anchor.next_low_pos(500), (200, 75), "Go Back", FONT_PATH, 50, *COLOR_STYLE_BTN,
@@ -687,6 +697,10 @@ class OptionsMenu(Menu):
             elif self.key_type_to_set == "interact":
                 self.interact_key_btn.text.set_text(f"Interact: {pygame.key.name(event.key).upper()}")
                 SETTINGS.key_binds["interact"] = pygame.key.name(event.key)
+            elif self.key_type_to_set == "attack":
+                self.attack_key_btn.text.set_text(f"Attack: {pygame.key.name(event.key).upper()}")
+                SETTINGS.key_binds["attack"] = pygame.key.name(event.key)
+
             self.lesson_for_key = False
 
         self.btn_groups.update(event)
