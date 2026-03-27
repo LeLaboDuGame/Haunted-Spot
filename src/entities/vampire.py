@@ -41,8 +41,8 @@ class Vampire(ReverbObject):
         self.rect = pygame.Rect(
             self.pos.get()[0],
             self.pos.get()[1],
-            PLAYER_WIDTH,
-            PLAYER_HEIGHT
+            VAMPIRE_WIDTH,
+            VAMPIRE_HEIGHT
         )
 
         self.old_pos = Vector2(self.pos.get())
@@ -54,13 +54,13 @@ class Vampire(ReverbObject):
         anim_folder_path = "assets/textures/characters/vampire"  # Animation folder path
 
         self.animator: Animator = Animator(
-            back=Animation(*[f"{anim_folder_path}/1-running-back-frame-{i}.png" for i in range(1, 5)]),
+            back=Animation(*[f"{anim_folder_path}/vampire-back-{i}.png" for i in range(1, 5)]),
             front=Animation(
-                *[f"{anim_folder_path}/1-running-front-frame-{i}.png" for i in range(1, 5)]),
+                *[f"{anim_folder_path}/vampire-front-{i}.png" for i in range(1, 5)]),
             left=Animation(
-                *[f"{anim_folder_path}/1-running-left-frame-{i}.png" for i in range(1, 5)]),
+                *[f"{anim_folder_path}/vampire-left-{i}.png" for i in range(1, 5)]),
             right=Animation(
-                *[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)]))
+                *[f"{anim_folder_path}/vampire-right-{i}.png" for i in range(1, 5)]))
 
         self.image = self.animator.get_current_frame()
         self.rect = self.image.get_rect()
@@ -116,8 +116,7 @@ class Vampire(ReverbObject):
             if self.attack_cooldown > 0:
                 self.attack_cooldown -= 1
 
-            # Apply red tint so we know it's the vampire
-            self._apply_vampire_tint(self.image)
+
 
 
 
@@ -125,14 +124,6 @@ class Vampire(ReverbObject):
             self.old_pos = Vector2(self.pos.get())
 
             time.sleep(1 / FPS)
-
-    def _apply_vampire_tint(self, surface):
-        """
-        Add a red overlay so the sprite looks like a vampire.
-        """
-        red_overlay = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
-        red_overlay.fill((120, 0, 0, 80))
-        surface.blit(red_overlay, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
 
     def update_rect(self):
         self.rect.topleft = self.pos.get()
