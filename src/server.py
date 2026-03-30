@@ -272,7 +272,7 @@ def on_game_start():
     spawn_y = int(first_room.position.y) + int(TILESIZE * 3.0) * 2  # handle this later, I know how.
 
     for clt in ReverbManager.REVERB_CONNECTION.clients.keys():
-        player_to_load = Player(pos=[spawn_x, spawn_y], current_room_key=init_room, visible_room_keys=[init_room],
+        player_to_load = Player(pos=[spawn_x, spawn_y], current_room_key=init_room,
                                 belonging_membership=clt[1])
         ReverbManager.add_new_reverb_object(player_to_load)
 
