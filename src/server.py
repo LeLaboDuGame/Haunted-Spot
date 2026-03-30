@@ -29,6 +29,8 @@ class ServerParam:
     is_the_game_start = False
     host_client: socket.socket = None
     clients_ready_list = []
+    selected_vampire_pseudo: str | None = None
+    player_character_indices: dict[str, int] = {}
 
     number_client_ready = 0
 
@@ -128,8 +130,16 @@ def on_joining_lobby(clt: socket.socket):
     Recv when a client is connected to the room
     """
     if not ServerParam.is_the_game_start:
+        # Enforce lobby cap (5 players). Client stays in Join screen with a temporary room_error.
+        if len(lm.list_players_pseudo()) >= 5:
+            ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "Maximum number of players has been reached")
+            ReverbManager.REVERB_CONNECTION.send_to(clt, "disconnect")
+            return
+
+        # First player in lobby becomes host reference for server-side permissions.
         if not ServerParam.host_client:
             ServerParam.host_client = clt
+        # Build a unique default pseudo "Player N".
         i = 1
         while True:
             pseudo = f"Player {i}"
@@ -143,8 +153,10 @@ def on_joining_lobby(clt: socket.socket):
         else:
             print_server_game(f"Add a new player: {pseudo} to {clt.getpeername()}!")
 
+        # Send initial lobby state to everyone.
         ReverbManager.REVERB_CONNECTION.send_to(clt, "give_default_pseudo", pseudo)
         ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", lm.list_players_pseudo())
+        ReverbManager.REVERB_CONNECTION.send_to_all("update_player_characters", ServerParam.player_character_indices.copy())
 
 
 @server_event_registry.on_event("client_connection")
@@ -165,11 +177,15 @@ def on_client_disconnecting(clt: socket.socket, *args):
     if not ServerParam.is_the_game_start:  # Only when the game is not started.
         pseudo = lm.get_pseudo_by_socket(clt)
         lm.remove_player(pseudo)
+        ServerParam.player_character_indices.pop(pseudo, None)
+        if ServerParam.selected_vampire_pseudo == pseudo:
+            ServerParam.selected_vampire_pseudo = None
         if clt == ServerParam.host_client:
             ServerParam.is_server_running = False
             print_server_game("Client defined has the host is disconnected! Closing the server!")
 
         ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", lm.list_players_pseudo())
+        ReverbManager.REVERB_CONNECTION.send_to_all("update_player_characters", ServerParam.player_character_indices.copy())
     elif ServerParam.is_server_running and ServerParam.is_the_game_start:
         if clt == ServerParam.host_client:
             ReverbManager.REVERB_CONNECTION.send_to_all("server_close_the_game")
@@ -188,13 +204,71 @@ def on_player_change_pseudo(clt: socket.socket, pseudo: str):
     When a player changes his pseudo, send a message to all players to update his pseudo.
     """
     if not ServerParam.is_the_game_start:
+        # Clamp pseudo to Join/Host UI contract (max 10 chars), and reject blank names.
+        pseudo = str(pseudo).strip()[:10]
+        if pseudo == "":
+            ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "Pseudo cannot be empty")
+            return
         if lm.is_pseudo_taken(pseudo):
             ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", f"This pseudo ({pseudo}) is already taken!")
         else:
             actual_pseudo = lm.get_pseudo_by_socket(clt)
             print_server_game(f"Change pseudo of {actual_pseudo} to {pseudo}!")
             lm.change_pseudo(actual_pseudo, pseudo)
+            # Keep character selection mapped to the renamed pseudo.
+            if actual_pseudo in ServerParam.player_character_indices:
+                character_index = ServerParam.player_character_indices.pop(actual_pseudo)
+                ServerParam.player_character_indices[pseudo] = character_index
+            if ServerParam.selected_vampire_pseudo == actual_pseudo:
+                ServerParam.selected_vampire_pseudo = pseudo
             ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", lm.list_players_pseudo())
+            ReverbManager.REVERB_CONNECTION.send_to_all("update_player_characters", ServerParam.player_character_indices.copy())
+
+
+@server_event_registry.on_event("set_character_selection")
+def on_set_character_selection(clt: socket.socket, character_index: int):
+    # Character choices are only editable before game start.
+    if ServerParam.is_the_game_start:
+        return
+
+    pseudo = lm.get_pseudo_by_socket(clt)
+    if pseudo is None:
+        return
+
+    # Reject duplicate character picks.
+    for other_pseudo, other_character_index in ServerParam.player_character_indices.items():
+        if other_pseudo != pseudo and other_character_index == int(character_index):
+            return
+
+    # Broadcast updated mapping so Join/Host pages can refresh live.
+    ServerParam.player_character_indices[pseudo] = int(character_index)
+    ReverbManager.REVERB_CONNECTION.send_to_all("update_player_characters", ServerParam.player_character_indices.copy())
+
+
+@server_event_registry.on_event("clear_character_selection")
+def on_clear_character_selection(clt: socket.socket):
+    # Character choices are only editable before game start.
+    if ServerParam.is_the_game_start:
+        return
+
+    pseudo = lm.get_pseudo_by_socket(clt)
+    if pseudo is None:
+        return
+
+    # Broadcast updated mapping so Join/Host pages can refresh live.
+    ServerParam.player_character_indices.pop(pseudo, None)
+    ReverbManager.REVERB_CONNECTION.send_to_all("update_player_characters", ServerParam.player_character_indices.copy())
+
+
+@server_event_registry.on_event("set_vampire_candidate")
+def on_set_vampire_candidate(clt: socket.socket, pseudo: str):
+    if clt != ServerParam.host_client or ServerParam.is_the_game_start:
+        return
+    if pseudo not in lm.list_players_pseudo():
+        ServerParam.selected_vampire_pseudo = None
+    else:
+        ServerParam.selected_vampire_pseudo = pseudo
+    ReverbManager.REVERB_CONNECTION.send_to_all("update_selected_vampire", ServerParam.selected_vampire_pseudo or "")
 
 
 @server_event_registry.on_event("start_game")
@@ -205,6 +279,15 @@ def on_start_game(clt: socket.socket):
     if not ServerParam.is_the_game_start:
         # Check if the client is the host
         if clt == ServerParam.host_client:
+            # Host can start only when all connected players selected a character.
+            connected_pseudos = lm.list_players_pseudo()
+            all_selected = (
+                len(connected_pseudos) > 0
+                and all(pseudo in ServerParam.player_character_indices for pseudo in connected_pseudos)
+            )
+            if not all_selected:
+                ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "All players must select a character")
+                return
             ServerParam.client_not_ready_dict = ReverbManager.REVERB_CONNECTION.clients.copy()
             print_server_game("Starting the game!")
             ServerParam.is_the_game_start = True
