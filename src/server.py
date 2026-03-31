@@ -281,7 +281,6 @@ def on_game_start():
     ghost_to_load = Ghost(
         pos=[spawn_x + 50, spawn_y + 50],
         current_room_key=init_room,
-        visible_room_keys=[init_room],
         belonging_membership=None  # important
     )
 

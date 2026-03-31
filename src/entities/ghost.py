@@ -24,22 +24,20 @@ class Ghost(ReverbObject):
     # =========================
     # INIT
     # =========================
-    def __init__(self, pos, current_room_key, visible_room_keys, belonging_membership=None):
+    def __init__(self, pos, current_room_key, belonging_membership: int = None):
 
         self.pos = SyncVar(pos)
-        self.current_room_key = SyncVar(current_room_key)
-        self.visible_room_keys = SyncVar(visible_room_keys)
+        self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
+        self.visible_room_keys = SyncVar([current_room_key] if current_room_key is not None else [(0, 0)])
         # these 2 are syncvar bcs i need them in network for debug but for now i cant put them in network
         # so the debug does not work, maybe with an update of pyreverb it may work
         self.facing = SyncVar((1.0, 0.0))
         self.state = SyncVar("SEARCH")
 
-        super().__init__(
-            self.pos,
-            self.current_room_key,
-            self.visible_room_keys,
-            belonging_membership=belonging_membership
-        )
+        super().__init__(init_args=[pos, current_room_key],
+                         sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
+                                    "visible_room_keys": self.visible_room_keys},
+                         belonging_membership=belonging_membership)
 
         # ---- AI parameters (SERVER ONLY) ----
         self.vision_radius = 200
@@ -56,7 +54,7 @@ class Ghost(ReverbObject):
         self.respawn_timer = 0
         self.respawn_delay = 300  # 5 sec at 60 FPS
 
-        x, y = self.pos.get()
+        x, y = self.pos.value
         self.home_pos = Vector2(x, y)
         self.last_player_pos = self.home_pos.copy()
 
@@ -119,7 +117,7 @@ class Ghost(ReverbObject):
             self.last_player_pos = Vector2(player.rect.center)
 
             # Enter chase state
-            self.state.set("CHASE")
+            self.state.value = "CHASE"
 
             # Reset chase timer
             self.chase_timer = self.chase_duration
@@ -127,12 +125,12 @@ class Ghost(ReverbObject):
         # ==========================================
         # 3. CHASE MODE
         # ==========================================
-        if self.state.get() == "CHASE":
+        if self.state.value == "CHASE":
 
 
             # If player is NOT visible anymore → SEARCH
             if not see_player:
-                self.state.set("SEARCH")
+                self.state.value = "SEARCH"
                 self.search_timer = self.search_duration
                 self.roam_node = None
                 return
@@ -151,7 +149,7 @@ class Ghost(ReverbObject):
         # ==========================================
         # 4. SEARCH MODE (Aggressive Roam)
         # ==========================================
-        if self.state.get() == "SEARCH":
+        if self.state.value == "SEARCH":
 
 
 
@@ -159,7 +157,7 @@ class Ghost(ReverbObject):
 
             # Search ends → return to calm roaming
             if self.search_timer <= 0:
-                self.state.set("ROAM")
+                self.state.value = "ROAM"
                 self.roam_node = None
                 return
 
@@ -170,7 +168,7 @@ class Ghost(ReverbObject):
         # ==========================================
         # 5. CALM ROAM MODE
         # ==========================================
-        if self.state.get() == "ROAM":
+        if self.state.value == "ROAM":
 
             self.roam(self.home_pos, self.roam_radius, self.roam_speed)
 
@@ -188,7 +186,7 @@ class Ghost(ReverbObject):
         :param speed: float
         """
 
-        ghost_pos = Vector2(self.pos.get())
+        ghost_pos = Vector2(self.pos.value)
         direction = target_pos - ghost_pos
 
         # avoid div by 0
@@ -197,7 +195,7 @@ class Ghost(ReverbObject):
 
         direction.normalize_ip()
 
-        current_facing = Vector2(self.facing.get())
+        current_facing = Vector2(self.facing.value)
 
         # If first frame or invalid
         if current_facing.length() == 0:
@@ -215,8 +213,8 @@ class Ghost(ReverbObject):
         # apply movement
         ghost_pos += new_facing * speed
 
-        self.pos.set([ghost_pos.x, ghost_pos.y])
-        self.facing.set((new_facing.x, new_facing.y))
+        self.pos.value = [ghost_pos.x, ghost_pos.y]
+        self.facing.value = (new_facing.x, new_facing.y)
         self.rect.center = (int(ghost_pos.x), int(ghost_pos.y))
 
     def find_visible_player(self):
@@ -246,14 +244,14 @@ class Ghost(ReverbObject):
         - inside radius
         - inside vision angle
         """
-        to_player = Vector2(player.rect.center) - Vector2(self.pos.get())
+        to_player = Vector2(player.rect.center) - Vector2(self.pos.value)
 
         # too far or already on the ghost
         if to_player.length() == 0 or to_player.length() > self.vision_radius:
             return False
 
         to_player.normalize_ip()
-        facing = Vector2(self.facing.get())
+        facing = Vector2(self.facing.value)
 
         # check angle inside cone
         return abs(facing.angle_to(to_player)) < self.vision_angle / 2
@@ -272,7 +270,7 @@ class Ghost(ReverbObject):
         Ghost picks a random node, then walks toward it.
         """
 
-        ghost_pos = Vector2(self.pos.get())
+        ghost_pos = Vector2(self.pos.value)
 
         # Pick new node if None OR reached
         if self.roam_node is None or ghost_pos.distance_to(self.roam_node) < 10:
@@ -304,15 +302,15 @@ class Ghost(ReverbObject):
         self.is_active = True
 
         # reset position (example: home)
-        self.pos.set([self.home_pos.x, self.home_pos.y])
+        self.pos.value = [self.home_pos.x, self.home_pos.y]
         self.rect.center = (int(self.home_pos.x), int(self.home_pos.y))
 
         # reset state
-        self.state.set("ROAM")
+        self.state.value = "ROAM"
         self.roam_node = None
 
     def client_update(self):
-        x, y = self.pos.get()
+        x, y = self.pos.value
         new_pos = Vector2(x, y)
 
         # =========================
