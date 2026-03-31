@@ -108,7 +108,7 @@ class GameRenderer:
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)
 
             for v in ReverbManager.get_all_ro_by_type(Vampire):
-                if v.current_room_key.get() in local_player.visible_room_keys.get():
+                if v.current_room_key.value in local_player.visible_room_keys.value:
 
                     self.camera.draw(self.screen, v.image, *v.rect.topleft)
 
