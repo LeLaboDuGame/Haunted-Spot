@@ -26,6 +26,7 @@ class Vampire(ReverbObject):
         self.hp = SyncVar(2)
 
         self.facing = SyncVar((0, 1))  # gameplay direction facing front
+        self.animator = None
         self.anim_facing = "front"  # animation direction
         self.is_moving = False
 
@@ -39,13 +40,13 @@ class Vampire(ReverbObject):
 
         self.image = pygame.Surface((26, 41))
         self.rect = pygame.Rect(
-            self.pos.get()[0],
-            self.pos.get()[1],
+            self.pos.value[0],
+            self.pos.value[1],
             VAMPIRE_WIDTH,
             VAMPIRE_HEIGHT
         )
 
-        self.old_pos = Vector2(self.pos.get())
+        self.old_pos = Vector2(self.pos.value)
 
         super().__init__(self.pos, self.current_room_key, self.visible_room_keys,
                          belonging_membership=belonging_membership)
@@ -65,8 +66,8 @@ class Vampire(ReverbObject):
         self.image = self.animator.get_current_frame()
         self.rect = self.image.get_rect()
         print(self.rect)
-        self.rect.x = self.pos.get()[0]
-        self.rect.y = self.pos.get()[1]
+        self.rect.x = self.pos.value[0]
+        self.rect.y = self.pos.value[1]
         self.update_client()
 
     def update_client(self):
@@ -81,9 +82,9 @@ class Vampire(ReverbObject):
 
             self.movements()
 
-            self.is_moving = Vector2(self.pos.get()) != self.old_pos
+            self.is_moving = Vector2(self.pos.value) != self.old_pos
 
-            changed_pos = Vector2(self.pos.get()) - self.old_pos
+            changed_pos = Vector2(self.pos.value) - self.old_pos
 
             # Update animation direction only when the character moves
             # (prevents resetting to a default direction when idle)
@@ -121,12 +122,12 @@ class Vampire(ReverbObject):
 
 
             self.update_rect()
-            self.old_pos = Vector2(self.pos.get())
+            self.old_pos = Vector2(self.pos.value)
 
             time.sleep(1 / FPS)
 
     def update_rect(self):
-        self.rect.topleft = self.pos.get()
+        self.rect.topleft = self.pos.value
 
     def attack(self):
         """
@@ -181,7 +182,7 @@ class Vampire(ReverbObject):
         ATTACK_WIDTH and ATTACK_HEIGHT in config.py
         """
 
-        dx, dy = self.facing.get()
+        dx, dy = self.facing.value
 
         cx = self.rect.centerx
         cy = self.rect.centery
@@ -248,7 +249,7 @@ class Vampire(ReverbObject):
         new_pos = actual_pos + movement
         self.rect.x = int(new_pos.x)
         # Get wall colliders rect
-        wall_colliders = ROOM_MANAGER.rooms.get(tuple(self.current_room_key.get())).get_colliders_rect(1)
+        wall_colliders = ROOM_MANAGER.rooms.get(tuple(self.current_room_key.value)).get_colliders_rect(1)
         for hit in wall_colliders:
             if self.rect.colliderect(hit):
                 if movement.x > 0:
@@ -277,11 +278,11 @@ class Vampire(ReverbObject):
         # Check if the player is in a door collider
         visible_room = []
         # Get all door colliders
-        doors_col: list[DoorCollider] = ROOM_MANAGER.rooms.get(tuple(self.current_room_key.get())).get_colliders(2)
+        doors_col: list[DoorCollider] = ROOM_MANAGER.rooms.get(tuple(self.current_room_key.value)).get_colliders(2)
         for door in doors_col:
             if self.rect.colliderect(door.get_world_rect()):
-                visible_room.append(door.get_neighbor_room_key(tuple(self.current_room_key.get())))
-        visible_room.append(tuple(self.current_room_key.get()))
+                visible_room.append(door.get_neighbor_room_key(tuple(self.current_room_key.value)))
+        visible_room.append(tuple(self.current_room_key.value))
         self.visible_room_keys.set(visible_room)
 
     def check_current_room(self):
@@ -311,7 +312,7 @@ class Vampire(ReverbObject):
 
             self.facing.set((dx, dy))
 
-        self.block_collisions(Vector2(self.pos.get()), Vector2(*changed_pos))
+        self.block_collisions(Vector2(self.pos.value), Vector2(*changed_pos))
         self.update_rect()
 
         self.check_current_room()
