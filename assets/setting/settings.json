@@ -1,1 +1,1 @@
-{"screen_size": [1920, 1080], "fullscreen": false, "key_binds": {"up": "z", "right": "d", "down": "s", "left": "q", "interact": "e"}, "default_pseudo": "Player"}
+{"screen_size": [1920, 1080], "fullscreen": false, "key_binds": {"up": "z", "right": "d", "down": "s", "left": "q", "interact": "e", "attack": "space"}, "default_pseudo": "Player"}

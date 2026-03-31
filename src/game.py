@@ -24,6 +24,8 @@ class Camera:
         self.height = height
         self.x = 0
         self.y = 0
+        self.blit_count = 0
+        self.init_time = pygame.time.get_ticks()
 
     def follow(self, target_x, target_y):
         self.x = target_x - self.width // 2
@@ -35,10 +37,19 @@ class Camera:
     def draw(self, screen, surface, x, y):
         screen_pos = self.world_to_screen(x, y)
         screen.blit(surface, screen_pos)
+        self.blit_count += 1
 
     def draw_rect(self, screen, color, rect):
         x, y = self.world_to_screen(rect.x, rect.y)
         pygame.draw.rect(screen, color, (x, y, rect.width, rect.height))
+
+    def get_mean_blit_count(self) -> float:
+        """
+        Get the mean blit count per second
+        :return: The mean blit count per second
+        """
+        current_time = pygame.time.get_ticks()
+        return self.blit_count / (current_time - self.init_time)
 
 
 class GameRenderer:
@@ -88,12 +99,12 @@ class GameRenderer:
         if local_player:
             self.camera.follow(local_player.rect.x, local_player.rect.y)
 
-            for visible_room in local_player.visible_room_keys.get():
+            for visible_room in local_player.visible_room_keys.value:
                 if visible_room:  # Check if the room is not None
                     room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
                     self.camera.draw(self.screen, room.scaled_surface, *room.position)
             for p in ReverbManager.get_all_ro_by_type(Player):
-                if p.current_room_key.get() in local_player.visible_room_keys.get():
+                if p.current_room_key.value in local_player.visible_room_keys.value:
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)
 
             for v in ReverbManager.get_all_ro_by_type(Vampire):
@@ -119,6 +130,7 @@ class GameRenderer:
             self.events()
             self.update()
             self.draw()
+            # print(f"Blit/sec: {self.camera.get_mean_blit_count()}") # Debug blit/sec
         self.running = False
 
     def game_over(self):
