@@ -15,14 +15,14 @@ class Vampire(ReverbObject):
     This class is a player object that will handle all player's functionalities
     """
 
-    def __init__(self, pos, current_room_key, visible_room_keys, belonging_membership: int = None):
+    def __init__(self, pos, current_room_key, belonging_membership: int = None):
         """
         :param pos: The initial position of the player
         :param current_room: The room where the player actually is
         """
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
-        self.visible_room_keys = SyncVar(visible_room_keys if visible_room_keys is not None else [(0, 0)])
+        self.visible_room_keys = SyncVar([current_room_key] if current_room_key is not None else [(0, 0)])
         self.hp = SyncVar(2)
 
         self.facing = SyncVar((0, 1))  # gameplay direction facing front
@@ -48,7 +48,9 @@ class Vampire(ReverbObject):
 
         self.old_pos = Vector2(self.pos.value)
 
-        super().__init__(self.pos, self.current_room_key, self.visible_room_keys,
+        super().__init__(init_args=[pos, current_room_key],
+                         sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
+                                    "visible_room_keys": self.visible_room_keys},
                          belonging_membership=belonging_membership)
 
     def on_init_from_client(self):
@@ -65,7 +67,6 @@ class Vampire(ReverbObject):
 
         self.image = self.animator.get_current_frame()
         self.rect = self.image.get_rect()
-        print(self.rect)
         self.rect.x = self.pos.value[0]
         self.rect.y = self.pos.value[1]
         self.update_client()
@@ -268,7 +269,7 @@ class Vampire(ReverbObject):
                     self.rect.top = hit.bottom
                 new_pos.y = self.rect.y
 
-        self.pos.set(tuple(new_pos))
+        self.pos.value = tuple(new_pos)
 
 
 
@@ -283,7 +284,7 @@ class Vampire(ReverbObject):
             if self.rect.colliderect(door.get_world_rect()):
                 visible_room.append(door.get_neighbor_room_key(tuple(self.current_room_key.value)))
         visible_room.append(tuple(self.current_room_key.value))
-        self.visible_room_keys.set(visible_room)
+        self.visible_room_keys.value = visible_room
 
     def check_current_room(self):
         for key, room in ROOM_MANAGER.rooms.items():
@@ -293,7 +294,7 @@ class Vampire(ReverbObject):
             # Get room rect at position room.position
             room_rect = room.room_rect
             if self.rect.colliderect(room_rect):
-                self.current_room_key.set(key)
+                self.current_room_key.value = key
                 return
 
 
@@ -310,7 +311,7 @@ class Vampire(ReverbObject):
             dx = round(direction.x)
             dy = round(direction.y)
 
-            self.facing.set((dx, dy))
+            self.facing.value = (dx, dy)
 
         self.block_collisions(Vector2(self.pos.value), Vector2(*changed_pos))
         self.update_rect()
@@ -361,6 +362,6 @@ class Vampire(ReverbObject):
                 dy = 0 if changed_pos.y == 0 else (1 if changed_pos.y > 0 else -1)
 
                 # update facing locally for animation
-                self.facing.set((dx, dy))
+                self.facing.value = (dx, dy)
 
                 self.compute_server(self.on_movement, tuple(changed_pos))

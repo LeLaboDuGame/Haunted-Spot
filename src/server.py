@@ -10,6 +10,7 @@ from pyreverb.reverb_kernel import server_event_registry, Server
 
 from src.config import *
 from src.entities.player import Player
+from src.entities.vampire import Vampire
 from src.room import ROOM_MANAGER, load_room_manager
 
 TICK_RATE = 60
@@ -271,10 +272,19 @@ def on_game_start():
         TILESIZE * 3.0) * 2  # Giving random positions 100 after the top left corner is fine, we'll
     spawn_y = int(first_room.position.y) + int(TILESIZE * 3.0) * 2  # handle this later, I know how.
 
-    for clt in ReverbManager.REVERB_CONNECTION.clients.keys():
-        player_to_load = Player(pos=[spawn_x, spawn_y], current_room_key=init_room,
-                                belonging_membership=clt[1])
-        ReverbManager.add_new_reverb_object(player_to_load)
+    for i, clt in enumerate(ReverbManager.REVERB_CONNECTION.clients.keys()):
+        if i == 0:
+            player_to_load = Player(pos=[spawn_x, spawn_y], current_room_key=init_room,
+                                    belonging_membership=clt[1])
+            ReverbManager.add_new_reverb_object(player_to_load)
+        if i == 1:
+            vampire_to_load =Vampire(pos=[spawn_x, spawn_y], current_room_key=init_room,
+                                    belonging_membership=clt[1])
+            ReverbManager.add_new_reverb_object(vampire_to_load)
+        else :
+            player_to_load = Player(pos=[spawn_x, spawn_y], current_room_key=init_room,
+                                    belonging_membership=clt[1])
+            ReverbManager.add_new_reverb_object(player_to_load)
 
     print_server_game("Game init!")
 
