@@ -23,7 +23,7 @@ class Vampire(ReverbObject):
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
         self.visible_room_keys = SyncVar([current_room_key] if current_room_key is not None else [(0, 0)])
-        self.hp = SyncVar(2)
+
 
         self.facing = SyncVar((0, 1))  # gameplay direction facing front
         self.animator = None
@@ -50,7 +50,7 @@ class Vampire(ReverbObject):
 
         super().__init__(init_args=[pos, current_room_key],
                          sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
-                                    "visible_room_keys": self.visible_room_keys},
+                                    "visible_room_keys": self.visible_room_keys, "facing": self.facing},
                          belonging_membership=belonging_membership)
 
     def on_init_from_client(self):
@@ -308,8 +308,8 @@ class Vampire(ReverbObject):
 
         if movement.length() != 0:
             direction = movement.normalize()
-            dx = round(direction.x)
-            dy = round(direction.y)
+            dx = 1 if direction.x > 0 else (-1 if direction.x < 0 else 0)
+            dy = 1 if direction.y > 0 else (-1 if direction.y < 0 else 0)
 
             self.facing.value = (dx, dy)
 
