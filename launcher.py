@@ -25,12 +25,45 @@ COLOR_STYLE_BTN_WITH_BG = ("white", "#000a28", "lightgrey", (62, 92, 118, 255), 
 - bg_click_color: The bg color when the mouse click the btn"""
 
 FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
+MAX_GAMERTAG_LENGTH = 10
+PLAYER_SLOT_SPACING = 210
+ARROW_BUTTON_SIZE = (54, 40)
+ARROW_CENTER_OFFSET_X = 104
+ARROW_CENTER_OFFSET_Y = -10
+CHARACTER_OPTIONS = (
+    ("annie", "Annie", "assets/textures/ui/annie-char.png"),
+    ("danzo", "Danzo", "assets/textures/ui/danzo-char.png"),
+    ("felix", "Felix", "assets/textures/ui/felix-char.png"),
+    ("fiora", "Fiora", "assets/textures/ui/fiora-char.png"),
+    ("vampire", "Vampire", "assets/textures/ui/vampire-char.png"),
+)
 
 pygame.init()  # init pygame
 pygame.display.set_caption("Haunted Spot: Launcher")  # set the title
 pygame.display.set_icon(pygame.image.load("assets/textures/icons/launcher_logo.ico"))
 
 PORT = 25565
+
+
+def build_triangle_arrow_surface(size: tuple[int, int], direction: str, color=(235, 242, 250)) -> pygame.Surface:
+    surface = pygame.Surface(size, SRCALPHA)
+    width, height = size
+    margin_x = int(width * 0.30)
+    margin_y = int(height * 0.24)
+    if direction == "left":
+        points = [
+            (width - margin_x, margin_y),
+            (margin_x, height // 2),
+            (width - margin_x, height - margin_y),
+        ]
+    else:
+        points = [
+            (margin_x, margin_y),
+            (width - margin_x, height // 2),
+            (margin_x, height - margin_y),
+        ]
+    pygame.draw.polygon(surface, color, points)
+    return surface
 
 
 def try_to_connect(clt: Client, try_before_timeout: int = 5):
@@ -184,10 +217,12 @@ class CreditMenu(Menu):
                             "- Marin Parent for his help on the web design and the web programming.\n"
                             "And most of all for his precious help during the entire project.\n"
                             "(Adrien: \"You are my \"Caliste\" of the Web!\")\n"
+                            "(Julien : boosted platinum on thefinals!)\n"
                             "- Julien Allane-Allion for his wonderful work on the music, the FX and the narration.\n"
                             "(And the ghost but if we cite everything it will be too long...)\n"
                             "(Adrien: \"Nice musics! (and good midlaner (not when you engage with 10hp))\")\n"
                             "- Adrien Dumontet for PyReverb and for successfully completing the game programming\n"
+                            "(Julien : Nice work ! but if you whiff again like your nami i'll come bury you alive)\n"
                             "\n"
                             "# Networks and Links:\n\n"
                             "Adrien Dumontet (Labo):\n"
@@ -263,158 +298,269 @@ class QuitMenu(Menu):
 class JoinMenu(Menu):
     def __init__(self, manager, rect: pygame.Rect):
         super().__init__(manager)
+        # Core visual/theme configuration for the Join subpage.
         self.rect = rect
+        self.join_panel_shadow = (0, 0, 0)
+        self.join_panel_border = (255, 255, 255)
+        self.join_text_color = "white"
+        self.join_ui_font_size = 44
+        self.blank_button_image = pygame.image.load("assets/textures/play_menu_buttons/blank.bt.png").convert_alpha()
+        self.players_pseudos = []
+        self.player_name_texts = []
+        self.player_character_buttons = pygame.sprite.Group()
+        self.player_select_buttons = pygame.sprite.Group()
+        self.player_character_indices = {}
+        self.local_character_preview_indices = {}
+        self.character_label_texts = []
 
-        upper_anchor = UIAnchor(Vector2(self.rect.center) - (0, 300))
+        self.join_menu_video = Video("assets/videos/play-menu-background-video.mp4")
+        self.join_menu_video_rect = self.join_menu_video.image.get_rect()
 
-        self.title_text = UIText("Haunted Spot", FONT_PATH, 60, upper_anchor.actual, align="center",
-                                 anchor="center", color=(120, 6, 6))
+        upper_anchor = UIAnchor(Vector2(self.rect.center) - (0, 275))
 
-        # LABELS
-        upper_anchor.next_low_pos(75)
-        self.label_ip_text = UIText("Enter IP:", FONT_PATH, 40, upper_anchor.next_left_pos(160),
-                                    align="center", color="white", anchor="midleft")
+        self.title_text = UIText("0/5 players", FONT_PATH, 60, upper_anchor.actual, align="center",
+                                 anchor="center", color=self.join_text_color)
 
-        self.label_pseudo_text = UIText("Enter pseudo:", FONT_PATH, 40, upper_anchor.actual,
-                                        align="center", color="white")
+        # Labels and anchor positions used by editable fields/buttons.
+        upper_anchor.next_low_pos(55)
+        pseudo_input_pos = Vector2(upper_anchor.actual)
+        self.label_ip_text = UIText("Enter IP:", FONT_PATH, self.join_ui_font_size,
+                                    pseudo_input_pos - Vector2(330, 0),
+                                    align="center", color=self.join_text_color, anchor="midleft")
 
-        # INPUT-FIELDS
-        self.ip_input_field = UIInputField(FONT_PATH, 40, upper_anchor.go_bottom_reset(50), (300, 50),
+        # Input fields: IP field (connection target) + pseudo field (player name).
+        self.ip_input_bg_image = scale_surface_9_slice(self.blank_button_image, (320, 56))
+        self.pseudo_input_bg_image = scale_surface_9_slice(self.blank_button_image, (320, 56))
+
+        self.ip_input_field = UIInputField(FONT_PATH, self.join_ui_font_size, pseudo_input_pos + Vector2(0, 44),
+                                           (320, 56),
                                            default_text="localhost", bg_text="Enter the IP...",
-                                           confirmation_callback=self.on_change_pseudo)
+                                           text_color=self.join_text_color, bg_color=(0, 0, 0, 0),
+                                           bg_text_color=(163, 181, 205), border_color=(0, 0, 0, 0),
+                                           confirmation_callback=self.on_change_pseudo,
+                                           cursor_color="white", cursor_width=3)
 
-        self.pseudo_input_field = UIInputField(FONT_PATH, 40, upper_anchor.actual, (300, 50),
-                                               bg_text="Enter your pseudo...")
+        self.pseudo_input_field = UIInputField(FONT_PATH, self.join_ui_font_size, pseudo_input_pos, (320, 56),
+                                               bg_text="Enter your pseudo...", text_color=self.join_text_color,
+                                               bg_color=(0, 0, 0, 0), bg_text_color=(163, 181, 205),
+                                               border_color=(0, 0, 0, 0), max_length=MAX_GAMERTAG_LENGTH,
+                                               cursor_at_end=True, cursor_color="white", cursor_width=3,
+                                               confirmation_callback=self.on_change_pseudo)
 
-        # BTN
-        self.change_pseudo_btn = UIButton(upper_anchor.next_left_pos(210), (100, 50), "Set", FONT_PATH, 50,
-                                          *COLOR_STYLE_BTN_WITH_BG,
-                                          callback_pressed=self.on_change_pseudo, anchor="midright")
+        # "Set" button to submit pseudo changes while connected.
+        self.change_pseudo_btn = UIButton(pseudo_input_pos - Vector2(230, 0), (120, 56), "Set", FONT_PATH,
+                                          self.join_ui_font_size, *self._build_join_button_style(120, 56),
+                                          callback_pressed=self.on_change_pseudo, text_align="center")
+        lobby_row_top = pseudo_input_pos + Vector2(0, 48)
+        self.player_slots_rect = pygame.Rect(0, 0, 1100, 250)
+        self.player_slots_rect.midtop = (self.rect.centerx, int(lobby_row_top.y))
+        self.player_name_y = self.player_slots_rect.top - 4
 
-        # PLAYERS LIST
-        self.players_pseudo_text = UIText("", FONT_PATH, 40,
-                                          upper_anchor.go_bottom_reset(30),
-                                          align="center", color="white", anchor="midtop", line_spacing=1)
+        self.character_images = {
+            character_id: pygame.transform.scale(pygame.image.load(image_path).convert_alpha(), (78, 78))
+            for character_id, _, image_path in CHARACTER_OPTIONS
+        }
+        self.character_frame_image = scale_surface_9_slice(self.blank_button_image, (140, 140))
+        self.slot_panel_size = Vector2(180, 160)
 
-        # ERROR STATUS TEXT
+        # Alert box used for temporary Join messages (errors, connecting, connected).
+        self.join_alert_box_rect = pygame.Rect(0, 0, 420, 64)
+        self.join_alert_box_rect.midbottom = (self.rect.centerx, self.rect.bottom - 36)
+        self.connecting_status_text = UIText(
+            "",
+            "assets/fonts/KiwiSoda.ttf",
+            22,
+            self.join_alert_box_rect.center,
+            align="center",
+            color=(225, 235, 248),
+            max_width=self.join_alert_box_rect.width - 24,
+            anchor="center"
+        )
 
-        self.connecting_status_text = UIText("", FONT_PATH, 40, upper_anchor.next_low_pos(300), align="left",
-                                             color="yellow", anchor="center")
+        bottom_anchor = UIAnchor(Vector2(self.rect.center) + (0, 270))
 
-        bottom_anchor = UIAnchor(Vector2(self.rect.center) + (0, 300))
-
-        # BTN
+        # Main page actions: Go Back / Connect.
         self.btn_groups = pygame.sprite.Group()
 
         self.btn_groups.add(
-            UIButton(bottom_anchor.actual, (200, 75), "Go Back", FONT_PATH, 50, *COLOR_STYLE_BTN,
-                     callback_pressed=self.manager.quit_menu))  # Quit btn
+            UIButton(bottom_anchor.actual, (220, 56), "Go Back", FONT_PATH, self.join_ui_font_size,
+                     *self._build_join_button_style(220, 56), callback_pressed=self.manager.quit_menu,
+                     text_align="center"))  # Quit btn
 
-        self.connection_btn = UIButton(bottom_anchor.next_high_pos(80), (200, 50), "Connect", FONT_PATH, 50,
-                                       *COLOR_STYLE_BTN,
-                                       callback_pressed=self.on_connect_btn)
+        self.connection_btn = UIButton(bottom_anchor.next_high_pos(70), (220, 56), "Connect", FONT_PATH,
+                                       self.join_ui_font_size, *self._build_join_button_style(220, 56),
+                                       callback_pressed=self.on_connect_btn, text_align="center")
         self.btn_groups.add(self.connection_btn)
 
         self.client: Client = Client(port=PORT)
+        self.is_lobby_joined = False
+        self.awaiting_join_response = False
 
     def on_time_out(self, clt):
+        # Network timeout: unlock connect flow and show temporary error.
+        self.awaiting_join_response = False
         self.connecting_status_text.set_text_and_color("Connection TimeOut: Timeout ! Please try later...", "red")
         self.connecting_status_text.set_reset_time(5)
         self.btn_groups.remove(self.change_pseudo_btn)
 
     def on_connection_unreachable(self, clt):
+        # Host unreachable: keep the user on Join page with a visible error.
+        self.awaiting_join_response = False
         self.connecting_status_text.set_text_and_color("Server Unreachable: The server wasn't found!", "red")
         self.connecting_status_text.set_reset_time(5)
         self.btn_groups.remove(self.change_pseudo_btn)
 
     def on_ip_not_found(self, clt):
+        # Invalid host/IP resolution feedback.
+        self.awaiting_join_response = False
         self.connecting_status_text.set_text_and_color("IP Not Found: It seems that you type the wrong IP (hihihi)",
                                                        "red")
         self.connecting_status_text.set_reset_time(5)
         self.btn_groups.remove(self.change_pseudo_btn)
 
     def on_room_error(self, clt: socket.socket, error: str):
-        self.connecting_status_text.set_text(error)
+        # Generic server-side room error (shown in red alert box).
+        self.connecting_status_text.set_text_and_color(error, (240, 95, 95))
         self.connecting_status_text.set_reset_time(5)
+        self.awaiting_join_response = False
 
     def on_players_pseudo_update(self, clt: socket.socket, pseudos: list[str]):
-        self.players_pseudo_text.set_text(
-            str(list((f"- {p}\n" for p in pseudos))).replace("['", "")
-            .replace("', '", "").replace("']", "").replace("\\n", "\n"))
+        # First successful lobby update = player is accepted into the lobby.
+        if not self.is_lobby_joined:
+            self.is_lobby_joined = True
+            self.awaiting_join_response = False
+            self.connection_btn.text.set_text("Disconnect")
+            self.connection_btn.callback_pressed = self.on_disconnect_btn
+            self.btn_groups.add(self.change_pseudo_btn)
+            self.connecting_status_text.set_text_and_color("CONNECTED!", self.join_text_color)
+            self.connecting_status_text.set_reset_time(5)
+        self.players_pseudos = pseudos
+        self._update_title_text()
+        self._sync_local_preview_state()
+        self._rebuild_player_name_texts()
+        self._rebuild_player_character_buttons()
+        self._rebuild_player_select_buttons()
+
+    def on_player_character_update(self, clt: socket.socket, player_character_indices: dict[str, int]):
+        # Keep local character-state mirror in sync with server broadcasts.
+        self.player_character_indices = {
+            pseudo: int(index) % len(CHARACTER_OPTIONS)
+            for pseudo, index in player_character_indices.items()
+            if pseudo in self.players_pseudos
+        }
+        self._sync_local_preview_state()
+        self._rebuild_player_name_texts()
+        self._rebuild_character_label_texts()
+        self._rebuild_player_character_buttons()
+        self._rebuild_player_select_buttons()
 
     def on_player_default_pseudo(self, clt: socket.socket, pseudo: str):
+        # Server assigns a default pseudo; this also confirms lobby admission.
         Launcher.print_launcher(f"Default pseudo: {pseudo}")
-        self.pseudo_input_field.text = pseudo
+        self.pseudo_input_field.text = pseudo[:MAX_GAMERTAG_LENGTH]
+        if not self.is_lobby_joined:
+            self.is_lobby_joined = True
+            self.awaiting_join_response = False
+            self.connection_btn.text.set_text("Disconnect")
+            self.connection_btn.callback_pressed = self.on_disconnect_btn
+            self.btn_groups.add(self.change_pseudo_btn)
+            self.connecting_status_text.set_text_and_color("CONNECTED!", self.join_text_color)
+            self.connecting_status_text.set_reset_time(5)
 
     def on_quit_btn(self):
+        # Leave this subpage and reset connection state.
         self.on_disconnect_btn()
         self.connecting_status_text.set_text("")
         self.manager.quit_menu()
 
     def on_server_stop(self, clt: socket.socket):
+        # If server stops, force local disconnect cleanup.
         self.on_disconnect_btn()
 
     def on_change_pseudo(self):
-        self.client.send("change_pseudo", self.pseudo_input_field.text)
+        # Same behavior as Set button and Enter key in pseudo input.
+        if self.client.is_connected:
+            self.client.send("change_pseudo", self.pseudo_input_field.text)
 
     def on_connected(self, clt):
-        self.connecting_status_text.set_text_and_color("CONNECTED!", "green")
-        self.connecting_status_text.set_reset_time(5)
+        # TCP connection established: request lobby admission explicitly.
         self.client.send("joining_lobby")
-        self.connection_btn.text.set_text("Disconnect")
-        self.connection_btn.callback_pressed = self.on_disconnect_btn
-        self.btn_groups.add(self.change_pseudo_btn)
         ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
         ReverbManager.REVERB_CONNECTION = self.client
 
     def on_connect_btn(self):
-        self.connecting_status_text.set_text_and_color("Connecting...", "yellow")
-
+        # Prevent duplicate connect attempts while waiting for server answer.
+        if self.awaiting_join_response or self.is_lobby_joined:
+            return
+        self.connecting_status_text.set_text_and_color("Connecting...", self.join_text_color)
+        self.connecting_status_text.set_reset_time(-1)
+        self.awaiting_join_response = True
         self.client.ip = self.ip_input_field.text
         self.client.connect()
 
     def on_disconnect_btn(self):
+        # Full local reset of Join state + network references.
+        self.awaiting_join_response = False
+        self.is_lobby_joined = False
         if self.client.is_connected:
             self.client.disconnect()
         self.connection_btn.text.set_text("Connect")
         self.connection_btn.callback_pressed = self.on_connect_btn
-        self.btn_groups.remove(self.change_pseudo_btn)
+        if self.change_pseudo_btn in self.btn_groups:
+            self.btn_groups.remove(self.change_pseudo_btn)
+        self.player_character_indices = {}
+        self.local_character_preview_indices = {}
+        self.character_label_texts = []
+        self.player_select_buttons.empty()
 
         ReverbManager.REVERB_SIDE = None
         ReverbManager.REVERB_CONNECTION = None
 
     def handle_event(self, event):
+        # Route events to common buttons and context-dependent input field.
         super().handle_event(event)
 
         self.btn_groups.update(event)
-        if not self.client.is_connected:
+        self.player_character_buttons.update(event)
+        self.player_select_buttons.update(event)
+        if not self.is_lobby_joined:
             self.ip_input_field.update(event)
         else:
             self.pseudo_input_field.update(event)
 
     def draw(self, surface: pygame.Surface):
-        surface.fill("black")
-
-        self.title_text.draw(surface)
+        # Draw either pre-join screen (IP) or lobby screen (players/characters).
+        surface.blit(self.join_menu_video.image, self.join_menu_video_rect)
+        if self.is_lobby_joined:
+            self.title_text.draw(surface)
         self.btn_groups.draw(surface)
 
-        if not self.client.is_connected:
+        if not self.is_lobby_joined:
+            surface.blit(self.ip_input_bg_image, self.ip_input_field.rect)
             self.ip_input_field.draw(surface)
-            self.label_ip_text.draw(surface)
         else:
-            self.label_pseudo_text.draw(surface)
+            self._draw_player_slots(surface)
+            surface.blit(self.pseudo_input_bg_image, self.pseudo_input_field.rect)
+            self.player_character_buttons.draw(surface)
+            self.player_select_buttons.draw(surface)
             self.pseudo_input_field.draw(surface)
-            self.players_pseudo_text.draw(surface)
 
-        self.connecting_status_text.draw(surface)
+        if self.connecting_status_text.text.strip():
+            pygame.draw.rect(surface, (10, 18, 34, 230), self.join_alert_box_rect, border_radius=10)
+            pygame.draw.rect(surface, (150, 165, 188), self.join_alert_box_rect, width=2, border_radius=10)
+            self.connecting_status_text.rect.center = self.join_alert_box_rect.center
+            self.connecting_status_text.draw(surface)
 
     def on_opening(self):
+        # Register Join-specific client events.
+        self.join_menu_video.play()
         ReverbManager.IS_HOST = False
 
         # Add the event to the registry
         client_event_registry.add_event(self.on_room_error, "room_error")
         client_event_registry.add_event(self.on_players_pseudo_update, "update_players_pseudo")
         client_event_registry.add_event(self.on_player_default_pseudo, "give_default_pseudo")
+        client_event_registry.add_event(self.on_player_character_update, "update_player_characters")
         client_event_registry.add_event(self.on_server_stop, "server_stop")
         client_event_registry.add_event(self.on_ip_not_found, "ip_not_found")
         client_event_registry.add_event(self.on_connection_unreachable, "connection_refused")
@@ -422,10 +568,23 @@ class JoinMenu(Menu):
         client_event_registry.add_event(self.on_disconnect_btn, "disconnect")
 
     def on_quitting(self):
+        # Unregister events and reset all local Join caches.
+        self.join_menu_video.stop()
+        self.awaiting_join_response = False
+        self.is_lobby_joined = False
+        self.players_pseudos = []
+        self._update_title_text()
+        self.player_name_texts = []
+        self.player_character_buttons.empty()
+        self.player_select_buttons.empty()
+        self.player_character_indices = {}
+        self.local_character_preview_indices = {}
+        self.character_label_texts = []
         # Add the event to the registry
         client_event_registry.remove_event(self.on_room_error)
         client_event_registry.remove_event(self.on_players_pseudo_update)
         client_event_registry.remove_event(self.on_player_default_pseudo)
+        client_event_registry.remove_event(self.on_player_character_update)
         client_event_registry.remove_event(self.on_server_stop)
         client_event_registry.remove_event(self.on_ip_not_found)
         client_event_registry.remove_event(self.on_time_out)
@@ -433,99 +592,630 @@ class JoinMenu(Menu):
         client_event_registry.remove_event(self.on_connected)
         client_event_registry.remove_event(self.on_disconnect_btn)
 
+    def _build_join_button_style(self, width: int, height: int):
+        # Shared visual style for Join subpage buttons.
+        default_surface = scale_surface_9_slice(self.blank_button_image, (width, height))
+        hover_surface = default_surface.copy()
+        click_surface = default_surface.copy()
+        hover_surface.fill((24, 36, 58, 40), special_flags=pygame.BLEND_RGBA_ADD)
+        click_surface.fill((0, 0, 0, 55), special_flags=pygame.BLEND_RGBA_SUB)
+        return ("white", default_surface, "white", hover_surface, "white", click_surface)
+
+    def _build_select_button_style(self, width: int, height: int):
+        return self._build_join_button_style(width, height)
+
+    def _update_title_text(self):
+        # Lobby occupancy title.
+        self.title_text.set_text(f"{len(self.players_pseudos)}/5 players")
+
+    def _rebuild_player_name_texts(self):
+        self.player_name_texts = []
+        for player_name, slot_center in zip(self.players_pseudos, self._get_player_slot_centers()):
+            self.player_name_texts.append(
+                UIText(player_name[:MAX_GAMERTAG_LENGTH], FONT_PATH, 24,
+                       (slot_center.x, slot_center.y - 76),
+                       max_width=int(PLAYER_SLOT_SPACING - 20),
+                       align="center", color=self.join_text_color, anchor="midbottom")
+            )
+        self._rebuild_character_label_texts()
+
+    def _rebuild_character_label_texts(self):
+        self.character_label_texts = []
+        for player_name, slot_center in zip(self.players_pseudos, self._get_player_slot_centers()):
+            self.character_label_texts.append(
+                UIText("", FONT_PATH, self.join_ui_font_size, (slot_center.x, slot_center.y + 72),
+                       align="center", color=(220, 230, 245), anchor="midtop")
+            )
+
+    def _is_local_player(self, pseudo: str) -> bool:
+        return self.client.is_connected and pseudo == self.pseudo_input_field.text
+
+    def _sync_local_preview_state(self):
+        # Ensure local player has a preview index even before final selection.
+        local_pseudo = self.pseudo_input_field.text
+        if local_pseudo in self.players_pseudos and local_pseudo not in self.local_character_preview_indices:
+            self.local_character_preview_indices[local_pseudo] = self.player_character_indices.get(local_pseudo, 0)
+
+    def _get_display_character_index(self, pseudo: str) -> int | None:
+        if self._is_local_player(pseudo):
+            return self.local_character_preview_indices.get(pseudo, self.player_character_indices.get(pseudo))
+        return self.player_character_indices.get(pseudo)
+
+    def _has_selected_character(self, pseudo: str) -> bool:
+        return pseudo in self.player_character_indices
+
+    def _is_character_taken_by_other(self, pseudo: str) -> bool:
+        character_index = self._get_display_character_index(pseudo)
+        if character_index is None:
+            return False
+        for other_pseudo, other_character_index in self.player_character_indices.items():
+            if other_pseudo != pseudo and other_character_index == character_index:
+                return True
+        return False
+
+    def _should_draw_selected_overlay(self, pseudo: str) -> bool:
+        return self._is_local_player(pseudo) and not self._has_selected_character(pseudo) \
+            and self._is_character_taken_by_other(pseudo)
+
+    def _draw_selected_overlay(self, surface: pygame.Surface, rect: pygame.Rect):
+        # Draw cross marker when local preview conflicts with taken character.
+        inset = 18
+        start_a = (rect.left + inset, rect.top + inset)
+        end_a = (rect.right - inset, rect.bottom - inset)
+        start_b = (rect.right - inset, rect.top + inset)
+        end_b = (rect.left + inset, rect.bottom - inset)
+        pygame.draw.line(surface, (245, 245, 245), start_a, end_a, 10)
+        pygame.draw.line(surface, (245, 245, 245), start_b, end_b, 10)
+
+    def _rebuild_player_character_buttons(self):
+        # Build triangle left/right arrows around local player's character frame.
+        self.player_character_buttons.empty()
+        left_arrow_surface = build_triangle_arrow_surface(ARROW_BUTTON_SIZE, "left")
+        right_arrow_surface = build_triangle_arrow_surface(ARROW_BUTTON_SIZE, "right")
+
+        for player_name, slot_center in zip(self.players_pseudos, self._get_player_slot_centers()):
+            if not self._is_local_player(player_name):
+                continue
+            if self._has_selected_character(player_name):
+                continue
+            self.player_character_buttons.add(
+                UIButton((slot_center.x - ARROW_CENTER_OFFSET_X, slot_center.y + ARROW_CENTER_OFFSET_Y),
+                         ARROW_BUTTON_SIZE, left_arrow_surface,
+                         bg_color=(0, 0, 0, 0), bg_hover_color=(30, 60, 100, 45), bg_click_color=(140, 170, 210),
+                         callback_pressed=self.on_player_character_arrow_btn,
+                         callback_args=[player_name, -1], text_align="center")
+            )
+            self.player_character_buttons.add(
+                UIButton((slot_center.x + ARROW_CENTER_OFFSET_X, slot_center.y + ARROW_CENTER_OFFSET_Y),
+                         ARROW_BUTTON_SIZE, right_arrow_surface,
+                         bg_color=(0, 0, 0, 0), bg_hover_color=(30, 60, 100, 45), bg_click_color=(140, 170, 210),
+                         callback_pressed=self.on_player_character_arrow_btn,
+                         callback_args=[player_name, 1], text_align="center")
+            )
+
+    def _rebuild_player_select_buttons(self):
+        # Build Select/Unselect button for local player only.
+        self.player_select_buttons.empty()
+
+        for player_name, slot_center in zip(self.players_pseudos, self._get_player_slot_centers()):
+            if not self._is_local_player(player_name):
+                continue
+            if self._is_character_taken_by_other(player_name) and not self._has_selected_character(player_name):
+                continue
+            button_label = "Unselect" if self._has_selected_character(player_name) else "Select"
+            callback = self.on_unselect_character_btn if self._has_selected_character(player_name) else self.on_select_character_btn
+            self.player_select_buttons.add(
+                UIButton((slot_center.x, slot_center.y + 112), (170, 56), button_label, FONT_PATH,
+                         self.join_ui_font_size, *self._build_select_button_style(170, 56),
+                         callback_pressed=callback, callback_args=[player_name], text_align="center")
+            )
+
+    def _get_player_slot_centers(self) -> list[Vector2]:
+        # Fixed spacing layout to prevent slot compression when player count grows.
+        player_count = len(self.players_pseudos)
+        if player_count == 0:
+            return []
+
+        slot_y = self.player_slots_rect.top + 120
+        slot_spacing = PLAYER_SLOT_SPACING
+        first_center_x = self.rect.centerx - (slot_spacing * (player_count - 1) / 2)
+        return [
+            Vector2(first_center_x + slot_spacing * index, slot_y)
+            for index in range(player_count)
+        ]
+
+    def _draw_player_slots(self, surface: pygame.Surface):
+        # Draw each player slot: frame, image/question mark, character label and pseudo.
+        if not self.players_pseudos:
+            waiting_text = UIText("Waiting for players...", FONT_PATH, 42, self.player_slots_rect.center,
+                                  align="center", color=self.join_text_color, anchor="center")
+            waiting_text.draw(surface)
+            return
+
+        for player_name, slot_center in zip(
+                self.players_pseudos,
+                self._get_player_slot_centers()
+        ):
+            panel_rect = pygame.Rect(0, 0, int(self.slot_panel_size.x), int(self.slot_panel_size.y))
+            panel_rect.center = (int(slot_center.x), int(slot_center.y))
+
+            character_frame_rect = self.character_frame_image.get_rect(midtop=(panel_rect.centerx, panel_rect.top + 6))
+            surface.blit(self.character_frame_image, character_frame_rect)
+            character_index = self._get_display_character_index(player_name)
+            if character_index is None:
+                question_mark = UIText("?", FONT_PATH, 64, Vector2(character_frame_rect.center) + Vector2(0, 4),
+                                       align="center", color=(235, 240, 248), anchor="center")
+                question_mark.draw(surface)
+            else:
+                character_id = CHARACTER_OPTIONS[character_index][0]
+                character_rect = self.character_images[character_id].get_rect(
+                    center=(character_frame_rect.centerx, character_frame_rect.centery + 10)
+                )
+                surface.blit(self.character_images[character_id], character_rect)
+                if self._should_draw_selected_overlay(player_name):
+                    self._draw_selected_overlay(surface, character_frame_rect)
+            character_name = "Not selected" if character_index is None else CHARACTER_OPTIONS[character_index][1]
+            character_name_text = UIText(character_name, FONT_PATH, 22,
+                                         (character_frame_rect.centerx, character_frame_rect.top + 8),
+                                         max_width=character_frame_rect.width - 12,
+                                         align="center", color=(220, 230, 245), anchor="midtop")
+            character_name_text.draw(surface)
+            name_text = UIText(player_name[:MAX_GAMERTAG_LENGTH], FONT_PATH, 24,
+                               (slot_center.x, slot_center.y - 76),
+                               max_width=int(PLAYER_SLOT_SPACING - 20),
+                               align="center", color=self.join_text_color, anchor="midbottom")
+            name_text.draw(surface)
+
+    def on_player_character_arrow_btn(self, pseudo: str, direction: int):
+        if not self._is_local_player(pseudo):
+            return
+        next_index = (self.local_character_preview_indices.get(pseudo, self.player_character_indices.get(pseudo, 0))
+                      + direction) % len(CHARACTER_OPTIONS)
+        self.local_character_preview_indices[pseudo] = next_index
+        self._rebuild_player_name_texts()
+        self._rebuild_character_label_texts()
+        self._rebuild_player_select_buttons()
+
+    def on_select_character_btn(self, pseudo: str):
+        if not self._is_local_player(pseudo) or not self.client.is_connected:
+            return
+        selected_index = self.local_character_preview_indices.get(pseudo, self.player_character_indices.get(pseudo, 0))
+        self.client.send("set_character_selection", selected_index)
+
+    def on_unselect_character_btn(self, pseudo: str):
+        if not self._is_local_player(pseudo) or not self.client.is_connected:
+            return
+        self.client.send("clear_character_selection")
+
 
 class HostMenu(Menu):
     def __init__(self, manager, rect: pygame.Rect, timeout=5):
         super().__init__(manager)
+        # Core visual/theme configuration for the Host subpage.
 
         self.timeout = timeout
+        self.host_panel_shadow = (0, 0, 0)
+        self.host_panel_border = (255, 255, 255)
+        self.host_text_color = "white"
+        self.host_ui_font_size = 44
+        self.blank_button_image = pygame.image.load("assets/textures/play_menu_buttons/blank.bt.png").convert_alpha()
 
         self.rect = rect
         self.btn_groups = pygame.sprite.Group()
+        self.players_pseudos = []
+        self.player_name_texts = []
+        self.player_select_buttons = pygame.sprite.Group()
+        self.player_character_buttons = pygame.sprite.Group()
+        self.player_character_indices = {}
+        self.local_character_preview_indices = {}
+        self.character_label_texts = []
 
-        upper_anchor = UIAnchor(Vector2(self.rect.center) - (0, 300))
+        self.host_menu_video = Video("assets/videos/play-menu-background-video.mp4")
+        self.host_menu_video_rect = self.host_menu_video.image.get_rect()
 
-        self.title_text = UIText("Haunted Spot", FONT_PATH, 60, upper_anchor.actual, align="center",
-                                 anchor="center", color=(120, 6, 6))
+        upper_anchor = UIAnchor(Vector2(self.rect.center) - (0, 275))
 
-        # LABELS
-        upper_anchor.next_low_pos(75)
+        self.title_text = UIText("0/5 players", FONT_PATH, 60, upper_anchor.actual, align="center",
+                                 anchor="center", color=self.host_text_color)
 
-        self.label_pseudo_text = UIText("Enter pseudo:", FONT_PATH, 40, upper_anchor.actual,
-                                        align="center", color="white")
+        # Labels and editable pseudo field for host identity.
+        upper_anchor.next_low_pos(55)
+
+        self.label_pseudo_text = UIText("Enter pseudo:", FONT_PATH, self.host_ui_font_size, upper_anchor.actual,
+                                        align="center", color=self.host_text_color)
 
         # INPUT-FIELDS
-        self.pseudo_input_field = UIInputField(FONT_PATH, 40, upper_anchor.actual, (300, 50),
-                                               bg_text="Enter your pseudo...")
+        self.pseudo_input_field = UIInputField(FONT_PATH, self.host_ui_font_size, upper_anchor.actual, (320, 56),
+                                               bg_text="Enter your pseudo...", text_color=self.host_text_color,
+                                               bg_color=(0, 0, 0, 0), bg_text_color=(163, 181, 205),
+                                               border_color=(0, 0, 0, 0), max_length=MAX_GAMERTAG_LENGTH,
+                                               cursor_at_end=True, confirmation_callback=self.on_change_pseudo)
 
-        # BTN
-        self.change_pseudo_btn = UIButton(upper_anchor.next_left_pos(210), (100, 50), "Set", FONT_PATH, 50,
-                                          *COLOR_STYLE_BTN_WITH_BG,
-                                          callback_pressed=self.on_change_pseudo)
+        # "Set" button (also mirrored by Enter in pseudo input).
+        self.change_pseudo_btn = UIButton(upper_anchor.next_left_pos(230), (120, 56), "Set", FONT_PATH,
+                                          self.host_ui_font_size,
+                                          *self._build_host_button_style(120, 56),
+                                          callback_pressed=self.on_change_pseudo, text_align="center")
 
-        # PLAYERS LIST
-        self.players_pseudo_text = UIText("", FONT_PATH, 40,
-                                          upper_anchor.go_bottom_reset(30),
-                                          align="center", color="white", anchor="midtop", line_spacing=1)
+        lobby_row_top = upper_anchor.go_bottom_reset(48)
+        self.player_slots_rect = pygame.Rect(0, 0, 1100, 250)
+        self.player_slots_rect.midtop = (self.rect.centerx, int(lobby_row_top.y))
+        self.player_name_y = self.player_slots_rect.top - 4
 
-        # ERROR STATUS TEXT
+        self.character_images = {
+            character_id: pygame.transform.scale(pygame.image.load(image_path).convert_alpha(), (78, 78))
+            for character_id, _, image_path in CHARACTER_OPTIONS
+        }
+        self.pseudo_input_bg_image = scale_surface_9_slice(self.blank_button_image, (320, 56))
+        self.character_frame_image = scale_surface_9_slice(self.blank_button_image, (140, 140))
+        self.slot_panel_size = Vector2(180, 160)
 
-        self.connecting_status_text = UIText("", FONT_PATH, 40, upper_anchor.next_low_pos(350), align="left",
-                                             color="yellow", anchor="center")
+        self.button_panel_rect = pygame.Rect(0, 0, 470, 175)
+        self.button_panel_rect.midtop = (self.rect.centerx, self.player_slots_rect.bottom + 70)
+        button_gap = 18
+        start_button_center_y = self.button_panel_rect.centery - 18
+        back_button_center_y = start_button_center_y + 50 + button_gap
 
-        bottom_anchor = UIAnchor(Vector2(self.rect.center) + (0, 200))
-
-        # BTN
+        # Main Host actions: Start game + Go back.
         self.btn_groups = pygame.sprite.Group()
+        self.start_btn_enabled_style = self._build_host_button_style(220, 56)
+        self.start_btn_disabled_style = self._build_disabled_button_style(220, 56)
 
-        self.btn_groups.add(
-            UIButton(bottom_anchor.actual, (400, 50), "Start the game", FONT_PATH, 50, *COLOR_STYLE_BTN,
-                     callback_pressed=self.on_start_game_btn))
-        self.btn_groups.add(
-            UIButton(bottom_anchor.next_low_pos(80), (200, 75), "Go Back", FONT_PATH, 50, *COLOR_STYLE_BTN,
-                     callback_pressed=self.manager.quit_menu))  # Quit btn
+        self.start_game_btn = UIButton(
+            (self.button_panel_rect.centerx, start_button_center_y), (220, 56),
+            "Start the game", FONT_PATH, self.host_ui_font_size, *self.start_btn_enabled_style,
+            callback_pressed=self.on_start_game_btn, text_align="center"
+        )
+        self.go_back_btn = UIButton(
+            (self.button_panel_rect.centerx, back_button_center_y), (220, 56),
+            "Go Back", FONT_PATH, self.host_ui_font_size, *self._build_host_button_style(220, 56),
+            callback_pressed=self.manager.quit_menu, text_align="center"
+        )  # Quit btn
+
+        self.btn_groups.add(self.start_game_btn)
+        self.btn_groups.add(self.go_back_btn)
+
+        # Alert stack shared by connection/error and start-precondition messages.
+        self.alert_box_size = (420, 42)
+        self.alert_box_gap = 8
+        self.alert_base_rect = pygame.Rect(0, 0, *self.alert_box_size)
+        self.alert_base_rect.midtop = (self.button_panel_rect.centerx, self.button_panel_rect.bottom + 6)
+        self.start_requirement_text = UIText(
+            "All players must select a character",
+            "assets/fonts/KiwiSoda.ttf",
+            22,
+            self.alert_base_rect.center,
+            align="center",
+            color=(240, 95, 95),
+            anchor="center"
+        )
+        self.start_requirement_until_ms = 0
+
+        self.connecting_status_text = UIText(
+            "",
+            "assets/fonts/KiwiSoda.ttf",
+            22,
+            self.alert_base_rect.center,
+            align="center",
+            color=(225, 235, 248),
+            max_width=self.alert_box_size[0] - 32,
+            anchor="center"
+        )
 
         self.client = Client(port=PORT)
 
         self.serv_process = None
+        self._refresh_start_button_state()
 
     def on_change_pseudo(self):
-        self.client.send("change_pseudo", self.pseudo_input_field.text)
+        # Same behavior as Set button and Enter key in pseudo input.
+        if self.client.is_connected:
+            self.client.send("change_pseudo", self.pseudo_input_field.text)
 
     def on_room_error(self, clt: socket.socket, error: str):
-        self.connecting_status_text.set_text_and_color(error, "red")
+        # Generic server-side room error (shown in red).
+        self.connecting_status_text.set_text_and_color(error, (240, 95, 95))
         self.connecting_status_text.set_reset_time(5)
 
     def on_players_pseudo_update(self, clt: socket.socket, pseudos: list[str]):
-        self.players_pseudo_text.set_text(
-            str(list((f"- {p}\n" for p in pseudos))).replace("['", "")
-            .replace("', '", "").replace("']", "").replace("\\n", "\n"))
+        # Refresh host lobby view whenever player roster changes.
+        self.players_pseudos = pseudos
+        self._update_title_text()
+        self._sync_local_preview_state()
+        self._rebuild_player_name_texts()
+        self._rebuild_player_select_buttons()
+        self._rebuild_player_character_buttons()
+        self._refresh_start_button_state()
+
+    def on_player_character_update(self, clt: socket.socket, player_character_indices: dict[str, int]):
+        # Refresh host lobby view whenever character selections change.
+        self.player_character_indices = {
+            pseudo: int(index) % len(CHARACTER_OPTIONS)
+            for pseudo, index in player_character_indices.items()
+            if pseudo in self.players_pseudos
+        }
+        self._sync_local_preview_state()
+        self._rebuild_player_name_texts()
+        self._rebuild_character_label_texts()
+        self._rebuild_player_character_buttons()
+        self._rebuild_player_select_buttons()
+        self._refresh_start_button_state()
 
     def on_player_default_pseudo(self, clt: socket.socket, pseudo: str):
-        self.pseudo_input_field.text = pseudo
+        self.pseudo_input_field.text = pseudo[:MAX_GAMERTAG_LENGTH]
+
+    def _rebuild_player_name_texts(self):
+        self.player_name_texts = []
+        for player_name, slot_center in zip(self.players_pseudos, self._get_player_slot_centers()):
+            self.player_name_texts.append(
+                UIText(player_name[:MAX_GAMERTAG_LENGTH], FONT_PATH, 24,
+                       (slot_center.x, slot_center.y - 76),
+                       max_width=int(PLAYER_SLOT_SPACING - 20),
+                       align="center", color=self.host_text_color, anchor="midbottom")
+            )
+        self._rebuild_character_label_texts()
+
+    def _rebuild_character_label_texts(self):
+        self.character_label_texts = []
+        for player_name, slot_center in zip(self.players_pseudos, self._get_player_slot_centers()):
+            self.character_label_texts.append(
+                UIText("", FONT_PATH, self.host_ui_font_size, (slot_center.x, slot_center.y + 72),
+                       align="center", color=(220, 230, 245), anchor="midtop")
+            )
+
+    def _is_local_player(self, pseudo: str) -> bool:
+        return self.client.is_connected and pseudo == self.pseudo_input_field.text
+
+    def _sync_local_preview_state(self):
+        local_pseudo = self.pseudo_input_field.text
+        if local_pseudo in self.players_pseudos and local_pseudo not in self.local_character_preview_indices:
+            self.local_character_preview_indices[local_pseudo] = self.player_character_indices.get(local_pseudo, 0)
+
+    def _get_display_character_index(self, pseudo: str) -> int | None:
+        if self._is_local_player(pseudo):
+            return self.local_character_preview_indices.get(pseudo, self.player_character_indices.get(pseudo))
+        return self.player_character_indices.get(pseudo)
+
+    def _has_selected_character(self, pseudo: str) -> bool:
+        return pseudo in self.player_character_indices
+
+    def _is_character_taken_by_other(self, pseudo: str) -> bool:
+        character_index = self._get_display_character_index(pseudo)
+        if character_index is None:
+            return False
+        for other_pseudo, other_character_index in self.player_character_indices.items():
+            if other_pseudo != pseudo and other_character_index == character_index:
+                return True
+        return False
+
+    def _should_draw_selected_overlay(self, pseudo: str) -> bool:
+        return self._is_local_player(pseudo) and not self._has_selected_character(pseudo) \
+            and self._is_character_taken_by_other(pseudo)
+
+    def _draw_selected_overlay(self, surface: pygame.Surface, rect: pygame.Rect):
+        # Draw cross marker when local preview conflicts with taken character.
+        inset = 18
+        start_a = (rect.left + inset, rect.top + inset)
+        end_a = (rect.right - inset, rect.bottom - inset)
+        start_b = (rect.right - inset, rect.top + inset)
+        end_b = (rect.left + inset, rect.bottom - inset)
+        pygame.draw.line(surface, (245, 245, 245), start_a, end_a, 10)
+        pygame.draw.line(surface, (245, 245, 245), start_b, end_b, 10)
+
+    def _rebuild_player_select_buttons(self):
+        # Build Select/Unselect button for local player only.
+        self.player_select_buttons.empty()
+
+        for player_name, slot_center in zip(self.players_pseudos, self._get_player_slot_centers()):
+            if not self._is_local_player(player_name):
+                continue
+            if self._is_character_taken_by_other(player_name) and not self._has_selected_character(player_name):
+                continue
+            button_label = "Unselect" if self._has_selected_character(player_name) else "Select"
+            callback = self.on_unselect_character_btn if self._has_selected_character(player_name) else self.on_select_character_btn
+            self.player_select_buttons.add(
+                UIButton((slot_center.x, slot_center.y + 112), (170, 56), button_label, FONT_PATH,
+                         self.host_ui_font_size, *self._build_select_button_style(170, 56),
+                         callback_pressed=callback, callback_args=[player_name],
+                         text_align="center")
+            )
+
+    def _rebuild_player_character_buttons(self):
+        # Build triangle left/right arrows around local player's character frame.
+        self.player_character_buttons.empty()
+        left_arrow_surface = build_triangle_arrow_surface(ARROW_BUTTON_SIZE, "left")
+        right_arrow_surface = build_triangle_arrow_surface(ARROW_BUTTON_SIZE, "right")
+
+        for player_name, slot_center in zip(self.players_pseudos, self._get_player_slot_centers()):
+            if not self._is_local_player(player_name):
+                continue
+            if self._has_selected_character(player_name):
+                continue
+            self.player_character_buttons.add(
+                UIButton((slot_center.x - ARROW_CENTER_OFFSET_X, slot_center.y + ARROW_CENTER_OFFSET_Y),
+                         ARROW_BUTTON_SIZE, left_arrow_surface,
+                         bg_color=(0, 0, 0, 0), bg_hover_color=(30, 60, 100, 45), bg_click_color=(140, 170, 210),
+                         callback_pressed=self.on_player_character_arrow_btn,
+                         callback_args=[player_name, -1],
+                         text_align="center")
+            )
+            self.player_character_buttons.add(
+                UIButton((slot_center.x + ARROW_CENTER_OFFSET_X, slot_center.y + ARROW_CENTER_OFFSET_Y),
+                         ARROW_BUTTON_SIZE, right_arrow_surface,
+                         bg_color=(0, 0, 0, 0), bg_hover_color=(30, 60, 100, 45), bg_click_color=(140, 170, 210),
+                         callback_pressed=self.on_player_character_arrow_btn,
+                         callback_args=[player_name, 1],
+                         text_align="center")
+            )
+
+    def _build_host_button_style(self, width: int, height: int):
+        # Shared visual style for Host subpage buttons.
+        default_surface = scale_surface_9_slice(self.blank_button_image, (width, height))
+        hover_surface = default_surface.copy()
+        click_surface = default_surface.copy()
+        hover_surface.fill((24, 36, 58, 40), special_flags=pygame.BLEND_RGBA_ADD)
+        click_surface.fill((0, 0, 0, 55), special_flags=pygame.BLEND_RGBA_SUB)
+        return ("white", default_surface, "white", hover_surface, "white", click_surface)
+
+    def _build_disabled_button_style(self, width: int, height: int):
+        default_surface = scale_surface_9_slice(self.blank_button_image, (width, height))
+        default_surface.fill((75, 75, 75, 120), special_flags=pygame.BLEND_RGBA_SUB)
+        text_color = (170, 170, 170)
+        return (text_color, default_surface, text_color, default_surface, text_color, default_surface)
+
+    def _build_select_button_style(self, width: int, height: int):
+        return self._build_host_button_style(width, height)
+
+    def _all_players_selected_character(self) -> bool:
+        # Host can only start when every connected player selected one character.
+        if not self.players_pseudos:
+            return False
+        return all(pseudo in self.player_character_indices for pseudo in self.players_pseudos)
+
+    def _is_start_game_allowed(self) -> bool:
+        return self.client.is_connected and self._all_players_selected_character()
+
+    def _show_start_requirement_message(self):
+        # Temporary alert timer for start precondition message.
+        self.start_requirement_until_ms = pygame.time.get_ticks() + 2500
+
+    def _is_alert_text_visible(self, alert_text: UIText) -> bool:
+        return bool(alert_text.text.strip())
+
+    def _draw_alert_box(self, surface: pygame.Surface, rect: pygame.Rect, alert_text: UIText):
+        pygame.draw.rect(surface, (10, 18, 34, 230), rect, border_radius=10)
+        pygame.draw.rect(surface, (150, 165, 188), rect, width=2, border_radius=10)
+        alert_text.rect.center = rect.center
+        alert_text.draw(surface)
+
+    def _refresh_start_button_state(self):
+        # Dynamically switch Start button visuals between enabled/disabled styles.
+        if self._is_start_game_allowed():
+            style = self.start_btn_enabled_style
+        else:
+            style = self.start_btn_disabled_style
+
+        (self.start_game_btn.text_color,
+         self.start_game_btn._bg_default_surface,
+         self.start_game_btn.text_hover_color,
+         self.start_game_btn._bg_hover_surface,
+         self.start_game_btn.text_click_color,
+         self.start_game_btn._bg_click_surface) = style
+        self.start_game_btn._render_state(self.start_game_btn._bg_default_surface, self.start_game_btn.text_color)
+
+    def _update_title_text(self):
+        self.title_text.set_text(f"{len(self.players_pseudos)}/5 players")
+
+    def _get_player_slot_centers(self) -> list[Vector2]:
+        # Fixed spacing layout to prevent slot compression when player count grows.
+        player_count = len(self.players_pseudos)
+        if player_count == 0:
+            return []
+
+        slot_y = self.player_slots_rect.top + 120
+        slot_spacing = PLAYER_SLOT_SPACING
+        first_center_x = self.rect.centerx - (slot_spacing * (player_count - 1) / 2)
+        return [
+            Vector2(first_center_x + slot_spacing * index, slot_y)
+            for index in range(player_count)
+        ]
+
+    def _draw_player_slots(self, surface: pygame.Surface):
+        # Draw each player slot: frame, image/question mark, character label and pseudo.
+        if not self.players_pseudos:
+            waiting_text = UIText("Waiting for players...", FONT_PATH, 42, self.player_slots_rect.center,
+                                  align="center", color=self.host_text_color, anchor="center")
+            waiting_text.draw(surface)
+            return
+
+        for player_name, slot_center in zip(
+                self.players_pseudos,
+                self._get_player_slot_centers()
+        ):
+            panel_rect = pygame.Rect(0, 0, int(self.slot_panel_size.x), int(self.slot_panel_size.y))
+            panel_rect.center = (int(slot_center.x), int(slot_center.y))
+
+            character_frame_rect = self.character_frame_image.get_rect(midtop=(panel_rect.centerx, panel_rect.top + 6))
+            surface.blit(self.character_frame_image, character_frame_rect)
+            character_index = self._get_display_character_index(player_name)
+            if character_index is None:
+                question_mark = UIText("?", FONT_PATH, 64, Vector2(character_frame_rect.center) + Vector2(0, 4),
+                                       align="center", color=(235, 240, 248), anchor="center")
+                question_mark.draw(surface)
+            else:
+                character_id = CHARACTER_OPTIONS[character_index][0]
+                character_rect = self.character_images[character_id].get_rect(
+                    center=(character_frame_rect.centerx, character_frame_rect.centery + 10)
+                )
+                surface.blit(self.character_images[character_id], character_rect)
+                if self._should_draw_selected_overlay(player_name):
+                    self._draw_selected_overlay(surface, character_frame_rect)
+            character_name = "Not selected" if character_index is None else CHARACTER_OPTIONS[character_index][1]
+            character_name_text = UIText(character_name, FONT_PATH, 22,
+                                         (character_frame_rect.centerx, character_frame_rect.top + 8),
+                                         max_width=character_frame_rect.width - 12,
+                                         align="center", color=(220, 230, 245), anchor="midtop")
+            character_name_text.draw(surface)
+            name_text = UIText(player_name[:MAX_GAMERTAG_LENGTH], FONT_PATH, 24,
+                               (slot_center.x, slot_center.y - 76),
+                               max_width=int(PLAYER_SLOT_SPACING - 20),
+                               align="center", color=self.host_text_color, anchor="midbottom")
+            name_text.draw(surface)
+
+    def on_player_character_arrow_btn(self, pseudo: str, direction: int):
+        if not self._is_local_player(pseudo):
+            return
+        next_index = (self.local_character_preview_indices.get(pseudo, self.player_character_indices.get(pseudo, 0))
+                      + direction) % len(CHARACTER_OPTIONS)
+        self.local_character_preview_indices[pseudo] = next_index
+        self._rebuild_player_name_texts()
+        self._rebuild_character_label_texts()
+        self._rebuild_player_select_buttons()
+
+    def on_select_character_btn(self, pseudo: str):
+        if not self._is_local_player(pseudo) or not self.client.is_connected:
+            return
+        selected_index = self.local_character_preview_indices.get(pseudo, self.player_character_indices.get(pseudo, 0))
+        self.client.send("set_character_selection", selected_index)
+
+    def on_unselect_character_btn(self, pseudo: str):
+        if not self._is_local_player(pseudo) or not self.client.is_connected:
+            return
+        self.client.send("clear_character_selection")
+
+    def _draw_button_panel(self, surface: pygame.Surface):
+        return
 
     def on_quit_btn(self):
         self.manager.quit_menu()
 
     def on_connection_unreachable(self, clt):
-        self.connecting_status_text.set_text_and_color("Server Unreachable: Go back and restart the server!", "red")
+        # Host-side connection error (local server unavailable).
+        self.connecting_status_text.set_text_and_color("Server Unreachable: Go back and restart the server!",
+                                                       (240, 95, 95))
         self.connecting_status_text.set_reset_time(5)
         self.btn_groups.remove(self.change_pseudo_btn)
 
     def on_connected(self, clt):
-        self.connecting_status_text.set_text_and_color("CONNECTED!", "green")
+        # Host client connected: join lobby and expose host controls.
+        self.connecting_status_text.set_text_and_color("CONNECTED!", self.host_text_color)
         self.connecting_status_text.set_reset_time(5)
         self.btn_groups.add(self.change_pseudo_btn)
         ReverbManager.IS_HOST = True
         ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
         ReverbManager.REVERB_CONNECTION = self.client
         self.client.send("joining_lobby")
+        self._refresh_start_button_state()
 
     def on_opening(self):
+        # Register Host events, spawn server process, then connect client.
+        self.host_menu_video.play()
+
         # Add the event to the registry
         client_event_registry.add_event(self.on_room_error, "room_error")
         client_event_registry.add_event(self.on_players_pseudo_update, "update_players_pseudo")
         client_event_registry.add_event(self.on_player_default_pseudo, "give_default_pseudo")
+        client_event_registry.add_event(self.on_player_character_update, "update_player_characters")
         client_event_registry.add_event(self.on_connection_unreachable, "connection_refused")
         client_event_registry.add_event(self.on_connected, "connection")
 
@@ -538,6 +1228,8 @@ class HostMenu(Menu):
         threading.Thread(target=try_to_connect, args=(self.client, self.timeout), daemon=True).start()
 
     def on_quitting(self):
+        # Full host cleanup: disconnect client, stop server, clear local state.
+        self.host_menu_video.stop()
         ReverbManager.IS_HOST = False
         self.client.disconnect()
         try:
@@ -549,7 +1241,16 @@ class HostMenu(Menu):
         self.serv_process = None
         self.connecting_status_text.set_text("")
         self.pseudo_input_field.text = "Player 0"
-        self.players_pseudo_text.set_text("")
+        self.players_pseudos = []
+        self._update_title_text()
+        self.player_name_texts = []
+        self.player_select_buttons.empty()
+        self.player_character_buttons.empty()
+        self.player_character_indices = {}
+        self.local_character_preview_indices = {}
+        self.character_label_texts = []
+        self.start_requirement_until_ms = 0
+        self._refresh_start_button_state()
 
         ReverbManager.REVERB_SIDE = None
         ReverbManager.REVERB_CONNECTION = None
@@ -558,10 +1259,15 @@ class HostMenu(Menu):
         client_event_registry.remove_event(self.on_room_error)
         client_event_registry.remove_event(self.on_players_pseudo_update)
         client_event_registry.remove_event(self.on_player_default_pseudo)
+        client_event_registry.remove_event(self.on_player_character_update)
         client_event_registry.remove_event(self.on_connection_unreachable)
         client_event_registry.remove_event(self.on_connected)
 
     def on_start_game_btn(self):
+        # Send start request only when preconditions are met.
+        if not self._all_players_selected_character():
+            self._show_start_requirement_message()
+            return
         if self.client.is_connected:
             Launcher.print_launcher("Starting the game...")
             self.client.send("start_game")
@@ -569,29 +1275,56 @@ class HostMenu(Menu):
             Launcher.print_launcher("Server not started ! Or server crash...")
             self.connecting_status_text.set_text_and_color(
                 "The client is not connected. The server is not open yet or it crashed!\n"
-                "Press go back and then host again!", "yellow")
+                "Press go back and then host again!", (240, 95, 95))
             self.connecting_status_text.set_reset_time(5)
 
     def handle_event(self, event):
+        # Route inputs to host controls and apply disabled Start-button behavior.
         super().handle_event(event)
         if event.type == pygame.QUIT and self.serv_process:
             self.on_quitting()
         self.pseudo_input_field.update(event)
-        self.btn_groups.update(event)
+        if self._is_start_game_allowed():
+            self.start_game_btn.update(event)
+        else:
+            self._refresh_start_button_state()
+            if self.start_game_btn.is_btn_pressed(event):
+                self._show_start_requirement_message()
+        self.go_back_btn.update(event)
+        if self.change_pseudo_btn in self.btn_groups:
+            self.change_pseudo_btn.update(event)
+        self.player_select_buttons.update(event)
+        self.player_character_buttons.update(event)
 
         if event.type == "CLIENT_CONNECTION_TIMEOUT":
             Launcher.print_launcher("The server reach is maximum tried !")
-            self.connecting_status_text.set_text_and_color("TIMEOUT: The client reach is maximum tried !", "red")
+            self.connecting_status_text.set_text_and_color("TIMEOUT: The client reach is maximum tried !",
+                                                           (240, 95, 95))
             self.connecting_status_text.set_reset_time(5)
 
     def draw(self, surface: pygame.Surface):
-        surface.fill("black")
+        # Draw host lobby with stacked alert boxes.
+        surface.blit(self.host_menu_video.image, self.host_menu_video_rect)
         self.title_text.draw(surface)
-        self.players_pseudo_text.draw(surface)
+        self._draw_player_slots(surface)
+        self._draw_button_panel(surface)
         self.btn_groups.draw(surface)
+        status_alert_visible = self._is_alert_text_visible(self.connecting_status_text)
+        requirement_alert_visible = (
+            pygame.time.get_ticks() < self.start_requirement_until_ms and not self._is_start_game_allowed()
+        )
+
+        if status_alert_visible:
+            self._draw_alert_box(surface, self.alert_base_rect, self.connecting_status_text)
+        if requirement_alert_visible:
+            requirement_rect = self.alert_base_rect.copy()
+            if status_alert_visible:
+                requirement_rect.y += requirement_rect.height + self.alert_box_gap
+            self._draw_alert_box(surface, requirement_rect, self.start_requirement_text)
+        surface.blit(self.pseudo_input_bg_image, self.pseudo_input_field.rect)
+        self.player_character_buttons.draw(surface)
+        self.player_select_buttons.draw(surface)
         self.pseudo_input_field.draw(surface)
-        self.players_pseudo_text.draw(surface)
-        self.connecting_status_text.draw(surface)
 
 
 class OptionsMenu(Menu):
@@ -735,14 +1468,14 @@ class PlayMenu(Menu):
         back_img = pygame.transform.smoothscale(back_img, (250, 100)).convert_alpha()
 
         # BUTTON
-        # JOIN
+        # HOST
         self.btn_groups = pygame.sprite.Group()
         self.btn_groups.add(
-            UIButton(anchor.actual, (500, 300), join_img, callback_pressed=self.on_join_btn, *IMAGE_BTN_STYLE)
+            UIButton(anchor.actual, (500, 300), host_img, callback_pressed=self.on_host_btn, *IMAGE_BTN_STYLE)
         )
-        # HOST
+        # JOIN
         self.btn_groups.add(
-            UIButton(anchor.next_low_pos(400), (500, 350), host_img, callback_pressed=self.on_host_btn,
+            UIButton(anchor.next_low_pos(400), (500, 350), join_img, callback_pressed=self.on_join_btn,
                      *IMAGE_BTN_STYLE)
         )
         # QUIT
