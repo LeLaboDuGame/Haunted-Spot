@@ -7,6 +7,7 @@ from src.room import ROOM_MANAGER, DoorCollider
 from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
 
+HUMAN_CHARACTER_NAMES = ["annie", "danzo", "felix", "fiora", "vampire"]
 
 @ReverbManager.reverb_object_attribute
 class Player(ReverbObject):
@@ -14,14 +15,16 @@ class Player(ReverbObject):
     This class is a player object that will handle all player's functionalities
     """
 
-    def __init__(self, pos, current_room_key, belonging_membership: int = None):
+    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):
         """
         :param pos: The initial position of the player
         :param current_room_key: The room where the player actually is
+        :param player_character_indice: The character of the player
         """
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
         self.visible_room_keys = SyncVar([current_room_key] if current_room_key is not None else [(0, 0)])
+        self.player_character = HUMAN_CHARACTER_NAMES[player_character_indice]
 
         self.animator = None
         self.facing = "front"
@@ -35,22 +38,22 @@ class Player(ReverbObject):
         self.rect.y = self.pos.value[1]
         self.old_pos = Vector2(self.pos.value)
 
-        super().__init__(init_args=[pos, current_room_key],
+        super().__init__(init_args=[pos, current_room_key, player_character_indice],
                          sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
                                     "visible_room_keys": self.visible_room_keys},
                          belonging_membership=belonging_membership)
 
     def on_init_from_client(self):
-        anim_folder_path = "assets/textures/characters/human-1/animation/running"  # Animation folder path
-
+        anim_folder_path = f"assets/textures/characters/{self.player_character}/animation/running"  # Animation folder path
+        running_path = f"{anim_folder_path}/{self.player_character}"
         self.animator: Animator = Animator(
-            back=Animation(*[f"{anim_folder_path}/1-running-back-frame-{i}.png" for i in range(1, 5)]),
+            back=Animation(*[f"{running_path}-back-{i}.png" for i in range(1, 5)]),
             front=Animation(
-                *[f"{anim_folder_path}/1-running-front-frame-{i}.png" for i in range(1, 5)]),
+                *[f"{running_path}-front-{i}.png" for i in range(1, 5)]),
             left=Animation(
-                *[f"{anim_folder_path}/1-running-left-frame-{i}.png" for i in range(1, 5)]),
+                *[f"{running_path}-left-{i}.png" for i in range(1, 5)]),
             right=Animation(
-                *[f"{anim_folder_path}/1-running-right-frame-{i}.png" for i in range(1, 5)]))
+                *[f"{running_path}-right-{i}.png" for i in range(1, 5)]))
 
         self.image = self.animator.get_current_frame()
         self.rect = self.image.get_rect()

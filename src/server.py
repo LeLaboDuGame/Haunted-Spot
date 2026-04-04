@@ -25,6 +25,7 @@ class ServerParam:
     List of parameters of the server.
     """
     PORT = 25565
+    # This is sorted by indices so indice 1 corresponding to the character_name[1]
     is_server_running = True
     is_the_game_start = False
     host_client: socket.socket = None
@@ -130,7 +131,7 @@ def on_joining_lobby(clt: socket.socket):
     Recv when a client is connected to the room
     """
     if not ServerParam.is_the_game_start:
-        # Enforce lobby cap (5 players). Client stays in Join screen with a temporary room_error.
+        # Enforce lobby cap (5 players). Client stays in the Join screen with a temporary room_error.
         if len(lm.list_players_pseudo()) >= 5:
             ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "Maximum number of players has been reached")
             ReverbManager.REVERB_CONNECTION.send_to(clt, "disconnect")
@@ -345,8 +346,8 @@ def on_game_start():
 
     load_room_manager(only_rect=True)  # Only load rect, as this is the server we don't care about images
 
-    print_server_game("Spawning players...")
     # Spawn a player for each client
+    print_server_game("Spawning players...")
     init_room = (0, 0)  # The initial room
 
     first_room = ROOM_MANAGER.rooms.get(init_room)  # Setting the first room as 0 0, to check later
@@ -354,11 +355,15 @@ def on_game_start():
         TILESIZE * 3.0) * 2  # Giving random positions 100 after the top left corner is fine, we'll
     spawn_y = int(first_room.position.y) + int(TILESIZE * 3.0) * 2  # handle this later, I know how.
 
-    for clt in ReverbManager.REVERB_CONNECTION.clients.keys():
+    # Instantiate the player objects
+    for addr, sock in ReverbManager.REVERB_CONNECTION.clients.items():
+        pseudo = lm.get_pseudo_by_socket(sock)
+        print_server_game(f"Instantiating player {pseudo} at {spawn_x} {spawn_y}")
         player_to_load = Player(pos=[spawn_x, spawn_y], current_room_key=init_room,
-                                belonging_membership=clt[1])
+                                player_character_indice=ServerParam.player_character_indices[pseudo],
+                                belonging_membership=addr[1])
         ReverbManager.add_new_reverb_object(player_to_load)
-
+    print_server_game("Players spawned!")
     print_server_game("Game init!")
 
 
@@ -376,7 +381,6 @@ if __name__ == "__main__":
 
         while ServerParam.is_server_running:
             time.sleep(1 / TICK_RATE)
-
             if ServerParam.is_the_game_start:
                 if not _already_called_on_game_start:
                     on_game_start()
