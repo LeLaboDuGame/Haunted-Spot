@@ -54,16 +54,17 @@ class Vampire(ReverbObject):
                          belonging_membership=belonging_membership)
 
     def on_init_from_client(self):
-        anim_folder_path = "assets/textures/characters/vampire"  # Animation folder path
+        anim_folder_path = f"assets/textures/characters/vampire/animation/running"  # Animation folder path
+        running_path = f"{anim_folder_path}/vampire"
 
         self.animator: Animator = Animator(
-            back=Animation(*[f"{anim_folder_path}/vampire-back-{i}.png" for i in range(1, 5)]),
+            back=Animation(*[f"{running_path}-back-{i}.png" for i in range(1, 5)]),
             front=Animation(
-                *[f"{anim_folder_path}/vampire-front-{i}.png" for i in range(1, 5)]),
+                *[f"{running_path}-front-{i}.png" for i in range(1, 5)]),
             left=Animation(
-                *[f"{anim_folder_path}/vampire-left-{i}.png" for i in range(1, 5)]),
+                *[f"{running_path}-left-{i}.png" for i in range(1, 5)]),
             right=Animation(
-                *[f"{anim_folder_path}/vampire-right-{i}.png" for i in range(1, 5)]))
+                *[f"{running_path}-right-{i}.png" for i in range(1, 5)]))
 
         self.image = self.animator.get_current_frame()
         self.rect = self.image.get_rect()

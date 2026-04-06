@@ -7,7 +7,7 @@ from src.room import ROOM_MANAGER, DoorCollider
 from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
 
-HUMAN_CHARACTER_NAMES = ["annie", "danzo", "felix", "fiora", "vampire"]
+HUMAN_CHARACTER_NAMES = ["annie", "danzo", "felix", "fiora"]
 
 @ReverbManager.reverb_object_attribute
 class Player(ReverbObject):
@@ -25,6 +25,7 @@ class Player(ReverbObject):
         self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
         self.visible_room_keys = SyncVar([current_room_key] if current_room_key is not None else [(0, 0)])
         self.player_character = HUMAN_CHARACTER_NAMES[player_character_indice]
+        self.hp = SyncVar(2)
 
         self.animator = None
         self.facing = "front"
@@ -60,6 +61,10 @@ class Player(ReverbObject):
         self.rect.x = self.pos.value[0]
         self.rect.y = self.pos.value[1]
         self.update_client()
+
+    def take_damage(self, amount):
+        print("i took damage")
+        self.hp.value -= amount
 
     def update_client(self):
         """
