@@ -196,3 +196,12 @@ class Player(ReverbObject):
 
             if changed_pos != Vector2(0, 0):  # if movement detected
                 self.compute_server(self.on_movement, tuple(changed_pos))
+
+            if keys[pygame.key.key_code(SETTINGS.key_binds["interact"])]:
+                self.compute_server(self.on_try_interact)
+
+    def on_try_interact(self):
+       """Server-side: attempt to interact with a nearby object."""
+       from src.objects import OBJECT_MANAGER
+       OBJECT_MANAGER.try_interact(self.rect, tuple(self.current_room_key.value))
+
