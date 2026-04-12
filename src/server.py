@@ -10,6 +10,7 @@ from pyreverb.reverb_kernel import server_event_registry, Server
 
 from src.config import *
 from src.entities.player import Player
+from src.entities.ghost import Ghost
 from src.room import ROOM_MANAGER, load_room_manager
 
 TICK_RATE = 60
@@ -363,6 +364,11 @@ def on_game_start():
                                 player_character_indice=ServerParam.player_character_indices[pseudo],
                                 belonging_membership=addr[1])
         ReverbManager.add_new_reverb_object(player_to_load)
+
+    ghost_to_load = Ghost(pos=[spawn_x+ 50, spawn_y], belonging_membership= 0)
+    # belonging membership should be server_id
+    ReverbManager.add_new_reverb_object(ghost_to_load)
+
     print_server_game("Players spawned!")
     print_server_game("Game init!")
 
@@ -385,6 +391,10 @@ if __name__ == "__main__":
                 if not _already_called_on_game_start:
                     on_game_start()
                     _already_called_on_game_start = True
+
+                for ghost in ReverbManager.get_all_ro_by_type(Ghost):
+                    ghost.server_tick()
+
 
             ReverbManager.server_sync()  # Sync the server with the clients
         serv.stop_server()

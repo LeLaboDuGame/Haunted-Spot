@@ -103,8 +103,16 @@ class GameRenderer:
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)
 
             for g in ReverbManager.get_all_ro_by_type(Ghost):
+                if not g.is_active:
+                    continue
                 g.client_update()
+
+                # Draw ghost sprite
+                self.camera.draw(self.screen, g.image, *g.rect.topleft)
+
+                # Debug overlay (optional)
                 g.debug_draw(self.screen, self.camera)
+
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
 
