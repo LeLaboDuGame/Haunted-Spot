@@ -7,12 +7,10 @@ from src.room import ROOM_MANAGER, DoorCollider
 from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
 
-HUMAN_CHARACTER_NAMES = ["annie", "danzo", "felix", "fiora", "vampire"]
 
-@ReverbManager.reverb_object_attribute
 class Player(ReverbObject):
     """
-    This class is a player object that will handle all player's functionalities
+    This class is a player object that will handle all the base player's functionalities
     """
 
     def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):

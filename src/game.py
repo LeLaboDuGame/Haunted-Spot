@@ -7,6 +7,7 @@ from pyreverb.reverb import ReverbManager
 from pyreverb.reverb_kernel import client_event_registry
 
 from src.config import *
+from src.entities.human import Human
 from src.entities.player import Player
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
