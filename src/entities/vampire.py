@@ -119,10 +119,6 @@ class Vampire(ReverbObject):
             if self.attack_cooldown > 0:
                 self.attack_cooldown -= 1
 
-
-
-
-
             self.update_rect()
             self.old_pos = Vector2(self.pos.value)
 
@@ -179,7 +175,7 @@ class Vampire(ReverbObject):
 
     def get_attack_rect(self):
         """
-
+        SERVER
         Compute and returns the attack in the direction facing : 8 different angles
         ATTACK_WIDTH and ATTACK_HEIGHT in config.py
         """
@@ -231,6 +227,7 @@ class Vampire(ReverbObject):
 
     def debug_draw(self, screen, camera):
         """
+        CLIENT
         DEBUG FUNCTION
         draw the attack hitbox and the vampire hitbox
         """
@@ -244,6 +241,7 @@ class Vampire(ReverbObject):
 
     def block_collisions(self, actual_pos: Vector2, movement: Vector2):
         """
+        SERVER
         This function will check for collisions between this player and the colliders' rect
         :param actual_pos: The actual position of the player
         :param movement: The movement of the player to check
@@ -301,6 +299,7 @@ class Vampire(ReverbObject):
 
     def on_movement(self, changed_pos: tuple[int, int]):
         """
+        SERVER
         Prevent collision between players and vampires
         and update the hitbox
         """
@@ -323,6 +322,7 @@ class Vampire(ReverbObject):
     def tuple_to_anim(self, facing):
         """
         HELPER FUNCTION for update_client
+        CLIENT
 
         Convert a movement vector into one of the four
         animation directions (front, back, left, right)
@@ -359,10 +359,4 @@ class Vampire(ReverbObject):
                 self.attack()
 
             if changed_pos != Vector2(0, 0): # if movement detected
-                dx = 0 if changed_pos.x == 0 else (1 if changed_pos.x > 0 else -1)
-                dy = 0 if changed_pos.y == 0 else (1 if changed_pos.y > 0 else -1)
-
-                # update facing locally for animation
-                self.facing.value = (dx, dy)
-
                 self.compute_server(self.on_movement, tuple(changed_pos))
