@@ -20,22 +20,27 @@ class Vampire(ReverbObject):
         :param pos: The initial position of the player
         :param current_room: The room where the player actually is
         """
+
+        # ----------------------
+        #  SYNCVAR
+        # ----------------------
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
         self.visible_room_keys = SyncVar([current_room_key] if current_room_key is not None else [(0, 0)])
 
-
         self.facing = SyncVar((0, 1))  # gameplay direction facing front
+
+        super().__init__(init_args=[pos, current_room_key],
+                         sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
+                                    "visible_room_keys": self.visible_room_keys, "facing": self.facing},
+                         belonging_membership=belonging_membership)
+
+        # -----------------------
+        # Animation / collision
+        # -----------------------
         self.animator = None
         self.anim_facing = "front"  # animation direction
         self.is_moving = False
-
-        self.attacking = False
-        self.attack_timer = 0
-
-        self.attack_cooldown = 0
-        self.attack_delay = VAMPIRE_ATTACK_DELAY
-
         # Load animations into the animator
 
         self.image = pygame.Surface((26, 41))
@@ -46,12 +51,16 @@ class Vampire(ReverbObject):
             VAMPIRE_HEIGHT
         )
 
-        self.old_pos = Vector2(self.pos.value)
+        # ---------------------
+        #  SETTINGS
+        # ---------------------
+        self.attacking = False
+        self.attack_timer = 0
 
-        super().__init__(init_args=[pos, current_room_key],
-                         sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
-                                    "visible_room_keys": self.visible_room_keys, "facing": self.facing},
-                         belonging_membership=belonging_membership)
+        self.attack_cooldown = 0
+        self.attack_delay = VAMPIRE_ATTACK_DELAY
+
+        self.old_pos = Vector2(self.pos.value)
 
     def on_init_from_client(self):
         anim_folder_path = f"assets/textures/characters/vampire/animation/running"  # Animation folder path
@@ -182,48 +191,25 @@ class Vampire(ReverbObject):
 
         dx, dy = self.facing.value
 
-        cx = self.rect.centerx
-        cy = self.rect.centery
+        cx, cy = self.rect.centerx, self.rect.centery
 
-        # Right
-        if dx == 1 and dy == 0:
-            return pygame.Rect(self.rect.right, cy - ATTACK_HEIGHT // 2,
-                               ATTACK_WIDTH, ATTACK_HEIGHT)
+        # Horizontal position
+        if dx == 1:  # right
+            x = self.rect.right
+        elif dx == -1:  # left
+            x = self.rect.left - ATTACK_WIDTH
+        else:  # center (vertical attack)
+            x = cx - ATTACK_WIDTH // 2
 
-        # Left
-        if dx == -1 and dy == 0:
-            return pygame.Rect(self.rect.left - ATTACK_WIDTH, cy - ATTACK_HEIGHT // 2,
-                               ATTACK_WIDTH, ATTACK_HEIGHT)
+        # Vertical position
+        if dy == 1:  # down
+            y = self.rect.bottom
+        elif dy == -1:  # up
+            y = self.rect.top - ATTACK_HEIGHT
+        else:  # center (horizontal attack)
+            y = cy - ATTACK_HEIGHT // 2
 
-        # Down
-        if dx == 0 and dy == 1:
-            return pygame.Rect(cx - ATTACK_WIDTH // 2, self.rect.bottom,
-                               ATTACK_WIDTH, ATTACK_HEIGHT)
-
-        # Up
-        if dx == 0 and dy == -1:
-            return pygame.Rect(cx - ATTACK_WIDTH // 2, self.rect.top - ATTACK_HEIGHT,
-                               ATTACK_WIDTH, ATTACK_HEIGHT)
-
-        # Down-right
-        if dx == 1 and dy == 1:
-            return pygame.Rect(self.rect.right, self.rect.bottom,
-                               ATTACK_WIDTH, ATTACK_HEIGHT)
-
-        # Down-left
-        if dx == -1 and dy == 1:
-            return pygame.Rect(self.rect.left - ATTACK_WIDTH, self.rect.bottom,
-                               ATTACK_WIDTH, ATTACK_HEIGHT)
-
-        # Up-right
-        if dx == 1 and dy == -1:
-            return pygame.Rect(self.rect.right, self.rect.top - ATTACK_HEIGHT,
-                               ATTACK_WIDTH, ATTACK_HEIGHT)
-
-        # Up-left
-        if dx == -1 and dy == -1:
-            return pygame.Rect(self.rect.left - ATTACK_WIDTH, self.rect.top - ATTACK_HEIGHT,
-                               ATTACK_WIDTH, ATTACK_HEIGHT)
+        return pygame.Rect(x, y, ATTACK_WIDTH, ATTACK_HEIGHT)
 
     def debug_draw(self, screen, camera):
         """
