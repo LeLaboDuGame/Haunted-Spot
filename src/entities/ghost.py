@@ -6,7 +6,6 @@ from src.utils.animation import Animator, Animation
 from src.config import GHOST_SIZE
 
 
-
 @ReverbManager.reverb_object_attribute
 class Ghost(ReverbObject):
     """
@@ -33,9 +32,16 @@ class Ghost(ReverbObject):
         self.facing = SyncVar((1.0, 0.0))
         self.state = SyncVar("SEARCH")
 
+        self.roam_node = SyncVar(None)
+
         super().__init__(
             init_args=[pos],
-            sync_vars={"pos": self.pos, "facing" : self.facing, "state" : self.state},
+            sync_vars={
+                "pos": self.pos,
+                "facing": self.facing,
+                "state": self.state,
+                "roam_node": self.roam_node
+            },
             belonging_membership=belonging_membership
         )
 
@@ -60,9 +66,9 @@ class Ghost(ReverbObject):
         # =========================
         # POSITION MEMORY
         # =========================
-       
+
         x, y = self.pos.value
-        self.home_pos = Vector2(x, y) 
+        self.home_pos = Vector2(x, y)
 
         # Last known player position (used for SEARCH behavior)
         self.last_player_pos = self.home_pos.copy()
@@ -70,7 +76,7 @@ class Ghost(ReverbObject):
         # =========================
         # AI CONFIG (TUNING VALUES)
         # =========================
-       
+
         self.speeds = {
             "ROAM": 1,  # Calm wandering
             "SEARCH": 2,  # Aggressive search
@@ -80,8 +86,8 @@ class Ghost(ReverbObject):
 
         # General behavior configuration
         self.config = {
-            "vision_radius": 200, # how far the ghost can see
-            "vision_angle": 60, # angle in degree the ghost can see
+            "vision_radius": 200,  # how far the ghost can see
+            "vision_angle": 60,  # angle in degree the ghost can see
             "roam_radius": 120,  # Area around home for idle roaming
             "search_radius": 100,  # Area around last seen player
         }
@@ -111,7 +117,7 @@ class Ghost(ReverbObject):
         # AI RUNTIME STATE
         # =========================
         # Current roaming target point
-        self.roam_node = None
+        # self.roam_node = None
 
         # Search mode timer countdown
         self.search_timer = 0
@@ -149,7 +155,6 @@ class Ghost(ReverbObject):
         self.rect = self.image.get_rect()
         self.rect.center = self.pos.value
 
-
     # =========================
     # SERVER AI TICK
     # =========================
@@ -159,8 +164,6 @@ class Ghost(ReverbObject):
 
         Called manually on server.py
         """
-
-
 
         player = self.find_visible_player()
         see_player = player is not None
@@ -176,7 +179,7 @@ class Ghost(ReverbObject):
             return
 
         if player and self.rect.colliderect(player.rect):
-            self.on_touch_player() # need to add slow down for player
+            self.on_touch_player()  # need to add slow down for player
             # need to add effect on screen when on touch
 
         # ==========================================
@@ -197,12 +200,11 @@ class Ghost(ReverbObject):
         # ==========================================
         if self.state.value == "CHASE":
 
-
             # If player is NOT visible anymore → SEARCH
             if not see_player:
                 self.state.value = "SEARCH"
                 self.search_timer = self.search_duration
-                self.roam_node = None
+                self.roam_node.value = None
                 return
 
             # Speed slows down over time
@@ -221,14 +223,12 @@ class Ghost(ReverbObject):
         # ==========================================
         if self.state.value == "SEARCH":
 
-
-
             self.search_timer -= 1
 
             # Search ends → return to calm roaming
             if self.search_timer <= 0:
                 self.state.value = "ROAM"
-                self.roam_node = None
+                self.roam_node.value = None
                 return
 
             # Aggressive roaming around last player position
@@ -239,11 +239,7 @@ class Ghost(ReverbObject):
         # 5. CALM ROAM MODE
         # ==========================================
         if self.state.value == "ROAM":
-
             self.roam(self.home_pos, self.config["roam_radius"], self.speeds["ROAM"])
-
-
-
 
     # =========================
     # HELPERS (SERVER)
@@ -259,8 +255,16 @@ class Ghost(ReverbObject):
         ghost_pos = Vector2(self.pos.value)
         direction = target_pos - ghost_pos
 
+        distance = direction.length()
+
         # avoid div by 0
-        if direction.length() == 0:
+        if distance == 0:
+            return
+
+        if distance < speed:
+            ghost_pos = target_pos
+            self.pos.value = [ghost_pos.x, ghost_pos.y]
+            self.rect.center = (int(ghost_pos.x), int(ghost_pos.y))
             return
 
         direction.normalize_ip()
@@ -272,16 +276,20 @@ class Ghost(ReverbObject):
             current_facing = direction
 
         # Interpolation factor
-        rotation_speed = 0.1  # smaller = smoother
+        rotation_speed = 0.12  # smaller = smoother
 
-        # Interpolate
-        new_facing = current_facing.lerp(direction, rotation_speed) # linear interpolation
-        new_facing.normalize_ip() # normalize the smooth rotation
+        angle_diff = current_facing.angle_to(direction)
 
+
+        if abs(angle_diff) < 5:
+            new_facing = direction
+        else:
+            new_facing = current_facing.lerp(direction, rotation_speed) # linear interpolation
+            new_facing.normalize_ip() # normalize the smooth rotation
 
 
         # apply movement
-        ghost_pos += new_facing * speed
+        ghost_pos += direction * speed
 
         self.pos.value = [ghost_pos.x, ghost_pos.y]
         self.facing.value = (new_facing.x, new_facing.y)
@@ -305,8 +313,6 @@ class Ghost(ReverbObject):
     def on_touch_player(self):
         self.is_active = False
         self.respawn_timer = self.respawn_delay
-
-
 
     def check_los(self, player):
         """
@@ -337,11 +343,15 @@ class Ghost(ReverbObject):
 
         ghost_pos = Vector2(self.pos.value)
 
-        # Pick new node if None OR reached
-        if self.roam_node is None or ghost_pos.distance_to(self.roam_node) < 10:
-            self.roam_node = self.pick_roam_node(center, radius)
+        if (
+                self.roam_node.value is None
+                or ghost_pos.distance_to(Vector2(self.roam_node.value)) < 10
+        ):
+            node = self.pick_roam_node(center, radius)
+            self.roam_node.value = [node.x, node.y]
 
-        self.move_towards(self.roam_node, speed)
+        target = Vector2(self.roam_node.value)
+        self.move_towards(target, speed)
 
     def pick_roam_node(self, center, radius):
         """
@@ -353,7 +363,7 @@ class Ghost(ReverbObject):
         :return: Vector2
         """
         angle = random.uniform(0, math.tau)  # random angle
-        distance = random.uniform(0, radius) # random distance
+        distance = random.uniform(0, radius)  # random distance
 
         offset = Vector2(math.cos(angle), math.sin(angle)) * distance
         point = center + offset
@@ -372,13 +382,13 @@ class Ghost(ReverbObject):
 
         # reset state
         self.state.value = "ROAM"
-        self.roam_node = None
+        self.roam_node.value = None
 
     def client_update(self):
         if not self.is_active:
             return
 
-        if not hasattr(self, "animator") or self.animator is None: # stop update if no animation
+        if not hasattr(self, "animator") or self.animator is None:  # stop update if no animation
             print("GHOST animator unitialized or missing")
             return
 
@@ -447,3 +457,20 @@ class Ghost(ReverbObject):
 
         pygame.draw.circle(screen, (0, 0, 255), home_screen, 5)
         pygame.draw.circle(screen, (0, 0, 255), home_screen, self.config["roam_radius"], 1)
+
+        # =========================
+        # ROAM NODE (DEBUG)
+        # =========================
+        if self.roam_node.value is not None:
+            node = Vector2(self.roam_node.value)
+            node_screen = camera.world_to_screen(node.x, node.y)
+
+            pygame.draw.circle(screen, (0, 255, 0), node_screen, 5)
+
+            pygame.draw.line(
+                screen,
+                (0, 255, 0),
+                screen_center,
+                node_screen,
+                1
+            )
