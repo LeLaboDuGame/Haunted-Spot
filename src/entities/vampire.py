@@ -15,7 +15,7 @@ class Vampire(Player):
 
     def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):
 
-        super().__init__(pos, current_room_key, player_character_indice, sync_vars=[],
+        super().__init__(pos, current_room_key, player_character_indice, additional_sync_vars={},
                          belonging_membership=belonging_membership)
         # ---------------------
         #  SETTINGS
@@ -38,7 +38,8 @@ class Vampire(Player):
 
     def check_if_attack_key_pressed(self, keys: dict[int, bool] = None):
         if keys[pygame.key.key_code(SETTINGS.key_binds["attack"])]:
-            self.attack()
+            #self.attack()
+            print("Attack !")
 
     def attack(self):
         """

@@ -14,12 +14,13 @@ class Player(ReverbObject):
     This class is a player object that will handle all player's functionalities
     """
 
-    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None, sync_vars: list[SyncVar]=[]):
+    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None,
+                 additional_sync_vars: dict[str, SyncVar] = {}):
         """
         :param pos: The initial position of the player
         :param current_room_key: The room where the player actually is
         :param player_character_indice: The character of the player
-        :param sync_vars: The sync variables of the player in addition to the default ones
+        :param additional_sync_vars: The sync variables of the player in addition to the default ones
         """
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
@@ -38,9 +39,9 @@ class Player(ReverbObject):
         self.rect.y = self.pos.value[1]
         self.old_pos = Vector2(self.pos.value)
         self.on_check_key: list[Callable] = [self.movements]
-        super().__init__(init_args=[pos, current_room_key, player_character_indice] + sync_vars,
+        super().__init__(init_args=[pos, current_room_key, player_character_indice],
                          sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
-                                    "visible_room_keys": self.visible_room_keys},
+                                    "visible_room_keys": self.visible_room_keys, **additional_sync_vars},
                          belonging_membership=belonging_membership)
 
     def on_init_from_client(self):
