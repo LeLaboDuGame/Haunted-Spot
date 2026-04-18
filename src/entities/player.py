@@ -14,11 +14,12 @@ class Player(ReverbObject):
     This class is a player object that will handle all player's functionalities
     """
 
-    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):
+    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None, sync_vars: list[SyncVar]=[]):
         """
         :param pos: The initial position of the player
         :param current_room_key: The room where the player actually is
         :param player_character_indice: The character of the player
+        :param sync_vars: The sync variables of the player in addition to the default ones
         """
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
@@ -36,8 +37,8 @@ class Player(ReverbObject):
         self.rect.x = self.pos.value[0]
         self.rect.y = self.pos.value[1]
         self.old_pos = Vector2(self.pos.value)
-
-        super().__init__(init_args=[pos, current_room_key, player_character_indice],
+        self.on_check_key: list[Callable] = [self.movements]
+        super().__init__(init_args=[pos, current_room_key, player_character_indice] + sync_vars,
                          sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
                                     "visible_room_keys": self.visible_room_keys},
                          belonging_membership=belonging_membership)
@@ -58,14 +59,19 @@ class Player(ReverbObject):
         self.rect = self.image.get_rect()
         self.rect.x = self.pos.value[0]
         self.rect.y = self.pos.value[1]
-        self.update_client()
+        self._update_client()
 
     def update_client(self):
+        """
+        Override the update_client function to update the player on the client
+        """
+
+    def _update_client(self):
         """
         This will update the player on the client (position, sprite, etc...)
         """
         while self.is_alive:
-            self.movements()  # Take movements into consideration
+            self._on_check_key()
 
             # Facing
             changed_pos = Vector2(self.pos.value) - self.old_pos
@@ -87,6 +93,7 @@ class Player(ReverbObject):
 
             self.update_rect()  # update the player's rect'
             self.old_pos = Vector2(self.pos.value)  # update the old position
+            self.update_client()
             time.sleep(1 / FPS)
 
     def update_rect(self):
@@ -175,7 +182,12 @@ class Player(ReverbObject):
         self.check_current_room()
         self.check_visible_room()
 
-    def movements(self):
+    def _on_check_key(self):
+        keys = pygame.key.get_pressed()
+        for func in self.on_check_key:
+            func(keys)
+
+    def movements(self, keys: dict[int, bool] = None):
         """
         This will check for pressed keys and take into consideration the movements implied
         Only run if it is the owner of the player
@@ -183,7 +195,6 @@ class Player(ReverbObject):
         # Check if the player is the owner and if pygame is initialized
         if self.is_owner() and pygame.get_init():
             changed_pos = Vector2(0, 0)
-            keys = pygame.key.get_pressed()
             if keys[pygame.key.key_code(SETTINGS.key_binds["left"])]:
                 changed_pos.x -= PLAYER_SPEED
             if keys[pygame.key.key_code(SETTINGS.key_binds["right"])]:

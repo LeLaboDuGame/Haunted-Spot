@@ -396,9 +396,6 @@ def on_game_start():
     for addr, sock in ReverbManager.REVERB_CONNECTION.clients.items():
         pseudo = lm.get_pseudo_by_socket(sock)
         print_server_game(f"Instantiating player {pseudo} at {spawn_x} {spawn_y}")
-        player_to_load = Human(pos=[spawn_x, spawn_y], current_room_key=init_room,
-                                player_character_indice=ServerParam.player_character_indices[pseudo],
-                                belonging_membership=addr[1])
 
         is_vampire = (pseudo == ServerParam.selected_vampire_pseudo)
         print(f"DEBUG: pseudo={pseudo} | vampire={ServerParam.selected_vampire_pseudo}")
@@ -408,6 +405,7 @@ def on_game_start():
             player_to_load = Vampire(
                 pos=[spawn_x, spawn_y],
                 current_room_key=init_room,
+                player_character_indice=ServerParam.player_character_indices[pseudo],
                 belonging_membership=addr[1]
             )
         else:

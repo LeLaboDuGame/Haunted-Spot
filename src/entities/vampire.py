@@ -1,56 +1,22 @@
 import pygame
-from pygame import Vector2
 from pyreverb.reverb import *
 
 from src.config import *
-from src.room import ROOM_MANAGER, DoorCollider
-from src.settings import SETTINGS
-from src.utils.animation import Animator, Animation
+from src.entities.human import Human
 from src.entities.player import Player
+from src.settings import SETTINGS
 
 
 @ReverbManager.reverb_object_attribute
-class Vampire(ReverbObject):
+class Vampire(Player):
     """
-    This class is a player object that will handle all player's functionalities
+    This is the vampire roaaaaaahhhh!
     """
 
-    def __init__(self, pos, current_room_key, belonging_membership: int = None):
-        """
-        :param pos: The initial position of the player
-        :param current_room: The room where the player actually is
-        """
+    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):
 
-        # ----------------------
-        #  SYNCVAR
-        # ----------------------
-        self.pos = SyncVar(pos)
-        self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
-        self.visible_room_keys = SyncVar([current_room_key] if current_room_key is not None else [(0, 0)])
-
-        self.facing = SyncVar((0, 1))  # gameplay direction facing front
-
-        super().__init__(init_args=[pos, current_room_key],
-                         sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
-                                    "visible_room_keys": self.visible_room_keys, "facing": self.facing},
+        super().__init__(pos, current_room_key, player_character_indice, sync_vars=[],
                          belonging_membership=belonging_membership)
-
-        # -----------------------
-        # Animation / collision
-        # -----------------------
-        self.animator = None
-        self.anim_facing = "front"  # animation direction
-        self.is_moving = False
-        # Load animations into the animator
-
-        self.image = pygame.Surface((26, 41))
-        self.rect = pygame.Rect(
-            self.pos.value[0],
-            self.pos.value[1],
-            VAMPIRE_WIDTH,
-            VAMPIRE_HEIGHT
-        )
-
         # ---------------------
         #  SETTINGS
         # ---------------------
@@ -59,82 +25,20 @@ class Vampire(ReverbObject):
 
         self.attack_cooldown = 0
         self.attack_delay = VAMPIRE_ATTACK_DELAY
+        self.attack_rect = None
+        self.humans_list: list[Human] = []
 
-        self.old_pos = Vector2(self.pos.value)
+    def on_init_from_server(self):
+        time.sleep(0.2)  # Wait for the player to be created
+        self.humans_list = ReverbManager.get_all_ro_by_type(Human)
 
     def on_init_from_client(self):
-        anim_folder_path = f"assets/textures/characters/vampire/animation/running"  # Animation folder path
-        running_path = f"{anim_folder_path}/vampire"
+        self.on_check_key.append(self.check_if_attack_key_pressed)
+        super().on_init_from_client()
 
-        self.animator: Animator = Animator(
-            back=Animation(*[f"{running_path}-back-{i}.png" for i in range(1, 5)]),
-            front=Animation(
-                *[f"{running_path}-front-{i}.png" for i in range(1, 5)]),
-            left=Animation(
-                *[f"{running_path}-left-{i}.png" for i in range(1, 5)]),
-            right=Animation(
-                *[f"{running_path}-right-{i}.png" for i in range(1, 5)]))
-
-        self.image = self.animator.get_current_frame()
-        self.rect = self.image.get_rect()
-        self.rect.x = self.pos.value[0]
-        self.rect.y = self.pos.value[1]
-        self.update_client()
-
-    def update_client(self):
-        """
-        Main client update loop.
-        Handles animation, attack timers, and sprite updates.
-        Runs continuously while the entity is alive.
-        """
-
-
-        while self.is_alive:
-
-            self.movements()
-
-            self.is_moving = Vector2(self.pos.value) != self.old_pos
-
-            changed_pos = Vector2(self.pos.value) - self.old_pos
-
-            # Update animation direction only when the character moves
-            # (prevents resetting to a default direction when idle)
-            if changed_pos != Vector2(0, 0):
-                dx = 0 if changed_pos.x == 0 else (1 if changed_pos.x > 0 else -1)
-                dy = 0 if changed_pos.y == 0 else (1 if changed_pos.y > 0 else -1)
-
-                self.anim_facing = self.tuple_to_anim((dx, dy))
-
-            if self.is_moving:
-                self.animator.play(self.anim_facing, step=1)
-                self.image = self.animator.get_current_frame()
-            else:
-                self.animator.stop()
-                self.image = self.animator.get_animation_by_name(self.anim_facing).get_frame_by_index(0)
-
-
-
-            if self.attacking:
-                self.attack_timer -= 1
-
-                if self.attack_timer <= 0:
-                    self.attacking = False
-                    if hasattr(self, "attack_rect"):
-                        del self.attack_rect
-
-            if self.attacking:
-                self.attack_rect = self.get_attack_rect()
-
-            if self.attack_cooldown > 0:
-                self.attack_cooldown -= 1
-
-            self.update_rect()
-            self.old_pos = Vector2(self.pos.value)
-
-            time.sleep(1 / FPS)
-
-    def update_rect(self):
-        self.rect.topleft = self.pos.value
+    def check_if_attack_key_pressed(self, keys: dict[int, bool] = None):
+        if keys[pygame.key.key_code(SETTINGS.key_binds["attack"])]:
+            self.attack()
 
     def attack(self):
         """
@@ -219,91 +123,11 @@ class Vampire(ReverbObject):
         """
 
         # Vampire body hitbox ( you will not be able to see the vampire if u do this )
-        #camera.draw_rect(screen, (255, 0, 255), self.rect)
+        # camera.draw_rect(screen, (255, 0, 255), self.rect)
 
         # Attack hitbox if attacking
         if hasattr(self, "attack_rect"):
             camera.draw_rect(screen, (255, 0, 0), self.attack_rect)
-
-    def block_collisions(self, actual_pos: Vector2, movement: Vector2):
-        """
-        SERVER
-        This function will check for collisions between this player and the colliders' rect
-        :param actual_pos: The actual position of the player
-        :param movement: The movement of the player to check
-        """
-        new_pos = actual_pos + movement
-        self.rect.x = int(new_pos.x)
-        # Get wall colliders rect
-        wall_colliders = ROOM_MANAGER.rooms.get(tuple(self.current_room_key.value)).get_colliders_rect(1)
-        for hit in wall_colliders:
-            if self.rect.colliderect(hit):
-                if movement.x > 0:
-                    self.rect.right = hit.left
-                elif movement.x < 0:
-                    self.rect.left = hit.right
-                new_pos.x = self.rect.x
-
-        self.rect.y = int(new_pos.y)
-
-        for hit in wall_colliders:
-            if self.rect.colliderect(hit):
-                if movement.y > 0:
-                    self.rect.bottom = hit.top
-                elif movement.y < 0:
-                    self.rect.top = hit.bottom
-                new_pos.y = self.rect.y
-
-        self.pos.value = tuple(new_pos)
-
-
-
-
-
-    def check_visible_room(self):
-        # Check if the player is in a door collider
-        visible_room = []
-        # Get all door colliders
-        doors_col: list[DoorCollider] = ROOM_MANAGER.rooms.get(tuple(self.current_room_key.value)).get_colliders(2)
-        for door in doors_col:
-            if self.rect.colliderect(door.get_world_rect()):
-                visible_room.append(door.get_neighbor_room_key(tuple(self.current_room_key.value)))
-        visible_room.append(tuple(self.current_room_key.value))
-        self.visible_room_keys.value = visible_room
-
-    def check_current_room(self):
-        for key, room in ROOM_MANAGER.rooms.items():
-            if room is None: # it bugged if i dont do this
-                continue
-
-            # Get room rect at position room.position
-            room_rect = room.room_rect
-            if self.rect.colliderect(room_rect):
-                self.current_room_key.value = key
-                return
-
-
-    def on_movement(self, changed_pos: tuple[int, int]):
-        """
-        SERVER
-        Prevent collision between players and vampires
-        and update the hitbox
-        """
-
-        movement = Vector2(changed_pos)
-
-        if movement.length() != 0:
-            direction = movement.normalize()
-            dx = 1 if direction.x > 0 else (-1 if direction.x < 0 else 0)
-            dy = 1 if direction.y > 0 else (-1 if direction.y < 0 else 0)
-
-            self.facing.value = (dx, dy)
-
-        self.block_collisions(Vector2(self.pos.value), Vector2(*changed_pos))
-        self.update_rect()
-
-        self.check_current_room()
-        self.check_visible_room()
 
     def tuple_to_anim(self, facing):
         """
@@ -321,28 +145,3 @@ class Vampire(ReverbObject):
             return "right" if dx > 0 else "left"
         else:
             return "front" if dy > 0 else "back"
-
-
-    def movements(self):
-        """
-        This will check for pressed keys and take into consideration the movements implied
-        Only run if it is the owner of the player
-        """
-        # Check if the player is the owner and if pygame is initialized
-        if self.is_owner() and pygame.get_init():
-            changed_pos = Vector2(0, 0)
-            keys = pygame.key.get_pressed()
-            if keys[pygame.key.key_code(SETTINGS.key_binds["left"])]:
-                changed_pos.x -= PLAYER_SPEED
-            if keys[pygame.key.key_code(SETTINGS.key_binds["right"])]:
-                changed_pos.x += PLAYER_SPEED
-            if keys[pygame.key.key_code(SETTINGS.key_binds["up"])]:
-                changed_pos.y -= PLAYER_SPEED
-            if keys[pygame.key.key_code(SETTINGS.key_binds["down"])]:
-                changed_pos.y += PLAYER_SPEED
-
-            if keys[pygame.K_SPACE]:
-                self.attack()
-
-            if changed_pos != Vector2(0, 0): # if movement detected
-                self.compute_server(self.on_movement, tuple(changed_pos))
