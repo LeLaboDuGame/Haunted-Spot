@@ -5,8 +5,21 @@ SCREEN_HEIGHT = TILE_SIZES * 9
 
 FPS = 60
 
-PLAYER_SIZE = 48
+
+PLAYER_WIDTH = 26
+PLAYER_HEIGHT = 41
+
 PLAYER_SPEED = 3
+
+ATTACK_HEIGHT = 32
+ATTACK_WIDTH = 24
+
+
+VAMPIRE_WIDTH = 32
+VAMPIRE_HEIGHT = 62
+
+VAMPIRE_SPEED = 3
+VAMPIRE_ATTACK_DELAY = 3 * FPS # 3 seconds
 
 SETTINGS_PATH = "assets/setting/settings.json"
 HUMAN_CHARACTER_NAMES = ["annie", "danzo", "felix", "fiora", "vampire"]

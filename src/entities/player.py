@@ -8,9 +8,10 @@ from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
 
 
+@ReverbManager.reverb_object_attribute
 class Player(ReverbObject):
     """
-    This class is a player object that will handle all the base player's functionalities
+    This class is a player object that will handle all player's functionalities
     """
 
     def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):
