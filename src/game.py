@@ -10,7 +10,7 @@ from src.config import *
 from src.entities.player import Player
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
-from src.objects import OBJECT_MANAGER
+import src.items
 
 
 def print_game(msg):
@@ -61,24 +61,6 @@ class GameRenderer:
     def __init__(self):
         load_room_manager()
 
-        ## Temp to test objects
-
-        from src.objects import OBJECT_MANAGER, Object
-
-        OBJECT_MANAGER.add_object(Object(
-            image_path="assets/textures/tiles/blue-wood.png",
-            belonging_room_key=(0, 0),
-            pos_x=320,
-            pos_y=192,
-            interactable=True,
-            interaction_radius=TILESIZE,
-            object_id="test",
-        ))
-
-        ##
-
-
-
         os.environ['SDL_VIDEO_CENTERED'] = '1'  # Center the window
         self.screen = pygame.display.set_mode(SETTINGS.screen_size,
                                               pygame.RESIZABLE | pygame.FULLSCREEN if SETTINGS.fullscreen else 0)
@@ -117,7 +99,8 @@ class GameRenderer:
                 if visible_room:  # Check if the room is not None
                     room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
                     self.camera.draw(self.screen, room.scaled_surface, *room.position)
-                    OBJECT_MANAGER.draw_room_objects(tuple(visible_room), self.screen, self.camera)
+                    from src.items import ITEM_MANAGER
+                    ITEM_MANAGER.draw_room_items(tuple(visible_room), self.screen, self.camera)
             for p in ReverbManager.get_all_ro_by_type(Player):
                 if p.current_room_key.value in local_player.visible_room_keys.value:
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)

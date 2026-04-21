@@ -11,7 +11,6 @@ from pyreverb.reverb_kernel import server_event_registry, Server
 from src.config import *
 from src.entities.player import Player
 from src.room import ROOM_MANAGER, load_room_manager
-from src.objects import OBJECT_MANAGER, Object
 
 TICK_RATE = 60
 pyreverb.reverb.PATH_LOG = "./logs/"
@@ -350,15 +349,17 @@ def on_game_start():
 
     ######### Testing Objects #########
 
-    OBJECT_MANAGER.add_object(Object(
+    from src.items import ROItem, HealItem
+    test_item = ROItem(
         image_path="assets/textures/tiles/blue-wood.png",
-        belonging_room_key=(0, 0),
         pos_x=320,
         pos_y=192,
-        interactable=True,
-        interaction_radius=TILESIZE,
-        object_id="test",
-    ))
+        room_key=(0, 0),
+        pickable=True,
+        functionality=HealItem(heal_amount=1),
+        belonging_membership=0,
+    )
+    ReverbManager.add_new_reverb_object(test_item)
 
     ######### End Testing #########
 

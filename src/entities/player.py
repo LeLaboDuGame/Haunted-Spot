@@ -38,6 +38,10 @@ class Player(ReverbObject):
         self.rect.y = self.pos.value[1]
         self.old_pos = Vector2(self.pos.value)
 
+        self.held_item = None # Setting the held object to None
+
+        self._interact_was_pressed = False # New boolean only to get OnKeyDown easily for the interaction button
+
         super().__init__(init_args=[pos, current_room_key, player_character_indice],
                          sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
                                     "visible_room_keys": self.visible_room_keys},
@@ -197,11 +201,26 @@ class Player(ReverbObject):
             if changed_pos != Vector2(0, 0):  # if movement detected
                 self.compute_server(self.on_movement, tuple(changed_pos))
 
-            if keys[pygame.key.key_code(SETTINGS.key_binds["interact"])]:
+            interact_pressed = keys[pygame.key.key_code(SETTINGS.key_binds["interact"])]
+            if interact_pressed and not self._interact_was_pressed:
                 self.compute_server(self.on_try_interact)
+            self._interact_was_pressed = interact_pressed
 
     def on_try_interact(self):
-       """Server-side: attempt to interact with a nearby object."""
-       from src.objects import OBJECT_MANAGER
-       OBJECT_MANAGER.try_interact(self.rect, tuple(self.current_room_key.value))
+        """Server-side: attempt to interact with a nearby object."""
+        from src.items import ITEM_MANAGER
+
+        room_key = tuple(self.current_room_key.value)
+
+        # Use the held item
+        if self.held_item is not None:
+            self.held_item.on_use(self)
+            self.held_item = None  # Disappear after usage
+            return
+
+        # Interact with or pick up a nearby ROItem
+        nearby_item = ITEM_MANAGER.get_nearby_item(self.rect, room_key)
+        if nearby_item is not None:
+            nearby_item.on_interacted(self)
+
 
