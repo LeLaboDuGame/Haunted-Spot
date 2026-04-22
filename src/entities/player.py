@@ -37,7 +37,6 @@ class Player(ReverbObject):
         self.rect.x = self.pos.value[0]
         self.rect.y = self.pos.value[1]
         self.old_pos = Vector2(self.pos.value)
-
         self.held_item = None # Setting the held object to None
 
         self._interact_was_pressed = False # New boolean only to get OnKeyDown easily for the interaction button

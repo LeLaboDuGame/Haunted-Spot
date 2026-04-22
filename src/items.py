@@ -38,7 +38,7 @@ class ItemFunctionality:
 
 
 
-# Concrete item placeholders
+# Items placeholders
 
 class HealItem(ItemFunctionality):
     """Random object 1"""

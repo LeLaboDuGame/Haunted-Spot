@@ -52,6 +52,7 @@ class Camera:
         return self.blit_count / (current_time - self.init_time)
 
 
+
 class GameRenderer:
     """
     This class will handle the core of the game.

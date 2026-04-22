@@ -346,7 +346,6 @@ def on_game_start():
 
     load_room_manager(only_rect=True)  # Only load rect, as this is the server we don't care about images
 
-
     ######### Testing Objects #########
 
     from src.items import ROItem, HealItem
