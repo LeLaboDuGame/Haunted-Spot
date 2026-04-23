@@ -14,7 +14,7 @@ class Player(ReverbObject):
     This class is a player object that will handle all player's functionalities
     """
 
-    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None,
+    def __init__(self, pos, current_room_key, player_character_indice, character_size: tuple[int, int] = (0,0), belonging_membership: int = None,
                  additional_sync_vars: dict[str, SyncVar] = {}):
         """
         :param pos: The initial position of the player
@@ -22,6 +22,7 @@ class Player(ReverbObject):
         :param player_character_indice: The character of the player
         :param additional_sync_vars: The sync variables of the player in addition to the default ones
         """
+        self.character_size = character_size
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
         self.visible_room_keys = SyncVar([current_room_key] if current_room_key is not None else [(0, 0)])
@@ -32,8 +33,7 @@ class Player(ReverbObject):
         self.is_moving = False
 
         # Load animations into the animator
-
-        self.image = pygame.Surface((26, 41))
+        self.image = pygame.Surface(self.character_size)
         self.rect = self.image.get_rect()
         self.rect.x = self.pos.value[0]
         self.rect.y = self.pos.value[1]

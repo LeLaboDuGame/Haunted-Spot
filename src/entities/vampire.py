@@ -17,7 +17,7 @@ class Vampire(Player):
     """
 
     def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):
-        super().__init__(pos, current_room_key, player_character_indice,
+        super().__init__(pos, current_room_key, player_character_indice, character_size=VAMPIRE_SIZE,
                          belonging_membership=belonging_membership)
 
         # --- Attack state ---
@@ -36,7 +36,7 @@ class Vampire(Player):
 
         # --- Lunge physics ---
         self.velocity = Vector2(0, 0)
-        self.lunge_speed = 8
+        self.lunge_speed = 9
         self.lunge_decay = 0.90  # was 0.85, slower decay = longer lunge
         self.lunge_min_speed = 0.5
 
@@ -59,7 +59,7 @@ class Vampire(Player):
 
         # Load bite animation frames
         attack_path = "assets/textures/characters/vampire/bite/attack"
-        self.attack_anim = Animation(*[f"{attack_path}-{i}.png" for i in range(1, 8)])
+        self.attack_anim = Animation(*[f"{attack_path}-{i}.png" for i in range(1, 7)])
         self.attack_anim.frames = [f.convert_alpha() for f in self.attack_anim.frames]
 
         super().on_init_from_client()
@@ -69,7 +69,10 @@ class Vampire(Player):
     # ------------------------------------------------------------------
 
     def check_if_attack_key_pressed(self, keys: dict[int, bool] = None):
-        """Trigger attack once per key press (no hold repeat)."""
+        """
+        Trigger attack once per key press (no hold repeat).
+        :param keys: The keys to trigger
+        """
         if keys[pygame.key.key_code(SETTINGS.key_binds["attack"])]:
             if not self._attack_key_held:
                 self._attack_key_held = True
@@ -139,7 +142,7 @@ class Vampire(Player):
         self.attack_image = self.attack_anim.get_actual_frame()
 
         # Server-side damage check
-        #print("FPS:", FPS, "frame_rate:", self.attack_anim.frame_rate, "total_ticks:", self._attack_total_ticks)
+        #print("FPS:", FPS, "frame_rate:", self.attack_anim.frame_rate)
         #print("calling server_attack, frame:", frame)
         self.compute_server(self.server_attack)
 
@@ -174,6 +177,21 @@ class Vampire(Player):
 
             if attack_rect.colliderect(human.rect):
                 human.take_damage(1)
+
+    # ------------------------------------------------------------------
+    # SERVER — Movement override (locks facing while attacking)
+    # ------------------------------------------------------------------
+
+    def on_movement(self, changed_pos: tuple[int, int]):
+        """Lock facing direction while attacking, allow movement only."""
+
+        if self.attacking:
+            self.block_collisions(Vector2(self.pos.value), Vector2(*changed_pos))
+            self.update_rect()
+            self.check_current_room()
+            self.check_visible_room()
+        else:
+            super().on_movement(changed_pos)
 
     # ------------------------------------------------------------------
     # SHARED — Helpers
