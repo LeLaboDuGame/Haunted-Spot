@@ -13,9 +13,9 @@ class Vampire(Player):
     This is the vampire roaaaaaahhhh!
     """
 
-    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):
+    def __init__(self, pos, current_room_key, player_character_indices, belonging_membership: int = None):
 
-        super().__init__(pos, current_room_key, player_character_indice, additional_sync_vars={},
+        super().__init__(pos, current_room_key, player_character_indices, additional_sync_vars={},
                          belonging_membership=belonging_membership)
         # ---------------------
         #  SETTINGS

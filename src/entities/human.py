@@ -5,9 +5,9 @@ from src.entities.player import Player
 
 @ReverbManager.reverb_object_attribute
 class Human(Player):
-    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):
+    def __init__(self, pos, current_room_key, player_character_indices, belonging_membership: int = None):
         self.hp = SyncVar(2)
-        super().__init__(pos, current_room_key, player_character_indice, additional_sync_vars={"hp": self.hp}, belonging_membership=belonging_membership)
+        super().__init__(pos, current_room_key, player_character_indices, additional_sync_vars={"hp": self.hp}, belonging_membership=belonging_membership)
 
     def take_damage(self, damage):
         self.hp.value -= damage

@@ -8,24 +8,25 @@ from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
 from src.items import ITEM_MANAGER
 
+
 @ReverbManager.reverb_object_attribute
 class Player(ReverbObject):
     """
     This class is a player object that will handle all player's functionalities
     """
 
-    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None,
+    def __init__(self, pos, current_room_key: type[int, int], player_character_indices: int, belonging_membership: int = None,
                  additional_sync_vars: dict[str, SyncVar] = {}):
         """
         :param pos: The initial position of the player
         :param current_room_key: The room where the player actually is
-        :param player_character_indice: The character of the player
+        :param player_character_indices: The character of the player
         :param additional_sync_vars: The sync variables of the player in addition to the default ones
         """
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
         self.visible_room_keys = SyncVar([current_room_key] if current_room_key is not None else [(0, 0)])
-        self.player_character = HUMAN_CHARACTER_NAMES[player_character_indice]
+        self.player_character = HUMAN_CHARACTER_NAMES[player_character_indices]
 
         self.animator = None
         self.facing = "front"
@@ -43,7 +44,7 @@ class Player(ReverbObject):
 
         self._interact_was_pressed = False # New boolean only to get OnKeyDown easily for the interaction button
 
-        super().__init__(init_args=[pos, current_room_key, player_character_indice],
+        super().__init__(init_args=[pos, current_room_key, player_character_indices],
                          sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
                                     "visible_room_keys": self.visible_room_keys, **additional_sync_vars},
                          belonging_membership=belonging_membership)
@@ -232,7 +233,7 @@ class Player(ReverbObject):
         """Check  for interact key pressed"""
         interact_pressed = keys[pygame.key.key_code(SETTINGS.key_binds["interact"])]
         if interact_pressed and not self._interact_was_pressed:
-            self.compute_server(self.on_try_interact)
+            self.compute_server(self.server_interaction)
         self._interact_was_pressed = interact_pressed
 
 

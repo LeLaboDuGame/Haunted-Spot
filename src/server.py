@@ -422,7 +422,7 @@ def on_game_start():
             player_to_load = Vampire(
                 pos=[spawn_x, spawn_y],
                 current_room_key=init_room,
-                player_character_indice=ServerParam.player_character_indices[pseudo],
+                player_character_indices=ServerParam.player_character_indices[pseudo],
                 belonging_membership=addr[1]
             )
         else:
@@ -430,7 +430,7 @@ def on_game_start():
             player_to_load = Human(
                 pos=[spawn_x, spawn_y],
                 current_room_key=init_room,
-                player_character_indice=ServerParam.player_character_indices[pseudo],
+                player_character_indices=ServerParam.player_character_indices[pseudo],
                 belonging_membership=addr[1]
             )
 

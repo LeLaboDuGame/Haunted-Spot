@@ -4,7 +4,7 @@ import pygame
 from pygame import Rect, Surface, Vector2
 from pyreverb.reverb import ReverbObject, ReverbManager, SyncVar
 
-from src.config import TILESIZE
+from src.config import TILE_SIZES
 
 
 # ItemFunctionality
@@ -95,7 +95,7 @@ class ItemManager:
         """Return a list of all live ROItems in a room."""
         return list(self._items.get(room_key, []))
 
-    def get_nearby_item(self, player_rect: Rect, room_key: tuple[int, int], radius: int = TILESIZE * 2) -> ROItem | None:
+    def get_nearby_item(self, player_rect: Rect, room_key: tuple[int, int], radius: int = TILE_SIZES * 2) -> ROItem | None:
         """
         Return the closest live ROItem in the circle of radius pixels of the player center, or None.
         Called by player.on_try_interact() on the server.
@@ -172,7 +172,7 @@ class ROItem(ReverbObject):
             room_key: tuple[int, int],
             pickable: bool = True,
             functionality: ItemFunctionality | None = None,
-            interaction_radius: int = TILESIZE * 2,
+            interaction_radius: int = TILE_SIZES * 2,
             belonging_membership: int = 0,
     ):
         """
@@ -196,7 +196,7 @@ class ROItem(ReverbObject):
 
         self.image: Surface | None = None
 
-        self.rect = Rect(pos_x, pos_y, TILESIZE, TILESIZE)
+        self.rect = Rect(pos_x, pos_y, TILE_SIZES, TILE_SIZES)
 
         ITEM_MANAGER._register(self)
 
@@ -218,7 +218,7 @@ class ROItem(ReverbObject):
             self.image = pygame.image.load(self.image_path).convert_alpha()
         except Exception as e:
             print(f"[ROItem] Could not load image '{self.image_path}': {e}")
-            self.image = pygame.Surface((TILESIZE, TILESIZE), pygame.SRCALPHA)
+            self.image = pygame.Surface((TILE_SIZES, TILE_SIZES), pygame.SRCALPHA)
             self.image.fill((255, 165, 0, 200))
 
         self.rect = self.image.get_rect()
