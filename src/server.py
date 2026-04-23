@@ -9,7 +9,8 @@ from pyreverb.reverb import ReverbManager, ReverbSide
 from pyreverb.reverb_kernel import server_event_registry, Server
 
 from src.config import *
-from src.entities.player import Player
+from src.entities.human import Human
+from src.entities.vampire import Vampire
 from src.room import ROOM_MANAGER, load_room_manager
 
 TICK_RATE = 60
@@ -263,20 +264,56 @@ def on_clear_character_selection(clt: socket.socket):
 
 @server_event_registry.on_event("set_vampire_candidate")
 def on_set_vampire_candidate(clt: socket.socket, pseudo: str):
-    if clt != ServerParam.host_client or ServerParam.is_the_game_start:
-        return
-    if pseudo not in lm.list_players_pseudo():
-        ServerParam.selected_vampire_pseudo = None
-    else:
-        ServerParam.selected_vampire_pseudo = pseudo
-    ReverbManager.REVERB_CONNECTION.send_to_all("update_selected_vampire", ServerParam.selected_vampire_pseudo or "")
+    """
+    Set the vampire manually (host only).
+    """
 
+    pseudo = pseudo.strip()
+
+    host_pseudo = lm.get_pseudo_by_socket(ServerParam.host_client)
+    sender_pseudo = lm.get_pseudo_by_socket(clt)
+
+    # Only the host can select the vampire
+    if sender_pseudo != host_pseudo or ServerParam.is_the_game_start:
+        return
+
+    # Validate pseudo
+    if pseudo in lm.list_players_pseudo():
+        ServerParam.selected_vampire_pseudo = pseudo
+    else:
+        ServerParam.selected_vampire_pseudo = None
+
+    # Broadcast update to clients
+    ReverbManager.REVERB_CONNECTION.send_to_all(
+        "update_selected_vampire",
+        ServerParam.selected_vampire_pseudo or ""
+    )
 
 @server_event_registry.on_event("start_game")
 def on_start_game(clt: socket.socket):
     """
     When the host starts the game, send a message to all players to start the game.
     """
+
+    # Find who selected vampire
+    VAMPIRE_CHARACTER_INDEX = 4  # index of "vampire"
+
+    vampires = [
+        pseudo for pseudo, index in ServerParam.player_character_indices.items()
+        if index == VAMPIRE_CHARACTER_INDEX
+    ]
+
+    if len(vampires) != 1:
+        ReverbManager.REVERB_CONNECTION.send_to(
+            clt,
+            "room_error",
+            "Exactly one player must select the vampire"
+        )
+        return
+
+    ServerParam.selected_vampire_pseudo = vampires[0]
+    print_server_game(f"Vampire selected: {ServerParam.selected_vampire_pseudo}")
+
     if not ServerParam.is_the_game_start:
         # Check if the client is the host
         if clt == ServerParam.host_client:
@@ -307,7 +344,7 @@ def on_game_ready(clt: socket.socket):
     if clt not in ServerParam.clients_ready_list and ServerParam.is_the_game_start:
         ServerParam.clients_ready_list.append(clt)
         ServerParam.number_client_ready += 1
-        print_server_game(f"Client {clt.getpeername()} is ready! Current players connected:"
+        print_server_game(f"Client {clt.getpeername()} is ready! Current players ready:"
                           f" {ServerParam.number_client_ready}/{lm.number_player_connected}")
 
 
@@ -369,16 +406,34 @@ def on_game_start():
 
     first_room = ROOM_MANAGER.rooms.get(init_room)  # Setting the first room as 0 0, to check later
     spawn_x = int(first_room.position.x) + int(
-        TILESIZE * 3.0) * 2  # Giving random positions 100 after the top left corner is fine, we'll
-    spawn_y = int(first_room.position.y) + int(TILESIZE * 3.0) * 2  # handle this later, I know how.
+        TILE_SIZES * 3.0) * 2  # Giving random positions 100 after the top left corner is fine, we'll
+    spawn_y = int(first_room.position.y) + int(TILE_SIZES * 3.0) * 2  # handle this later, I know how.
 
     # Instantiate the player objects
     for addr, sock in ReverbManager.REVERB_CONNECTION.clients.items():
         pseudo = lm.get_pseudo_by_socket(sock)
         print_server_game(f"Instantiating player {pseudo} at {spawn_x} {spawn_y}")
-        player_to_load = Player(pos=[spawn_x, spawn_y], current_room_key=init_room,
-                                player_character_indice=ServerParam.player_character_indices[pseudo],
-                                belonging_membership=addr[1])
+
+        is_vampire = (pseudo == ServerParam.selected_vampire_pseudo)
+        print(f"DEBUG: pseudo={pseudo} | vampire={ServerParam.selected_vampire_pseudo}")
+
+        if is_vampire:
+            print_server_game(f"{pseudo} is the VAMPIRE 🧛")
+            player_to_load = Vampire(
+                pos=[spawn_x, spawn_y],
+                current_room_key=init_room,
+                player_character_indice=ServerParam.player_character_indices[pseudo],
+                belonging_membership=addr[1]
+            )
+        else:
+            print_server_game(f"{pseudo} is not VAMPIRE!")
+            player_to_load = Human(
+                pos=[spawn_x, spawn_y],
+                current_room_key=init_room,
+                player_character_indice=ServerParam.player_character_indices[pseudo],
+                belonging_membership=addr[1]
+            )
+
         ReverbManager.add_new_reverb_object(player_to_load)
     print_server_game("Players spawned!")
     print_server_game("Game init!")

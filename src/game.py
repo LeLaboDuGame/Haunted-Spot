@@ -7,6 +7,8 @@ from pyreverb.reverb import ReverbManager
 from pyreverb.reverb_kernel import client_event_registry
 
 from src.config import *
+from src.entities.human import Human
+from src.entities.vampire import Vampire
 from src.entities.player import Player
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
@@ -96,6 +98,7 @@ class GameRenderer:
         if local_player:
             self.camera.follow(local_player.rect.x, local_player.rect.y)
 
+            # Draw visible rooms of the local player
             for visible_room in local_player.visible_room_keys.value:
                 if visible_room:  # Check if the room is not None
                     room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
@@ -105,6 +108,7 @@ class GameRenderer:
             for p in ReverbManager.get_all_ro_by_type(Player):
                 if p.current_room_key.value in local_player.visible_room_keys.value:
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)
+
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
 
