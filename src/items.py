@@ -172,7 +172,7 @@ class ROItem(ReverbObject):
             room_key: tuple[int, int],
             pickable: bool = True,
             functionality: ItemFunctionality | None = None,
-            interaction_radius: int = TILE_SIZES * 2,
+            interaction_radius: int = TILE_SIZES / 2,
             belonging_membership: int = 0,
     ):
         """
