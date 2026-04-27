@@ -301,9 +301,9 @@ class Ghost(ReverbObject):
 
         Return the first one inside the LOS cone
         """
-        from src.entities.player import Player
+        from src.entities.human import Human
 
-        for player in ReverbManager.get_all_ro_by_type(Player):
+        for player in ReverbManager.get_all_ro_by_type(Human):
             if not player.is_alive:
                 continue
             if self.check_los(player):
