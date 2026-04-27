@@ -108,6 +108,12 @@ class GameRenderer:
             for p in ReverbManager.get_all_ro_by_type(Player):
                 if p.current_room_key.value in local_player.visible_room_keys.value:
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)
+                    # Draw attack image if it's a vampire attacking
+                    if isinstance(p, Vampire) and p.attack_image is not None and p.attack_image_pos is not None:
+                        self.camera.draw(self.screen, p.attack_image, *p.attack_image_pos)
+
+                """if hasattr(p, "debug_draw"):
+                    p.debug_draw(self.screen, self.camera)"""
 
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
