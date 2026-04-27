@@ -7,10 +7,12 @@ from pyreverb.reverb import ReverbManager
 from pyreverb.reverb_kernel import client_event_registry
 
 from src.config import *
+from src.entities.human import Human
+from src.entities.vampire import Vampire
 from src.entities.player import Player
-from src.entities.ghost import Ghost
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
+import src.items
 
 
 def print_game(msg):
@@ -52,6 +54,7 @@ class Camera:
         return self.blit_count / (current_time - self.init_time)
 
 
+
 class GameRenderer:
     """
     This class will handle the core of the game.
@@ -60,6 +63,7 @@ class GameRenderer:
 
     def __init__(self):
         load_room_manager()
+
         os.environ['SDL_VIDEO_CENTERED'] = '1'  # Center the window
         self.screen = pygame.display.set_mode(SETTINGS.screen_size,
                                               pygame.RESIZABLE | pygame.FULLSCREEN if SETTINGS.fullscreen else 0)
@@ -94,24 +98,16 @@ class GameRenderer:
         if local_player:
             self.camera.follow(local_player.rect.x, local_player.rect.y)
 
+            # Draw visible rooms of the local player
             for visible_room in local_player.visible_room_keys.value:
                 if visible_room:  # Check if the room is not None
                     room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
                     self.camera.draw(self.screen, room.scaled_surface, *room.position)
+                    from src.items import ITEM_MANAGER
+                    ITEM_MANAGER.draw_room_items(tuple(visible_room), self.screen, self.camera)
             for p in ReverbManager.get_all_ro_by_type(Player):
                 if p.current_room_key.value in local_player.visible_room_keys.value:
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)
-
-            for g in ReverbManager.get_all_ro_by_type(Ghost):
-                if not g.is_active:
-                    continue
-                g.client_update()
-
-                # Draw ghost sprite
-                self.camera.draw(self.screen, g.image, *g.rect.topleft)
-
-                # Debug overlay (optional)
-                g.debug_draw(self.screen, self.camera)
 
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")

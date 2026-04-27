@@ -658,7 +658,7 @@ class JoinMenu(Menu):
             and self._is_character_taken_by_other(pseudo)
 
     def _draw_selected_overlay(self, surface: pygame.Surface, rect: pygame.Rect):
-        # Draw cross marker when local preview conflicts with taken character.
+        # Draw cross-marker when the local preview conflicts with the taken character.
         inset = 18
         start_a = (rect.left + inset, rect.top + inset)
         end_a = (rect.right - inset, rect.bottom - inset)
@@ -668,7 +668,7 @@ class JoinMenu(Menu):
         pygame.draw.line(surface, (245, 245, 245), start_b, end_b, 10)
 
     def _rebuild_player_character_buttons(self):
-        # Build triangle left/right arrows around local player's character frame.
+        # Build triangle left/right arrows around the local player's character frame.
         self.player_character_buttons.empty()
         left_arrow_surface = build_triangle_arrow_surface(ARROW_BUTTON_SIZE, "left")
         right_arrow_surface = build_triangle_arrow_surface(ARROW_BUTTON_SIZE, "right")
@@ -703,7 +703,8 @@ class JoinMenu(Menu):
             if self._is_character_taken_by_other(player_name) and not self._has_selected_character(player_name):
                 continue
             button_label = "Unselect" if self._has_selected_character(player_name) else "Select"
-            callback = self.on_unselect_character_btn if self._has_selected_character(player_name) else self.on_select_character_btn
+            callback = self.on_unselect_character_btn if self._has_selected_character(
+                player_name) else self.on_select_character_btn
             self.player_select_buttons.add(
                 UIButton((slot_center.x, slot_center.y + 112), (170, 56), button_label, FONT_PATH,
                          self.join_ui_font_size, *self._build_select_button_style(170, 56),
@@ -1012,7 +1013,8 @@ class HostMenu(Menu):
             if self._is_character_taken_by_other(player_name) and not self._has_selected_character(player_name):
                 continue
             button_label = "Unselect" if self._has_selected_character(player_name) else "Select"
-            callback = self.on_unselect_character_btn if self._has_selected_character(player_name) else self.on_select_character_btn
+            callback = self.on_unselect_character_btn if self._has_selected_character(
+                player_name) else self.on_select_character_btn
             self.player_select_buttons.add(
                 UIButton((slot_center.x, slot_center.y + 112), (170, 56), button_label, FONT_PATH,
                          self.host_ui_font_size, *self._build_select_button_style(170, 56),
@@ -1311,7 +1313,7 @@ class HostMenu(Menu):
         self.btn_groups.draw(surface)
         status_alert_visible = self._is_alert_text_visible(self.connecting_status_text)
         requirement_alert_visible = (
-            pygame.time.get_ticks() < self.start_requirement_until_ms and not self._is_start_game_allowed()
+                pygame.time.get_ticks() < self.start_requirement_until_ms and not self._is_start_game_allowed()
         )
 
         if status_alert_visible:
@@ -1370,9 +1372,9 @@ class OptionsMenu(Menu):
                                          FONT_PATH, 40, *COLOR_STYLE_BTN_WITH_BG, callback_pressed=self.on_key_set_btn,
                                          callback_args=["interact"], anchor="midleft")
         self.attack_key_btn = UIButton(anchor.next_right_pos(145), (170, 50),
-                                         f"Attack: {SETTINGS.key_binds['attack'].upper()}",
-                                         FONT_PATH, 40, *COLOR_STYLE_BTN_WITH_BG, callback_pressed=self.on_key_set_btn,
-                                         callback_args=["attack"], anchor="midleft")
+                                       f"Attack: {SETTINGS.key_binds['attack'].upper()}",
+                                       FONT_PATH, 40, *COLOR_STYLE_BTN_WITH_BG, callback_pressed=self.on_key_set_btn,
+                                       callback_args=["attack"], anchor="midleft")
 
         self.btn_groups = pygame.sprite.Group()
         self.btn_groups.add(self.fullscreen_btn)
@@ -1583,7 +1585,10 @@ class Launcher:
 
         if Launcher.launch_the_game:
             self.menu_manager = None
+            Launcher.print_launcher("Launching the game...")
             start_game()
+        else:
+            Launcher.print_launcher("The game is not launched!")
 
 
 launcher = Launcher()

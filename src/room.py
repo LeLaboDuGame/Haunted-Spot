@@ -6,7 +6,7 @@ import pygame
 from pygame import Rect, Surface
 from pygame.math import Vector2
 
-from src.config import TILESIZE
+from src.config import TILE_SIZES
 
 DOOR_THRESHOLD = 2  # how many tiles from the edge count as a door zone
 
@@ -168,7 +168,7 @@ class Room:
                 collider.scale(self.scale_by)
             )
 
-        self.room_rect = Rect(*self.position, self.grid_width * TILESIZE, self.grid_height * TILESIZE)
+        self.room_rect = Rect(*self.position, self.grid_width * TILE_SIZES, self.grid_height * TILE_SIZES)
 
     def set_position(self, x: int, y: int):
         """
@@ -279,8 +279,8 @@ class RoomManager:
             image_data = base64.b64decode(content["image"])
 
         # Load room image
-        width = len(grid[0]) * TILESIZE
-        height = len(grid) * TILESIZE
+        width = len(grid[0]) * TILE_SIZES
+        height = len(grid) * TILE_SIZES
         image_surface: pygame.Surface = None
         if not only_rect:
             image_surface = pygame.image.frombytes(image_data, (width, height), "RGBA").convert_alpha()
@@ -293,10 +293,10 @@ class RoomManager:
                     colliders.append(
                         Collider(
                             Rect(
-                                x * TILESIZE,
-                                y * TILESIZE,
-                                TILESIZE,
-                                TILESIZE
+                                x * TILE_SIZES,
+                                y * TILE_SIZES,
+                                TILE_SIZES,
+                                TILE_SIZES
                             ),
                             1,
                             Vector2(0, 0),
@@ -308,10 +308,10 @@ class RoomManager:
                     colliders.append(
                         DoorCollider(
                             Rect(
-                                x * TILESIZE,
-                                y * TILESIZE,
-                                TILESIZE,
-                                TILESIZE
+                                x * TILE_SIZES,
+                                y * TILE_SIZES,
+                                TILE_SIZES,
+                                TILE_SIZES
                             ),
                             2,
                             Vector2(0, 0),
@@ -322,8 +322,8 @@ class RoomManager:
                 # TODO: add the col_id == 3 to be able to set a spawn point for the room.
 
         return Room(
-            x=pos_in_tiles.x * TILESIZE,
-            y=pos_in_tiles.y * TILESIZE,
+            x=pos_in_tiles.x * TILE_SIZES,
+            y=pos_in_tiles.y * TILE_SIZES,
             surface=image_surface,
             colliders=colliders,
             scale_by=scale,
