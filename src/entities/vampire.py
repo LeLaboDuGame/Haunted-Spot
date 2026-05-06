@@ -1,5 +1,5 @@
 import pygame
-from pygame import Vector2
+from pygame import Vector2, Rect
 from pyreverb.reverb import *
 
 from src.config import *
@@ -16,8 +16,8 @@ class Vampire(Player):
     Inherits movement, room management and animation from Player.
     """
 
-    def __init__(self, pos, current_room_key, player_character_indices, belonging_membership: int = None):
-        super().__init__(pos, current_room_key, player_character_indices, character_size=VAMPIRE_SIZE,
+    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):
+        super().__init__(pos, current_room_key, player_character_indice, character_size=VAMPIRE_SIZE,
                          belonging_membership=belonging_membership)
 
         # --- Attack state ---
@@ -26,9 +26,8 @@ class Vampire(Player):
 
         self.attack_cooldown = 0
         self.attack_delay = VAMPIRE_ATTACK_DELAY
-        self.attack_rect = None
-        self.attack_image = None
-        self.attack_image_pos = None
+        self.attack_rect: Rect = None
+        self.attack_image: pygame.Surface = None
 
         # --- Targets ---
         self.humans_list: list[Human] = []
@@ -46,6 +45,7 @@ class Vampire(Player):
         self._lunge_fired = False
         self._attack_last_frame = -1
         self._attack_done = False
+        self.attack_anim: Animation = None
 
     # ------------------------------------------------------------------
     # INIT
@@ -61,8 +61,7 @@ class Vampire(Player):
 
         # Load bite animation frames
         attack_path = "assets/textures/characters/vampire/bite/attack"
-        self.attack_anim = Animation(*[f"{attack_path}-{i}.png" for i in range(1, 7)])
-        self.attack_anim.frames = [f.convert_alpha() for f in self.attack_anim.frames]
+        self.attack_anim = Animation(*[f"{attack_path}-{i}.png" for i in range(1, 7)], resize_factor=10)
 
         super().on_init_from_client()
 
@@ -93,7 +92,6 @@ class Vampire(Player):
 
         #print("ATTACK TRIGGERED, cooldown will be:", self.attack_delay)
 
-        self.attacking = True
         self.attack_cooldown = self.attack_delay
 
         # Reset animation cleanly before replaying
@@ -109,7 +107,7 @@ class Vampire(Player):
 
         self.attack_rect = None
         self.attack_image = None
-        self.attack_image_pos = None
+        self.attacking = True
 
     # ------------------------------------------------------------------
     # CLIENT — Attack update (called every tick while attacking)
@@ -123,8 +121,9 @@ class Vampire(Player):
         else:
             self.velocity = Vector2(0, 0)
 
-        # Start animation thread (no-op if already running)
-        self.attack_anim.play(step=1)
+        # Start an animation thread (no-op if already running)
+        if not self.attack_anim.is_animating:
+            self.attack_anim.play()
 
         frame = self.attack_anim.frame_index
         total = len(self.attack_anim.frames)
@@ -135,12 +134,6 @@ class Vampire(Player):
             self.velocity = Vector2(dx, dy) * self.lunge_speed
             self._lunge_fired = True
 
-        # Update hitbox and image every tick
-        self.attack_rect = self.get_attack_rect()
-        self.attack_image_pos = (
-            self.attack_rect.x - ATTACK_WIDTH // 2,
-            self.attack_rect.y - ATTACK_HEIGHT // 2
-        )
         self.attack_image = self.attack_anim.get_actual_frame()
 
         # Server-side damage check
@@ -159,7 +152,6 @@ class Vampire(Player):
             self.attacking = False
             self.attack_rect = None
             self.attack_image = None
-            self.attack_image_pos = None
             self.velocity = Vector2(0, 0)
             self._lunge_fired = False
             self._attack_done = False
@@ -169,7 +161,7 @@ class Vampire(Player):
     # ------------------------------------------------------------------
 
     def server_attack(self):
-        """Check hitbox against all humans and apply damage on collision."""
+        """Check the hitbox against all humans and apply damage on collision."""
         attack_rect = self.get_attack_rect()
         #print("SERVER ATTACK - humans:", len(self.humans_list))
         for human in self.humans_list:

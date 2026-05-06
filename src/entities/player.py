@@ -15,19 +15,19 @@ class Player(ReverbObject):
     This class is a player object that will handle all player's functionalities
     """
 
-    def __init__(self, pos, current_room_key: type[int, int], player_character_indices: int,
+    def __init__(self, pos, current_room_key: type[int, int], player_character_indice: int,
                  character_size: tuple[int, int], belonging_membership: int = None, additional_sync_vars: dict[str, SyncVar] = {}):
         """
         :param pos: The initial position of the player
         :param current_room_key: The room where the player actually is
-        :param player_character_indices: The character of the player
+        :param player_character_indice: The character of the player
         :param additional_sync_vars: The sync variables of the player in addition to the default ones
         """
         self.character_size = character_size
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
         self.visible_room_keys = SyncVar([current_room_key] if current_room_key is not None else [(0, 0)])
-        self.player_character = HUMAN_CHARACTER_NAMES[player_character_indices]
+        self.player_character = HUMAN_CHARACTER_NAMES[player_character_indice]
 
         self.animator = None
         self.facing = "front"
@@ -44,12 +44,17 @@ class Player(ReverbObject):
 
         self._interact_was_pressed = False # New boolean only to get OnKeyDown easily for the interaction button
 
-        super().__init__(init_args=[pos, current_room_key, player_character_indices],
+        super().__init__(init_args=[pos, current_room_key, player_character_indice],
                          sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
                                     "visible_room_keys": self.visible_room_keys, **additional_sync_vars},
                          belonging_membership=belonging_membership)
-
-    def on_init_from_client(self):
+    def load_move_animation(self):
+        """
+        Load the move animation for the player.
+        If already loaded, do nothing.
+        """
+        if self.animator is not None:
+            return
         anim_folder_path = f"assets/textures/characters/{self.player_character}/animation/running"  # Animation folder path
         running_path = f"{anim_folder_path}/{self.player_character}"
         self.animator: Animator = Animator(
@@ -65,6 +70,9 @@ class Player(ReverbObject):
         self.rect = self.image.get_rect()
         self.rect.x = self.pos.value[0]
         self.rect.y = self.pos.value[1]
+
+    def on_init_from_client(self):
+        self.load_move_animation()
         self._update_client()
 
     def update_client(self):

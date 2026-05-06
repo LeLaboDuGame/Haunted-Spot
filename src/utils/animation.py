@@ -3,7 +3,6 @@ import time
 
 import cv2
 import pygame
-from pygame import Vector2
 
 
 class Video:
@@ -62,19 +61,17 @@ class Video:
 
 class Animation:
     def __init__(self, *image_paths: pygame.Surface, frame_rate: int = 10, starting_frame: int = 0,
-                 anchor: str | Vector2 = "topleft", resize_factor: float = None, resize_smooth: bool = False,
+                 resize_factor: float = None, resize_smooth: bool = False,
                  convert: bool = True):
         """
         A class to manage animation
         :param image_paths: The image paths of the animation
         :param frame_rate: The frame rate of the animation (frame per second)
         :param starting_frame: The starting frame of the animation
-        :param anchor: The anchor of the animation
         :param resize_factor: The resize factor of the animation
         :param resize_smooth: If the resize is smooth
         :param convert: Convert the image
         """
-        self.frame_anchor = anchor
         if len(image_paths) <= starting_frame < 0:
             raise Exception(
                 f"Animation: Starting frame is out of range ! len(frames)={len(image_paths)}, {starting_frame=}")
