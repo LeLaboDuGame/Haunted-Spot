@@ -90,7 +90,7 @@ class Vampire(Player):
         if self.attack_cooldown > 0:
             return
 
-        #print("ATTACK TRIGGERED, cooldown will be:", self.attack_delay)
+        # print("ATTACK TRIGGERED, cooldown will be:", self.attack_delay)
 
         self.attack_cooldown = self.attack_delay
 
@@ -137,8 +137,8 @@ class Vampire(Player):
         self.attack_image = self.attack_anim.get_actual_frame()
 
         # Server-side damage check
-        #print("FPS:", FPS, "frame_rate:", self.attack_anim.frame_rate)
-        #print("calling server_attack, frame:", frame)
+        # print("FPS:", FPS, "frame_rate:", self.attack_anim.frame_rate)
+        # print("calling server_attack, frame:", frame)
         self.compute_server(self.server_attack)
 
         if self._attack_last_frame == total - 1 and frame == 0:
@@ -163,11 +163,11 @@ class Vampire(Player):
     def server_attack(self):
         """Check the hitbox against all humans and apply damage on collision."""
         attack_rect = self.get_attack_rect()
-        #print("SERVER ATTACK - humans:", len(self.humans_list))
+        # print("SERVER ATTACK - humans:", len(self.humans_list))
         for human in self.humans_list:
 
-            #print("  human rect:", human.rect, "attack rect:", attack_rect, "collide:",
-             #       attack_rect.colliderect(human.rect))
+            # print("  human rect:", human.rect, "attack rect:", attack_rect, "collide:",
+            #       attack_rect.colliderect(human.rect))
 
             if attack_rect.colliderect(human.rect):
                 human.take_damage(1)
@@ -195,9 +195,9 @@ class Vampire(Player):
         """Convert facing string to (dx, dy) unit vector."""
         return {
             "right": (1, 0),
-            "left":  (-1, 0),
+            "left": (-1, 0),
             "front": (0, 1),
-            "back":  (0, -1),
+            "back": (0, -1),
         }.get(self.facing, (0, 1))
 
     def get_attack_rect(self) -> pygame.Rect:
