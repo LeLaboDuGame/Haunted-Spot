@@ -115,8 +115,8 @@ class GameRenderer:
                         attack_y = p.rect.centery - p.attack_image.get_height() // 2
                         self.camera.draw(self.screen, p.attack_image, attack_x, attack_y)
 
-                """if hasattr(p, "debug_draw"):
-                    p.debug_draw(self.screen, self.camera)"""
+                if hasattr(p, "debug_draw"):
+                    p.debug_draw(self.screen, self.camera)
 
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
