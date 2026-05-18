@@ -113,7 +113,7 @@ def on_server_start_the_game(clt: socket.socket):
 
 
 class MainMenu(Menu):
-    def __init__(self, manager: MenuManager, rect: pygame.Rect):
+    def __init__(self, manager: MenuManager, rect: pygame.Rect, session_error: str = ""):
         super().__init__(manager)
 
         self.rect = rect
@@ -131,6 +131,20 @@ class MainMenu(Menu):
         self.logo_image = pygame.image.load(logo_path)
         self.logo_image = pygame.transform.smoothscale_by(self.logo_image, 1 / 2.75).convert_alpha()
         self.logo_rect = self.logo_image.get_rect(center=anchor.next_right_pos(90))
+        self.session_error_rect = pygame.Rect(0, 0, 560, 54)
+        self.session_error_rect.midbottom = (self.rect.centerx, self.rect.bottom - 44)
+        self.session_error_text = UIText(
+            session_error,
+            "assets/fonts/KiwiSoda.ttf",
+            24,
+            self.session_error_rect.center,
+            color=(240, 95, 95),
+            max_width=self.session_error_rect.width - 28,
+            align="center",
+            anchor="center"
+        )
+        if session_error:
+            self.session_error_text.set_reset_time(6)
         anchor.next_right_pos(100)
         self.btn_groups.add(
             UIButton(anchor.go_bottom_reset(120), BTN_SIZE, "Play", FONT_PATH, 60, *COLOR_STYLE_BTN,
@@ -180,6 +194,11 @@ class MainMenu(Menu):
         surface.blit(self.main_menu_video.image, self.main_menu_video_rect)
         surface.blit(self.logo_image, self.logo_rect)
         self.btn_groups.draw(surface)
+        if self.session_error_text.text.strip():
+            pygame.draw.rect(surface, (10, 18, 34, 230), self.session_error_rect, border_radius=10)
+            pygame.draw.rect(surface, (150, 165, 188), self.session_error_rect, width=2, border_radius=10)
+            self.session_error_text.rect.center = self.session_error_rect.center
+            self.session_error_text.draw(surface)
 
 
 class CreditMenu(Menu):
@@ -459,6 +478,8 @@ class JoinMenu(Menu):
         # Server assigns a default pseudo; this also confirms lobby admission.
         Launcher.print_launcher(f"Default pseudo: {pseudo}")
         self.local_pseudo = pseudo.strip()[:MAX_GAMERTAG_LENGTH]
+        SETTINGS.default_pseudo = self.local_pseudo
+        SETTINGS.save_settings()
         if not self.is_lobby_joined and self.local_pseudo.strip() in self.players_pseudos:
             self.is_lobby_joined = True
             self.awaiting_join_response = False
@@ -487,9 +508,9 @@ class JoinMenu(Menu):
 
     def on_connected(self, clt):
         # TCP connection established: request lobby admission explicitly.
-        self.client.send("joining_lobby")
         ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
         ReverbManager.REVERB_CONNECTION = self.client
+        self.client.send("joining_lobby", SETTINGS.default_pseudo)
 
     def on_connect_btn(self):
         # Prevent duplicate connect attempts while waiting for server answer.
@@ -499,6 +520,8 @@ class JoinMenu(Menu):
         self.connecting_status_text.set_reset_time(-1)
         self.awaiting_join_response = True
         self.client.ip = self.ip_input_field.text
+        ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
+        ReverbManager.REVERB_CONNECTION = self.client
         self.client.connect()
 
     def on_disconnect_btn(self):
@@ -934,6 +957,8 @@ class HostMenu(Menu):
 
     def on_player_default_pseudo(self, clt: socket.socket, pseudo: str):
         self.local_pseudo = pseudo.strip()[:MAX_GAMERTAG_LENGTH]
+        SETTINGS.default_pseudo = self.local_pseudo
+        SETTINGS.save_settings()
         self._update_title_text()
         self._sync_local_preview_state()
         self._rebuild_character_label_texts()
@@ -1219,7 +1244,7 @@ class HostMenu(Menu):
         ReverbManager.IS_HOST = True
         ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
         ReverbManager.REVERB_CONNECTION = self.client
-        self.client.send("joining_lobby")
+        self.client.send("joining_lobby", SETTINGS.default_pseudo)
         self._refresh_start_button_state()
 
     def on_opening(self):
@@ -1238,6 +1263,8 @@ class HostMenu(Menu):
 
         # threading.Thread(target=lambda : (time.sleep(0.5), self.client.connect()), daemon=True).start()
 
+        ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
+        ReverbManager.REVERB_CONNECTION = self.client
         Launcher.print_launcher(f"Trying connection n {self.timeout} time!")
         threading.Thread(target=try_to_connect, args=(self.client, self.timeout), daemon=True).start()
 
@@ -1561,6 +1588,7 @@ class Launcher:
         self.screen: pygame.Surface = None
         self.rect = None
         self.color_style = None
+        self.pending_main_menu_error = ""
 
         self.menu_manager = MenuManager()
 
@@ -1578,7 +1606,24 @@ class Launcher:
         """
         Call to start the Launcher
         """
-        self._main()
+        while True:
+            result = self._main()
+            if result != "launch_game":
+                break
+
+            self.menu_manager = None
+            Launcher.print_launcher("Launching the game...")
+            game_result = start_game()
+            main_menu_error = ""
+            if isinstance(game_result, tuple):
+                game_result, main_menu_error = game_result
+            if game_result != "main_menu":
+                break
+
+            self.pending_main_menu_error = main_menu_error
+            Launcher.launch_the_game = False
+            Launcher.is_launched = False
+            self.menu_manager = MenuManager()
 
     def loading_screen(self, screen: pygame.surface.Surface, text: str = "Loading..."):
         screen.fill("black")
@@ -1593,14 +1638,18 @@ class Launcher:
         Launcher.is_launched = True
         # , pygame.FULLSCREEN) TODO: Add that to make it fullscreen but for the moment just dont do it for dev
         self.screen = pygame.display.set_mode(self.screen_size)
+        pygame.display.set_caption("Haunted Spot: Launcher")
         self.rect = self.screen.get_rect()
 
         # Open the loading screen
         self.loading_screen(self.screen)
 
         # Loading menus
+        self.menu_manager = MenuManager()
         self.print_launcher("Loading menus...")
-        self.menu_manager.add_menu("main", MainMenu(self.menu_manager, self.screen.get_rect()))
+        main_menu_error = self.pending_main_menu_error
+        self.pending_main_menu_error = ""
+        self.menu_manager.add_menu("main", MainMenu(self.menu_manager, self.screen.get_rect(), main_menu_error))
         self.menu_manager.add_menu("options", OptionsMenu(self.menu_manager, self.screen.get_rect()))
         self.menu_manager.add_menu("credit", CreditMenu(self.menu_manager, self.screen.get_rect()))
         self.menu_manager.add_menu("quit", QuitMenu(self.menu_manager, self.screen.get_rect()))
@@ -1627,11 +1676,10 @@ class Launcher:
         Launcher.print_launcher("Goodbye! See you later!")
 
         if Launcher.launch_the_game:
-            self.menu_manager = None
-            Launcher.print_launcher("Launching the game...")
-            start_game()
+            return "launch_game"
         else:
             Launcher.print_launcher("The game is not launched!")
+            return "quit"
 
 
 launcher = Launcher()

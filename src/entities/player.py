@@ -3,6 +3,7 @@ from pygame import Vector2
 from pyreverb.reverb import *
 
 from src.config import *
+from src.game_state import GAME_STATE
 from src.room import ROOM_MANAGER, DoorCollider
 from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
@@ -190,6 +191,10 @@ class Player(ReverbObject):
 
     def _on_check_key(self):
         keys = pygame.key.get_pressed()
+        if GAME_STATE.paused:
+            self._interact_was_pressed = keys[pygame.key.key_code(SETTINGS.key_binds["interact"])]
+            return
+
         for func in self.on_check_key:
             func(keys)
 
@@ -235,6 +240,5 @@ class Player(ReverbObject):
         if interact_pressed and not self._interact_was_pressed:
             self.compute_server(self.server_interaction)
         self._interact_was_pressed = interact_pressed
-
 
 
