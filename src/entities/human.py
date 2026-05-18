@@ -4,6 +4,7 @@ import pygame
 from pygame import Vector2
 from src.entities.player import Player
 from src.config import *
+from src.settings import SETTINGS
 
 @ReverbManager.reverb_object_attribute
 class Human(Player):
@@ -29,6 +30,12 @@ class Human(Player):
         self.is_dashing          = False
         self._dash_key_held      = False
 
+        # --- Resurrection ---
+        self.res_left = 1
+        self.is_resurrecting = SyncVar(False)
+        self.resurrect_timer = 0
+        self._res_key_held = False
+
         # --- store var for phantom class ---
         self.player_character_indice = player_character_indice
         self.belonging_membership = belonging_membership
@@ -36,6 +43,7 @@ class Human(Player):
         super().__init__(pos, current_room_key, player_character_indice,
                          additional_sync_vars={
                              "hp": self.hp,
+                             "is_resurrecting": self.is_resurrecting,
                              **additional_sync_vars,
                          },
                          character_size=HUMAN_SIZE,
@@ -47,6 +55,7 @@ class Human(Player):
 
     def on_init_from_client(self):
         self.on_check_key.append(self.check_if_dash_key_pressed)
+        self.on_check_key.append(self.check_if_resurrect_key_pressed)
         super().on_init_from_client()
 
     # ------------------------------------------------------------------
@@ -71,6 +80,22 @@ class Human(Player):
                 self.dash()
         else:
             self._dash_key_held = False
+
+    def check_if_resurrect_key_pressed(self, keys=None):
+        if not self.is_owner() or self.is_phantom:
+            return
+
+        if keys is None:
+            keys = pygame.key.get_pressed()
+
+        # this works with key r
+        res_key = SETTINGS.key_binds.get("resurrect", "r") # dont rly understand how but it works
+        if keys[pygame.key.key_code(res_key)]:
+            if not self._res_key_held:
+                self._res_key_held = True
+                self.compute_server(self._start_resurrect)
+        else:
+            self._res_key_held = False
 
     # ------------------------------------------------------------------
     # CLIENT — Dash
@@ -130,7 +155,7 @@ class Human(Player):
     def _follow_carrier(self):
         if not self.is_carried.value:
             return
-        carrier = ReverbManager.get_all_ro_by_type(self.carrier_id.value)
+        carrier = ReverbManager.get_reverb_object(self.carrier_id.value)
         if carrier is None:
             self.is_carried.value = False
             self.carrier_id.value = None
@@ -138,7 +163,98 @@ class Human(Player):
         x = carrier.rect.centerx - self.rect.width // 2
         y = carrier.rect.y - self.rect.height - 4
         self.pos.value = (x, y)
+        self.current_room_key.value = carrier.current_room_key.value
         self.update_rect()
+
+    def server_interaction(self):
+        # If we are already carrying someone, drop them if no phantom is nearby to "exchange"
+        # or if we just want to drop them.
+        if self.is_carrying():
+            self._drop_phantom()
+            return
+
+        # Check for nearby phantom humans
+        nearby_phantom = self._get_nearby_phantom()
+
+        if nearby_phantom is not None:
+            # Pick up the nearby phantom
+            nearby_phantom.is_carried.value = True
+            nearby_phantom.carrier_id.value = self.uid
+            return
+
+        # Fall through to normal interaction
+        super().server_interaction()
+
+    def _get_nearby_phantom(self) -> "Human | None":
+        """
+            Find the closest valid phantom near this player.
+
+            Used for:
+            - picking up dead teammates
+            - starting resurrection
+
+            Returns:
+                Human | None:
+                    The first nearby phantom found,
+                    or None if no valid target exists.
+            """
+        CARRY_RANGE = 40
+        for human in ReverbManager.get_all_ro_by_type(Human):
+            if human is self:
+                continue
+            if not human.is_phantom:
+                continue
+            if human.is_carried.value:
+                continue
+            dx = abs(human.rect.centerx - self.rect.centerx)
+            dy = abs(human.rect.centery - self.rect.centery)
+            if dx < CARRY_RANGE and dy < CARRY_RANGE:
+                return human
+        return None
+
+    def is_carrying(self) -> bool:
+        for human in ReverbManager.get_all_ro_by_type(Human):
+            if human.is_carried.value and human.carrier_id.value == self.uid:
+                return True
+        return False
+
+    def _drop_phantom(self):
+        for human in ReverbManager.get_all_ro_by_type(Human):
+            if human.is_carried.value and human.carrier_id.value == self.uid:
+                human.is_carried.value = False
+                human.carrier_id.value = None
+                return
+
+    def _start_resurrect(self):
+        # We can ONLY resurrect if we ARE NOT carrying someone (must drop them first)
+        # So we check for a nearby phantom.
+        if self.is_resurrecting.value or self.is_carrying():
+            return
+        
+        nearby_phantom = self._get_nearby_phantom()
+        # Only resurrect phantoms that still have resurrections left.
+        if nearby_phantom is not None and nearby_phantom.res_left > 0:
+            self.is_resurrecting.value = True
+            self.resurrect_timer = RESURRECT_TIME
+            self._resurrect_target_id = nearby_phantom.uid
+        else:
+            print("No phantom nearby to resurrect")
+
+    def _finish_resurrect(self):
+        self._resurrect()
+
+    def _resurrect(self):
+        """
+           Finish resurrection and revive the stored target.
+        """
+        target = ReverbManager.get_reverb_object(getattr(self, "_resurrect_target_id", None))
+        if target and target.is_phantom and target.res_left > 0:
+            target.hp.value = 1
+            target.res_left -= 1
+            target._iframe_timer = HUMAN_IFRAMES
+            print(f"{target.player_character} has been resurrected!")
+
+        self.is_resurrecting.value = False
 
     # ------------------------------------------------------------------
     # SERVER — Damage
@@ -149,6 +265,13 @@ class Human(Player):
             return
         if self._iframe_timer > 0:
             return
+        # INTERRUPT RES IF ATTACKED
+        if self.is_resurrecting.value:
+            self.is_resurrecting.value = False
+            self.resurrect_timer = 0
+        if self.hp.value - damage <= 0:
+            self._drop_phantom()
+
         self.hp.value -= damage
         self._iframe_timer = HUMAN_IFRAMES
         self._boost_timer = HUMAN_SPEED_BOOST_TIME
@@ -167,6 +290,8 @@ class Human(Player):
     def on_movement(self, changed_pos: tuple[int, int]):
         if self.is_carried.value:
             return
+        if self.is_resurrecting.value:
+            return
         if self.is_phantom:
             slowed = Vector2(*changed_pos) * PHANTOM_SPEED_MULT
             super().on_movement(tuple(slowed))
@@ -183,6 +308,11 @@ class Human(Player):
             self._iframe_timer -= 1
         if self._boost_timer > 0:
             self._boost_timer -= 1
+        if self.is_resurrecting.value:
+            if self.resurrect_timer > 0:
+                self.resurrect_timer -= 1
+            else:
+                self._finish_resurrect()
 
     # ------------------------------------------------------------------
     # CLIENT — Main update hook
@@ -194,8 +324,8 @@ class Human(Player):
             self.compute_server(self._follow_carrier)
         else:
             self.image.set_alpha(255)
-        # Tick invincibility
-        self.compute_server(self._tick_timers)
+            # Tick timers on server ONLY if NOT phantom (as phantom doesn't tick iframe/resurrect)
+            self.compute_server(self._tick_timers)
 
         # Dash physics
         if self.is_dashing:
