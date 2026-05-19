@@ -36,10 +36,6 @@ class Human(Player):
         self.resurrect_timer = 0
         self._res_key_held = False
 
-        # --- store var for phantom class ---
-        self.player_character_indice = player_character_indice
-        self.belonging_membership = belonging_membership
-
         super().__init__(pos, current_room_key, player_character_indice,
                          additional_sync_vars={
                              "hp": self.hp,
@@ -153,6 +149,10 @@ class Human(Player):
             self.carrier_id.value = interactor.id
 
     def _follow_carrier(self):
+        """
+            Get carried by a human
+
+        """
         if not self.is_carried.value:
             return
         carrier = ReverbManager.get_reverb_object(self.carrier_id.value)
@@ -288,14 +288,19 @@ class Human(Player):
     # ------------------------------------------------------------------
 
     def on_movement(self, changed_pos: tuple[int, int]):
+
+        # Prevent moving while being carried
         if self.is_carried.value:
             return
+        # Prevent moving while resurrecting
         if self.is_resurrecting.value:
             return
+        # Slowed if dead
         if self.is_phantom:
             slowed = Vector2(*changed_pos) * PHANTOM_SPEED_MULT
             super().on_movement(tuple(slowed))
             return
+        # Speed boost after being attacked
         if self._boost_timer > 0 and not self.is_dashing:
             boosted = Vector2(*changed_pos) * HUMAN_SPEED_BOOST_MULT
             super().on_movement(tuple(boosted))
