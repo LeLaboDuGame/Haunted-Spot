@@ -9,6 +9,7 @@ from pyreverb.reverb_kernel import client_event_registry
 from src.config import *
 from src.entities.human import Human
 from src.entities.vampire import Vampire
+from src.entities.ghost import Ghost
 from src.entities.player import Player
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
@@ -117,6 +118,17 @@ class GameRenderer:
 
                 if hasattr(p, "debug_draw"):
                     p.debug_draw(self.screen, self.camera)
+
+            for g in ReverbManager.get_all_ro_by_type(Ghost):
+                if not g.is_active:
+                    continue
+                g.client_update()
+
+                # Draw ghost sprite
+                self.camera.draw(self.screen, g.image, *g.rect.topleft)
+
+                # Debug overlay (optional)
+                g.debug_draw(self.screen, self.camera)
 
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
