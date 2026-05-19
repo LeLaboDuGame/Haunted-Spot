@@ -99,7 +99,7 @@ class Vampire(Player):
         """Consume one dash charge on right-click (no hold repeat)."""
         if not self.is_owner():
             return
-        held = pygame.mouse.get_pressed()[2]
+        held = pygame.mouse.get_pressed()[2] # TODO: KEY
         if held:
             if not self._dash_key_held:
                 self._dash_key_held = True
