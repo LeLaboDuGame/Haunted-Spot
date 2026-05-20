@@ -1,9 +1,13 @@
 import math
+
 import pygame
 from pygame import Vector2
 from pyreverb.reverb import *
+
+from src.config import GHOST_SIZE, TICK_RATE, GHOST_CD_AFTER_RESPAWN, GHOST_SPEEDS, GHOST_SEARCH_RADIUS, \
+    GHOST_ROAM_RADIUS, GHOST_VISION_RADIUS, GHOST_VISION_ANGLE
+from src.entities.human import Human
 from src.utils.animation import Animator, Animation
-from src.config import GHOST_SIZE
 
 
 @ReverbManager.reverb_object_attribute
@@ -73,25 +77,6 @@ class Ghost(ReverbObject):
         # Last known player position (used for SEARCH behavior)
         self.last_player_pos = self.home_pos.copy()
 
-        # =========================
-        # AI CONFIG (TUNING VALUES)
-        # =========================
-
-        self.speeds = {
-            "ROAM": 1,  # Calm wandering
-            "SEARCH": 2,  # Aggressive search
-            "CHASE_MIN": 1,  # Slowest chase speed (end of chase)
-            "CHASE_MAX": 4,  # Fastest chase speed (start of chase)
-        }
-
-        # General behavior configuration
-        self.config = {
-            "vision_radius": 200,  # how far the ghost can see
-            "vision_angle": 60,  # angle in degree the ghost can see
-            "roam_radius": 120,  # Area around home for idle roaming
-            "search_radius": 100,  # Area around last seen player
-        }
-
         # Durations (in frames)
         self.chase_duration = 300
         self.search_duration = 1800
@@ -103,13 +88,13 @@ class Ghost(ReverbObject):
         # Rectangle used for collision detection and rendering
         self.rect = pygame.Rect(pos[0], pos[1], GHOST_SIZE, GHOST_SIZE)
 
-        self.animator = None
+        self.animator: Animator = None
         # Create a temporary transparent image so the ghost can be safely drawn
         # before its real animation loads (on_init_from_client runs later in another thread).
         # Without this, self.image could be None and cause crashes or visual glitches.
-        self.image = pygame.Surface((GHOST_SIZE, GHOST_SIZE), pygame.SRCALPHA)
+        self.image: pygame.Surface = pygame.Surface((GHOST_SIZE, GHOST_SIZE), pygame.SRCALPHA)
 
-        self.rect = self.image.get_rect()
+        self.rect: pygame.Rect = self.image.get_rect()
         self.rect.x = self.pos.value[0]
         self.rect.y = self.pos.value[1]
 
@@ -122,6 +107,8 @@ class Ghost(ReverbObject):
         # Search mode timer countdown
         self.search_timer = 0
         self.search_duration = 1800
+
+        self.cone_surface: pygame.Surface = None
 
     # =========================
     # CLIENT INIT (VISUAL ONLY)
@@ -154,92 +141,115 @@ class Ghost(ReverbObject):
         # Reset rect to match sprite size
         self.rect = self.image.get_rect()
         self.rect.center = self.pos.value
+        self.cone_surface = pygame.Surface((GHOST_VISION_RADIUS, GHOST_VISION_RADIUS), pygame.SRCALPHA)
+        self.draw_filled_arc(self.cone_surface, pygame.Color(255, 0, 0, 200),
+                             self.cone_surface.get_rect().bottomright, GHOST_VISION_RADIUS, GHOST_VISION_ANGLE*2)
+
+    @staticmethod
+    def draw_filled_arc(surface, color, center, radius, angle_deg):
+        points = [center]
+
+        start = math.radians(-90 - angle_deg / 2)
+        end = math.radians(-90 + angle_deg / 2)
+
+        for i in range(50):
+            t = start + (end - start) * i / 49
+            x = center[0] + math.cos(t) * radius
+            y = center[1] + math.sin(t) * radius
+            points.append((x, y))
+
+        pygame.draw.polygon(surface, color, points)
+
+    def on_init_from_server(self):
+        self.update()
 
     # =========================
     # SERVER AI TICK
     # =========================
-    def server_tick(self):
+    def update(self):
         """
         RUNS AI update loop
 
         Called manually on server.py
         """
+        while self.is_alive:
+            player = self.find_visible_player()
+            see_player = player is not None
 
-        player = self.find_visible_player()
-        see_player = player is not None
+            # ==========================================
+            # 1. PLAYER INTERACTION ( COLLISION )
+            # ==========================================
+            if not self.is_active:
+                self.respawn_timer -= 1
 
-        # ==========================================
-        # 1. PLAYER INTERACTION ( COLLISION )
-        # ==========================================
-        if not self.is_active:
-            self.respawn_timer -= 1
+                if self.respawn_timer <= 0:
+                    self.respawn()
+            else:
 
-            if self.respawn_timer <= 0:
-                self.respawn()
-            return
+                if player and self.rect.colliderect(player.rect):
+                    self.on_touch_player()  # need to add slow down for player
+                    # need to add effect on screen when on touch
 
-        if player and self.rect.colliderect(player.rect):
-            self.on_touch_player()  # need to add slow down for player
-            # need to add effect on screen when on touch
+                # ==========================================
+                # 2. DETECTION → START CHASE
+                # ==========================================
+                if see_player:
+                    # Save last seen position
+                    self.last_player_pos = Vector2(player.rect.center)
 
-        # ==========================================
-        # 2. DETECTION → START CHASE
-        # ==========================================
-        if see_player:
-            # Save last seen position
-            self.last_player_pos = Vector2(player.rect.center)
+                    # Enter chase state
+                    self.state.value = "CHASE"
 
-            # Enter chase state
-            self.state.value = "CHASE"
+                    # Reset chase timer
+                    self.chase_timer = self.chase_duration
 
-            # Reset chase timer
-            self.chase_timer = self.chase_duration
+                # ==========================================
+                # 3. CHASE MODE
+                # ==========================================
+                if self.state.value == "CHASE":
 
-        # ==========================================
-        # 3. CHASE MODE
-        # ==========================================
-        if self.state.value == "CHASE":
+                    # If player is NOT visible anymore → SEARCH
+                    if not see_player:
+                        self.state.value = "SEARCH"
+                        self.search_timer = self.search_duration
+                        self.roam_node.value = None
+                    else:
 
-            # If player is NOT visible anymore → SEARCH
-            if not see_player:
-                self.state.value = "SEARCH"
-                self.search_timer = self.search_duration
-                self.roam_node.value = None
-                return
+                        # Speed slows down over time
+                        t = self.chase_timer / self.chase_duration
+                        self.current_speed = GHOST_SPEEDS["CHASE_MIN"] + (
+                                GHOST_SPEEDS["CHASE_MAX"] - GHOST_SPEEDS["CHASE_MIN"]) * t
 
-            # Speed slows down over time
-            t = self.chase_timer / self.chase_duration
-            self.current_speed = self.speeds["CHASE_MIN"] + (self.speeds["CHASE_MAX"] - self.speeds["CHASE_MIN"]) * t
+                        self.chase_timer -= 1
 
-            self.chase_timer -= 1
+                        # Move toward player
+                        self.move_towards(Vector2(player.rect.center), self.current_speed)
 
-            # Move toward player
-            self.move_towards(Vector2(player.rect.center), self.current_speed)
 
-            return
 
-        # ==========================================
-        # 4. SEARCH MODE (Aggressive Roam)
-        # ==========================================
-        if self.state.value == "SEARCH":
+                # ==========================================
+                # 4. SEARCH MODE (Aggressive Roam)
+                # ==========================================
+                elif self.state.value == "SEARCH":
 
-            self.search_timer -= 1
+                    self.search_timer -= 1
 
-            # Search ends → return to calm roaming
-            if self.search_timer <= 0:
-                self.state.value = "ROAM"
-                self.roam_node.value = None
-                return
+                    # Search ends → return to calm roaming
+                    if self.search_timer <= 0:
+                        self.state.value = "ROAM"
+                        self.roam_node.value = None
+                    else:
 
-            # Aggressive roaming around last player position
-            self.roam(self.last_player_pos, self.config["search_radius"], self.speeds["SEARCH"])
-            return
+                        # Aggressive roaming around last player position
+                        self.roam(self.last_player_pos, GHOST_SEARCH_RADIUS, GHOST_SPEEDS["SEARCH"])
 
-        # ==========================================
-        # 5. CALM ROAM MODE
-        # ==========================================
-        if self.state.value == "ROAM":
-            self.roam(self.home_pos, self.config["roam_radius"], self.speeds["ROAM"])
+
+                # ==========================================
+                # 5. CALM ROAM MODE
+                # ==========================================
+                elif self.state.value == "ROAM":
+                    self.roam(self.home_pos, GHOST_ROAM_RADIUS, GHOST_SPEEDS["ROAM"])
+                time.sleep(1 / TICK_RATE)
 
     # =========================
     # HELPERS (SERVER)
@@ -280,13 +290,11 @@ class Ghost(ReverbObject):
 
         angle_diff = current_facing.angle_to(direction)
 
-
         if abs(angle_diff) < 5:
             new_facing = direction
         else:
-            new_facing = current_facing.lerp(direction, rotation_speed) # linear interpolation
-            new_facing.normalize_ip() # normalize the smooth rotation
-
+            new_facing = current_facing.lerp(direction, rotation_speed)  # linear interpolation
+            new_facing.normalize_ip()  # normalize the smooth rotation
 
         # apply movement
         ghost_pos += direction * speed
@@ -295,19 +303,18 @@ class Ghost(ReverbObject):
         self.facing.value = (new_facing.x, new_facing.y)
         self.rect.center = (int(ghost_pos.x), int(ghost_pos.y))
 
-    def find_visible_player(self):
+    def find_visible_player(self) -> "Human | None":
         """
         Check all players.
 
-        Return the first one inside the LOS cone
+        :return: the first one inside the LOS cone
         """
-        from src.entities.human import Human
 
-        for player in ReverbManager.get_all_ro_by_type(Human):
-            if not player.is_alive:
+        for human in ReverbManager.get_all_ro_by_type(Human):
+            if human.is_dead:
                 continue
-            if self.check_los(player):
-                return player
+            if self.check_los(human):
+                return human
         return None
 
     def on_touch_player(self):
@@ -325,14 +332,14 @@ class Ghost(ReverbObject):
         to_player = Vector2(player.rect.center) - Vector2(self.pos.value)
 
         # too far or already on the ghost
-        if to_player.length() == 0 or to_player.length() > self.config["vision_radius"]:
+        if to_player.length() == 0 or to_player.length() > GHOST_VISION_RADIUS:
             return False
 
         to_player.normalize_ip()
         facing = Vector2(self.facing.value)
 
         # check angle inside cone
-        return abs(facing.angle_to(to_player)) < self.config["vision_angle"] / 2
+        return abs(facing.angle_to(to_player)) < GHOST_VISION_ANGLE / 2
 
     def roam(self, center, radius, speed):
         """
@@ -383,13 +390,13 @@ class Ghost(ReverbObject):
         # reset state
         self.state.value = "ROAM"
         self.roam_node.value = None
+        time.sleep(GHOST_CD_AFTER_RESPAWN)
 
     def client_update(self):
         if not self.is_active:
             return
 
-        if not hasattr(self, "animator") or self.animator is None:  # stop update if no animation
-            print("GHOST animator unitialized or missing")
+        if self.animator is None:  # stop update if no animation
             return
 
             # Position
@@ -429,8 +436,8 @@ class Ghost(ReverbObject):
         # =========================
         # VISION CONE
         # =========================
-        angle = self.config["vision_angle"]
-        radius = self.config["vision_radius"]
+        angle = GHOST_VISION_ANGLE
+        radius = GHOST_VISION_RADIUS
 
         left = facing.rotate(angle / 2)
         right = facing.rotate(-angle / 2)
@@ -456,7 +463,7 @@ class Ghost(ReverbObject):
         home_screen = camera.world_to_screen(home.x, home.y)
 
         pygame.draw.circle(screen, (0, 0, 255), home_screen, 5)
-        pygame.draw.circle(screen, (0, 0, 255), home_screen, self.config["roam_radius"], 1)
+        pygame.draw.circle(screen, (0, 0, 255), home_screen, GHOST_ROAM_RADIUS, 1)
 
         # =========================
         # ROAM NODE (DEBUG)

@@ -68,6 +68,10 @@ class Human(Player):
     def is_phantom(self) -> bool:
         return self.hp.value <= 0
 
+    @property
+    def is_dead(self):
+        return self.hp.value <= 0
+
     # ------------------------------------------------------------------
     # INPUT
     # ------------------------------------------------------------------

@@ -14,7 +14,6 @@ from src.entities.vampire import Vampire
 from src.entities.ghost import Ghost
 from src.room import ROOM_MANAGER, load_room_manager
 
-TICK_RATE = 60
 pyreverb.reverb.PATH_LOG = "./logs/"
 
 
@@ -435,7 +434,7 @@ def on_game_start():
                 belonging_membership=addr[1]
             )
 
-        ghost_to_load = Ghost(pos=[spawn_x+ 50, spawn_y], belonging_membership= 0)
+        ghost_to_load = Ghost(pos=[spawn_x + 50, spawn_y], belonging_membership= 0)
         # belonging membership should be server_id
         ReverbManager.add_new_reverb_object(ghost_to_load)
 
@@ -463,8 +462,6 @@ if __name__ == "__main__":
                     on_game_start()
                     _already_called_on_game_start = True
 
-            for ghost in ReverbManager.get_all_ro_by_type(Ghost):
-                ghost.server_tick()
 
             ReverbManager.server_sync()  # Sync the server with the clients
         serv.stop_server()
