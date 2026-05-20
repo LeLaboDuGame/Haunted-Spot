@@ -1,34 +1,36 @@
-from pyreverb.reverb import ReverbManager, SyncVar
 import pygame
-
 from pygame import Vector2
-from src.entities.player import Player
+from pyreverb.reverb import ReverbManager, SyncVar
+
 from src.config import *
+from src.entities.player import Player
 from src.settings import SETTINGS
+
 
 @ReverbManager.reverb_object_attribute
 class Human(Player):
 
-    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership=None, additional_sync_vars={}):
+    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership=None,
+                 additional_sync_vars={}):
         self.hp = SyncVar(2)
 
         # --- Invincibility ---
         self._iframe_timer = 0
 
         # --- Speed boost (after hit) ---
-        self._boost_timer  = 0
+        self._boost_timer = 0
 
         # --- Carry state (phantom mode) ---
         self.is_carried = SyncVar(False)
         self.carrier_id = SyncVar(None)
 
         # --- Dash (1 charge) ---
-        self.dash_charges        = 1
+        self.dash_charges = 1
         self.dash_recharge_timer = 0
-        self.DASH_RECHARGE_TIME  = 120   # ticks
-        self.dash_velocity       = Vector2(0, 0)
-        self.is_dashing          = False
-        self._dash_key_held      = False
+        self.DASH_RECHARGE_TIME = 120  # ticks
+        self.dash_velocity = Vector2(0, 0)
+        self.is_dashing = False
+        self._dash_key_held = False
 
         # --- Resurrection ---
         self.res_left = 1
@@ -62,6 +64,10 @@ class Human(Player):
     def is_phantom(self) -> bool:
         return self.hp.value <= 0
 
+    @property
+    def is_dead(self):
+        return self.hp.value <= 0
+
     # ------------------------------------------------------------------
     # INPUT
     # ------------------------------------------------------------------
@@ -69,7 +75,7 @@ class Human(Player):
     def check_if_dash_key_pressed(self, keys: dict[int, bool] = None):
         if not self.is_owner():
             return
-        held = pygame.mouse.get_pressed()[2]
+        held = pygame.mouse.get_pressed()[2]  # TODO: ADD SHIFT KEY FROM SETTINGS
         if held:
             if not self._dash_key_held:
                 self._dash_key_held = True
@@ -85,7 +91,7 @@ class Human(Player):
             keys = pygame.key.get_pressed()
 
         # this works with key r
-        res_key = SETTINGS.key_binds.get("resurrect", "r") # dont rly understand how but it works
+        res_key = SETTINGS.key_binds.get("resurrect", "r")  # TODO: SAME
         if keys[pygame.key.key_code(res_key)]:
             if not self._res_key_held:
                 self._res_key_held = True
@@ -110,9 +116,9 @@ class Human(Player):
     def _facing_to_vector(self) -> tuple[int, int]:
         return {
             "right": (1, 0),
-            "left":  (-1, 0),
+            "left": (-1, 0),
             "front": (0, 1),
-            "back":  (0, -1),
+            "back": (0, -1),
         }.get(self.facing, (0, 1))
 
     def update_dash(self):
@@ -131,7 +137,6 @@ class Human(Player):
             self.dash_recharge_timer -= 1
             if self.dash_recharge_timer <= 0:
                 self.dash_charges = 1
-
 
     # ------------------------------------------------------------------
     # SERVER — Carry
@@ -230,7 +235,7 @@ class Human(Player):
         # So we check for a nearby phantom.
         if self.is_resurrecting.value or self.is_carrying():
             return
-        
+
         nearby_phantom = self._get_nearby_phantom()
         # Only resurrect phantoms that still have resurrections left.
         if nearby_phantom is not None and nearby_phantom.res_left > 0:
@@ -247,7 +252,7 @@ class Human(Player):
         """
            Finish resurrection and revive the stored target.
         """
-        target = ReverbManager.get_reverb_object(getattr(self, "_resurrect_target_id", None))
+        target: Human | None = ReverbManager.get_reverb_object(getattr(self, "_resurrect_target_id", None))
         if target and target.is_phantom and target.res_left > 0:
             target.hp.value = 1
             target.res_left -= 1
@@ -281,7 +286,6 @@ class Human(Player):
             attacker.apply_slow()
 
         print(f"Human {self.player_character} took {damage} damage, hp={self.hp.value}")
-
 
     # ------------------------------------------------------------------
     # SERVER — Movement override (speed boost injection)

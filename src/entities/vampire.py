@@ -7,6 +7,7 @@ from src.entities.human import Human
 from src.entities.player import Player
 from src.settings import SETTINGS
 from src.utils.animation import Animation
+from src.entities.player import Player
 
 
 @ReverbManager.reverb_object_attribute
@@ -99,7 +100,7 @@ class Vampire(Player):
         """Consume one dash charge on right-click (no hold repeat)."""
         if not self.is_owner():
             return
-        held = pygame.mouse.get_pressed()[2]
+        held = pygame.mouse.get_pressed()[2] # TODO: KEY
         if held:
             if not self._dash_key_held:
                 self._dash_key_held = True
@@ -270,7 +271,6 @@ class Vampire(Player):
             self.check_visible_room()
         else:
             # Call grandparent on_movement with potentially slowed vector
-            from src.entities.player import Player
             Player.on_movement(self, tuple(v))
 
     # ------------------------------------------------------------------

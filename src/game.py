@@ -7,12 +7,11 @@ from pyreverb.reverb import ReverbManager
 from pyreverb.reverb_kernel import client_event_registry
 
 from src.config import *
-from src.entities.human import Human
-from src.entities.vampire import Vampire
+from src.entities.ghost import Ghost
 from src.entities.player import Player
+from src.entities.vampire import Vampire
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
-import src.items
 
 
 def print_game(msg):
@@ -52,7 +51,6 @@ class Camera:
         """
         current_time = pygame.time.get_ticks()
         return self.blit_count / (current_time - self.init_time)
-
 
 
 class GameRenderer:
@@ -105,6 +103,8 @@ class GameRenderer:
                     self.camera.draw(self.screen, room.scaled_surface, *room.position)
                     from src.items import ITEM_MANAGER
                     ITEM_MANAGER.draw_room_items(tuple(visible_room), self.screen, self.camera)
+
+            # DRAW PLAYER
             for p in ReverbManager.get_all_ro_by_type(Player):
                 if p.current_room_key.value in local_player.visible_room_keys.value:
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)
@@ -117,6 +117,20 @@ class GameRenderer:
 
                 if hasattr(p, "debug_draw"):
                     p.debug_draw(self.screen, self.camera)
+
+            for g in ReverbManager.get_all_ro_by_type(Ghost):
+                if not g.is_active:
+                    continue
+                g.client_update()
+
+                # Draw ghost sprite
+                self.camera.draw(self.screen, g.image, *g.rect.topleft)
+                # Draw the vision of the ghost
+                if g.cone_surface and False:
+                    self.camera.draw(self.screen, g.cone_surface, *g.rect.topleft)
+
+                # Debug overlay (optional)
+                g.debug_draw(self.screen, self.camera)
 
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
