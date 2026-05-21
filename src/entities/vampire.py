@@ -3,6 +3,7 @@ from pygame import Vector2, Rect
 from pyreverb.reverb import *
 
 from src.config import *
+from src.utils.timer import Timer
 from src.entities.human import Human
 from src.entities.player import Player
 from src.settings import SETTINGS
@@ -21,12 +22,10 @@ class Vampire(Player):
         super().__init__(pos, current_room_key, player_character_indice, character_size=VAMPIRE_SIZE,
                          belonging_membership=belonging_membership)
 
-        # --- Attack state ---
+        # --- Attack ---
         self.attacking = False
-        self.attack_timer = 0
-
-        self.attack_cooldown = 0
-        self.attack_delay = VAMPIRE_ATTACK_DELAY
+        self.attack_cooldown_timer = Timer()
+        self.attack_cooldown_timer.reset_time()
         self.attack_rect: Rect = None
         self.attack_image: pygame.Surface = None
 
@@ -48,16 +47,9 @@ class Vampire(Player):
         self._attack_done = False
         self.attack_anim: Animation = None
 
-        # --- Dash (right-click) ---
-        # DASH SETTINGS IN CONFIG.PY
-        self.dash_charges = VAMPIRE_DASH_CHARGES  # current charges
-        self.dash_recharge_timer = 0  # ticks until next charge refill
-        self.dash_velocity = Vector2(0, 0)
-        self.is_dashing = False
-        self._dash_key_held = False  # right-click hold guard
-
         # --- Slow ---
-        self._slow_timer = 0
+        self._slow_timer = Timer()
+        self._slow_active = False
 
     # ------------------------------------------------------------------
     # INIT
@@ -70,7 +62,6 @@ class Vampire(Player):
     def on_init_from_client(self):
         # Register attack key check into the parent's key loop
         self.on_check_key.append(self.check_if_attack_key_pressed)
-        self.on_check_key.append(self.check_if_dash_key_pressed)
 
         # Load bite animation frames
         attack_path = "assets/textures/characters/vampire/bite/attack"
@@ -96,70 +87,12 @@ class Vampire(Player):
         else:
             self._attack_key_held = False
 
-    def check_if_dash_key_pressed(self, keys: dict[int, bool] = None):
-        """Consume one dash charge on right-click (no hold repeat)."""
-        if not self.is_owner():
-            return
-        held = pygame.mouse.get_pressed()[2] # TODO: KEY
-        if held:
-            if not self._dash_key_held:
-                self._dash_key_held = True
-                self.dash()
-        else:
-            self._dash_key_held = False
-
     # ------------------------------------------------------------------
-    # CLIENT — Dash trigger
-    # ------------------------------------------------------------------
-
-    def dash(self):
-        """Consume one charge and launch a directional dash."""
-        if self.dash_charges <= 0:
-            return
-
-        self.dash_charges -= 1
-
-        # Restart recharge timer only when coming from full charges
-        # (so two quick dashes recharge one-by-one)
-        if self.dash_recharge_timer <= 0:
-            self.dash_recharge_timer = VAMPIRE_DASH_RECHARGE
-
-        dx, dy = self._facing_to_vector()
-        self.dash_velocity = Vector2(dx, dy) * VAMPIRE_DASH_SPEED
-        self.is_dashing = True
-
-
-    # ------------------------------------------------------------------
-    # CLIENT — Dash update (called every tick while dash_velocity active)
-    # ------------------------------------------------------------------
-
-    def update_dash(self):
-        if self.dash_velocity.length() > VAMPIRE_DASH_MIN_SPEED:
-            self.compute_server(self.on_movement, tuple(self.dash_velocity))
-            self.dash_velocity *= VAMPIRE_DASH_DECAY
-        else:
-            self.dash_velocity = Vector2(0, 0)
-            self.is_dashing = False
-
-    def update_dash_recharge(self):
-        """Tick the recharge clock; grant a charge when the timer expires."""
-        if self.dash_charges >= VAMPIRE_DASH_CHARGES:
-            self.dash_recharge_timer = 0
-            return
-
-        if self.dash_recharge_timer > 0:
-            self.dash_recharge_timer -= 1
-            if self.dash_recharge_timer <= 0:
-                self.dash_charges += 1
-                # If still missing a charge, immediately start the next window
-                if self.dash_charges < VAMPIRE_DASH_CHARGES:
-                    self.dash_recharge_timer = VAMPIRE_DASH_RECHARGE
-
-    # ------------------------------------------------------------------
-    # CLIENT — Apply slow
+    # SERVER — Slow
     # ------------------------------------------------------------------
     def apply_slow(self):
-        self._slow_timer = VAMPIRE_SLOW_TIME
+        self._slow_active = True
+        self._slow_timer.reset_time()
 
     # ------------------------------------------------------------------
     # CLIENT — Attack trigger
@@ -167,12 +100,12 @@ class Vampire(Player):
 
     def attack(self):
         """Start an attack: reset state, lock movement, begin animation."""
-        if self.attack_cooldown > 0:
+        if self.attack_cooldown_timer.get_elapsed_time() < VAMPIRE_ATTACK_DELAY:
             return
 
         # print("ATTACK TRIGGERED, cooldown will be:", self.attack_delay)
 
-        self.attack_cooldown = self.attack_delay
+        self.attack_cooldown_timer.reset_time()
 
         # Reset animation cleanly before replaying
         self.attack_anim.stop()
@@ -184,7 +117,6 @@ class Vampire(Player):
         # Reset attack state
         self._lunge_fired = False
         self._attack_done = False
-
         self.attack_rect = None
         self.attack_image = None
         self.attacking = True
@@ -260,9 +192,12 @@ class Vampire(Player):
         """Lock facing direction while attacking, allow movement only."""
 
         v = Vector2(*changed_pos)
-        if self._slow_timer > 0:
-            v *= VAMPIRE_SLOW_MULT
-            self._slow_timer -= 1
+
+        if self._slow_active:
+            if self._slow_timer.get_elapsed_time() < VAMPIRE_SLOW_TIME:
+                v *= VAMPIRE_SLOW_MULT
+            else:
+                self._slow_active = False
 
         if self.attacking or self.is_dashing:
             self.block_collisions(Vector2(self.pos.value), v)
@@ -270,7 +205,7 @@ class Vampire(Player):
             self.check_current_room()
             self.check_visible_room()
         else:
-            # Call grandparent on_movement with potentially slowed vector
+            from src.entities.player import Player
             Player.on_movement(self, tuple(v))
 
     # ------------------------------------------------------------------
@@ -302,16 +237,9 @@ class Vampire(Player):
     # ------------------------------------------------------------------
 
     def update_client(self):
-        if self.attack_cooldown > 0:
-            self.attack_cooldown -= 1
-
+        # Attack cooldown is now Timer-based, nothing to tick
         if self.attacking:
             self.update_attack()
-
-        if self.is_dashing:
-            self.update_dash()
-
-        self.update_dash_recharge()
 
     # ------------------------------------------------------------------
     # CLIENT — Debug rendering
@@ -319,18 +247,11 @@ class Vampire(Player):
 
     def debug_draw(self, screen, camera):
         """Draw the attack hitbox in red for debugging."""
+        super().debug_draw(screen, camera)
         if self.attacking:
             attack_rect = self.get_attack_rect()
             surf = pygame.Surface((attack_rect.width, attack_rect.height), pygame.SRCALPHA)
             surf.fill((255, 0, 0, 80))
             screen.blit(surf, camera.world_to_screen(attack_rect.x, attack_rect.y))
 
-        # Visualise dash charges as small cyan squares (top-left of sprite)
-        for i in range(VAMPIRE_DASH_CHARGES):
-            colour = (0, 220, 255) if i < self.dash_charges else (40, 60, 80)
-            r = pygame.Rect(
-                self.rect.x + i * 12,
-                self.rect.y - 10,
-                8, 8
-            )
-            camera.draw_rect(screen, colour, r)
+        # Dash charges are now drawn by Player.debug_draw

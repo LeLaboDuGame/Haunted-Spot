@@ -3,6 +3,7 @@ from pygame import Vector2
 from pyreverb.reverb import ReverbManager, SyncVar
 
 from src.config import *
+from src.utils.timer import Timer
 from src.entities.player import Player
 from src.settings import SETTINGS
 
@@ -15,27 +16,22 @@ class Human(Player):
         self.hp = SyncVar(2)
 
         # --- Invincibility ---
-        self._iframe_timer = 0
+        self._iframe_timer = Timer()
 
         # --- Speed boost (after hit) ---
-        self._boost_timer = 0
+        self._boost_timer = Timer()
+
+        # --- Slow ---
+        self._slow_timer = Timer()
 
         # --- Carry state (phantom mode) ---
         self.is_carried = SyncVar(False)
         self.carrier_id = SyncVar(None)
 
-        # --- Dash (1 charge) ---
-        self.dash_charges = 1
-        self.dash_recharge_timer = 0
-        self.DASH_RECHARGE_TIME = 120  # ticks
-        self.dash_velocity = Vector2(0, 0)
-        self.is_dashing = False
-        self._dash_key_held = False
-
         # --- Resurrection ---
         self.res_left = 1
         self.is_resurrecting = SyncVar(False)
-        self.resurrect_timer = 0
+        self.resurrect_timer = Timer()
         self._res_key_held = False
 
         super().__init__(pos, current_room_key, player_character_indice,
@@ -52,7 +48,6 @@ class Human(Player):
     # ------------------------------------------------------------------
 
     def on_init_from_client(self):
-        self.on_check_key.append(self.check_if_dash_key_pressed)
         self.on_check_key.append(self.check_if_resurrect_key_pressed)
         super().on_init_from_client()
 
@@ -72,17 +67,6 @@ class Human(Player):
     # INPUT
     # ------------------------------------------------------------------
 
-    def check_if_dash_key_pressed(self, keys: dict[int, bool] = None):
-        if not self.is_owner():
-            return
-        held = pygame.mouse.get_pressed()[2]  # TODO: ADD SHIFT KEY FROM SETTINGS
-        if held:
-            if not self._dash_key_held:
-                self._dash_key_held = True
-                self.dash()
-        else:
-            self._dash_key_held = False
-
     def check_if_resurrect_key_pressed(self, keys=None):
         if not self.is_owner() or self.is_phantom:
             return
@@ -91,52 +75,13 @@ class Human(Player):
             keys = pygame.key.get_pressed()
 
         # this works with key r
-        res_key = SETTINGS.key_binds.get("resurrect", "r")  # TODO: SAME
-        if keys[pygame.key.key_code(res_key)]:
+        res_key = keys[pygame.key.key_code(SETTINGS.key_binds["resurrect"])]
+        if res_key:
             if not self._res_key_held:
                 self._res_key_held = True
                 self.compute_server(self._start_resurrect)
         else:
             self._res_key_held = False
-
-    # ------------------------------------------------------------------
-    # CLIENT — Dash
-    # ------------------------------------------------------------------
-
-    def dash(self):
-        if self.dash_charges <= 0:
-            return
-        self.dash_charges -= 1
-        if self.dash_recharge_timer <= 0:
-            self.dash_recharge_timer = self.DASH_RECHARGE_TIME
-        dx, dy = self._facing_to_vector()
-        self.dash_velocity = Vector2(dx, dy) * HUMAN_DASH_SPEED
-        self.is_dashing = True
-
-    def _facing_to_vector(self) -> tuple[int, int]:
-        return {
-            "right": (1, 0),
-            "left": (-1, 0),
-            "front": (0, 1),
-            "back": (0, -1),
-        }.get(self.facing, (0, 1))
-
-    def update_dash(self):
-        if self.dash_velocity.length() > HUMAN_DASH_MIN_SPEED:
-            self.compute_server(self.on_movement, tuple(self.dash_velocity))
-            self.dash_velocity *= HUMAN_DASH_DECAY
-        else:
-            self.dash_velocity = Vector2(0, 0)
-            self.is_dashing = False
-
-    def update_dash_recharge(self):
-        if self.dash_charges >= 1:
-            self.dash_recharge_timer = 0
-            return
-        if self.dash_recharge_timer > 0:
-            self.dash_recharge_timer -= 1
-            if self.dash_recharge_timer <= 0:
-                self.dash_charges = 1
 
     # ------------------------------------------------------------------
     # SERVER — Carry
@@ -240,7 +185,7 @@ class Human(Player):
         # Only resurrect phantoms that still have resurrections left.
         if nearby_phantom is not None and nearby_phantom.res_left > 0:
             self.is_resurrecting.value = True
-            self.resurrect_timer = RESURRECT_TIME
+            self.resurrect_timer.reset_time()
             self._resurrect_target_id = nearby_phantom.uid
         else:
             print("No phantom nearby to resurrect")
@@ -256,7 +201,7 @@ class Human(Player):
         if target and target.is_phantom and target.res_left > 0:
             target.hp.value = 1
             target.res_left -= 1
-            target._iframe_timer = HUMAN_IFRAMES
+            target._iframe_timer.reset_time()
             print(f"{target.player_character} has been resurrected!")
 
         self.is_resurrecting.value = False
@@ -268,19 +213,19 @@ class Human(Player):
     def take_damage(self, damage, attacker=None):
         if self.is_phantom:
             return
-        if self._iframe_timer > 0:
+        if self._iframe_timer.get_elapsed_time() < HUMAN_IFRAMES:
             return
         # INTERRUPT RES IF ATTACKED
         if self.is_resurrecting.value:
             self.is_resurrecting.value = False
-            self.resurrect_timer = 0
+
         if self.hp.value - damage <= 0:
             self._drop_phantom()
 
         self.hp.value -= damage
-        self._iframe_timer = HUMAN_IFRAMES
-        self._boost_timer = HUMAN_SPEED_BOOST_TIME
-        self._slow_timer = VAMPIRE_SLOW_TIME
+        self._iframe_timer.reset_time()
+        self._boost_timer.reset_time()
+        self._slow_timer.reset_time()
 
         if attacker is not None:
             attacker.apply_slow()
@@ -305,7 +250,7 @@ class Human(Player):
             super().on_movement(tuple(slowed))
             return
         # Speed boost after being attacked
-        if self._boost_timer > 0 and not self.is_dashing:
+        if self._boost_timer.get_elapsed_time() < HUMAN_SPEED_BOOST_TIME and not self.is_dashing:
             boosted = Vector2(*changed_pos) * HUMAN_SPEED_BOOST_MULT
             super().on_movement(tuple(boosted))
         else:
@@ -313,14 +258,8 @@ class Human(Player):
 
     def _tick_timers(self):
         """Server-side timer tick."""
-        if self._iframe_timer > 0:
-            self._iframe_timer -= 1
-        if self._boost_timer > 0:
-            self._boost_timer -= 1
         if self.is_resurrecting.value:
-            if self.resurrect_timer > 0:
-                self.resurrect_timer -= 1
-            else:
+            if self.resurrect_timer.get_elapsed_time() >= RESURRECT_TIME:
                 self._finish_resurrect()
 
     # ------------------------------------------------------------------
@@ -336,33 +275,16 @@ class Human(Player):
             # Tick timers on server ONLY if NOT phantom (as phantom doesn't tick iframe/resurrect)
             self.compute_server(self._tick_timers)
 
-        # Dash physics
-        if self.is_dashing:
-            self.update_dash()
-
-        self.update_dash_recharge()
-
     # ------------------------------------------------------------------
     # CLIENT — Debug rendering
     # ------------------------------------------------------------------
 
     def debug_draw(self, screen, camera):
-        if self._iframe_timer > 0 and not self.is_phantom:
+        super().debug_draw(screen, camera)
+        if self._iframe_timer.get_elapsed_time() < HUMAN_IFRAMES and not self.is_phantom:
             surf = pygame.Surface((self.rect.width, self.rect.height), pygame.SRCALPHA)
-            alpha = int(120 * (self._iframe_timer / HUMAN_IFRAMES))
-            surf.fill((255, 50, 50, alpha))
+            alpha = int(120 * (1.0 - (self._iframe_timer.get_elapsed_time() / HUMAN_IFRAMES)))
+            surf.fill((255, 50, 50, max(0, alpha)))
             screen.blit(surf, camera.world_to_screen(self.rect.x, self.rect.y))
 
         r = pygame.Rect(self.rect.x, self.rect.y - 10, 8, 8)
-        pip = pygame.Surface((8, 8), pygame.SRCALPHA)
-        if self.dash_charges > 0:
-            pip.fill((0, 220, 255, 80))
-        else:
-            progress = 1.0 - (self.dash_recharge_timer / HUMAN_DASH_RECHARGE)
-            fill_h = int(8 * progress)
-            pip.fill((40, 60, 80, 80))
-            if fill_h > 0:
-                filled = pygame.Surface((8, fill_h), pygame.SRCALPHA)
-                filled.fill((0, 220, 255, 80))
-                pip.blit(filled, (0, 8 - fill_h))
-        screen.blit(pip, camera.world_to_screen(r.x, r.y))
