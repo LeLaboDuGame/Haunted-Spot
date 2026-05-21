@@ -104,21 +104,27 @@ class Camera:
 
 
 class InGamePauseMenu:
+    VIEW_PAUSE = "pause"
+    VIEW_OPTIONS = "options"
+    VIEW_HOST_DISCONNECT_CONFIRMATION = "host_disconnect_confirmation"
+
     def __init__(self, renderer):
         self.renderer = renderer
         self.options_ui_font_size = 44
         self.blank_button_image = pygame.image.load("assets/textures/play_menu_buttons/blank.bt.png").convert_alpha()
         self.back_button_source_image = pygame.image.load("assets/textures/play_menu_buttons/back_bt.png").convert_alpha()
-        self.view = "pause"
+        self.view = self.VIEW_PAUSE
         self.lesson_for_key = False
         self.key_type_to_set = ""
         self.screen_sizes = [[3840, 2160], [1920, 1080], [1280, 720], [1024, 768], [800, 600], [640, 480]]
         self.screen_size_index = self._get_screen_size_index()
+        self._button_style_cache: dict[tuple[int, int], tuple] = {}
         self.main_btn_groups = pygame.sprite.Group()
         self.options_btn_groups = pygame.sprite.Group()
         self.confirm_btn_groups = pygame.sprite.Group()
         self.pause_title_text: UIText = None
         self.confirm_text_lines: list[UIText] = []
+        self.key_bind_buttons: dict[str, UIButton] = {}
         self._build_buttons()
 
     def _get_screen_size_index(self):
@@ -128,12 +134,28 @@ class InGamePauseMenu:
             return 0
 
     def _build_option_button_style(self, width: int, height: int):
+        cache_key = (width, height)
+        if cache_key in self._button_style_cache:
+            return self._button_style_cache[cache_key]
+
         default_surface = scale_surface_9_slice(self.blank_button_image, (width, height))
         hover_surface = default_surface.copy()
         click_surface = default_surface.copy()
         hover_surface.fill((24, 36, 58, 40), special_flags=pygame.BLEND_RGBA_ADD)
         click_surface.fill((0, 0, 0, 55), special_flags=pygame.BLEND_RGBA_SUB)
-        return ("white", default_surface, "white", hover_surface, "white", click_surface)
+        style = ("white", default_surface, "white", hover_surface, "white", click_surface)
+        self._button_style_cache[cache_key] = style
+        return style
+
+    def _make_text_button(self, pos, size, label: str, callback, callback_args=None):
+        # Reuses cached 9-slice styles so every button with the same size shares prepared surfaces.
+        return UIButton(
+            pos, size, label, FONT_PATH, self.options_ui_font_size,
+            *self._build_option_button_style(*size),
+            callback_pressed=callback,
+            callback_args=callback_args,
+            text_align="center"
+        )
 
     def _build_back_button(self, rect: pygame.Rect, callback_pressed):
         size = PLAY_MENU_BACK_BUTTON_SIZE
@@ -162,9 +184,11 @@ class InGamePauseMenu:
         self.main_btn_groups.empty()
         self.options_btn_groups.empty()
 
+        # The pause menu is split into separate views so only the active button group receives input.
         self.pause_title_text = UIText("Pause", FONT_PATH, 50, (center_x, rect.centery - 210),
                                        anchor="center", align="center")
 
+        # Hosts get a confirmation step because leaving the session closes the game for everyone.
         confirm_lines = [
             "Exiting the game will end the session for all players.",
             "Are you sure you want to continue ?"
@@ -178,116 +202,122 @@ class InGamePauseMenu:
             )
 
         pause_button_size = (350, 60)
-        back_to_game_pos = (center_x, start_y - 70)
         self.main_btn_groups.add(
-            UIButton(back_to_game_pos, pause_button_size, "Back to Game", FONT_PATH,
-                     self.options_ui_font_size, *self._build_option_button_style(*pause_button_size),
-                     callback_pressed=self.back_to_game, text_align="center")
-        )
-        options_pos = (center_x, start_y + 15)
-        self.main_btn_groups.add(
-            UIButton(options_pos, pause_button_size, "Options", FONT_PATH,
-                     self.options_ui_font_size, *self._build_option_button_style(*pause_button_size),
-                     callback_pressed=self.open_options, text_align="center")
-        )
-        disconnect_pos = (center_x, start_y + 100)
-        self.main_btn_groups.add(
-            UIButton(disconnect_pos, pause_button_size, "Disconnect", FONT_PATH,
-                     self.options_ui_font_size, *self._build_option_button_style(*pause_button_size),
-                     callback_pressed=self.open_host_disconnect_confirmation if ReverbManager.IS_HOST else self.disconnect,
-                     text_align="center")
+            self._make_text_button((center_x, start_y - 70), pause_button_size, "Back to Game", self.back_to_game),
+            self._make_text_button((center_x, start_y + 15), pause_button_size, "Options", self.open_options),
+            # Host disconnection closes the whole session; clients can leave immediately.
+            self._make_text_button(
+                (center_x, start_y + 100),
+                pause_button_size,
+                "Disconnect",
+                self.open_host_disconnect_confirmation if ReverbManager.IS_HOST else self.disconnect
+            )
         )
 
         confirm_button_size = (160, 60)
-        yes_pos = (center_x - 95, start_y + 130)
-        no_pos = (center_x + 95, start_y + 130)
         self.confirm_btn_groups.empty()
         self.confirm_btn_groups.add(
-            UIButton(yes_pos, confirm_button_size, "Yes", FONT_PATH,
-                     self.options_ui_font_size, *self._build_option_button_style(*confirm_button_size),
-                     callback_pressed=self.disconnect, text_align="center")
-        )
-        self.confirm_btn_groups.add(
-            UIButton(no_pos, confirm_button_size, "No", FONT_PATH,
-                     self.options_ui_font_size, *self._build_option_button_style(*confirm_button_size),
-                     callback_pressed=self.cancel_disconnect, text_align="center")
+            self._make_text_button((center_x - 95, start_y + 130), confirm_button_size, "Yes", self.disconnect),
+            self._make_text_button((center_x + 95, start_y + 130), confirm_button_size, "No", self.cancel_disconnect)
         )
 
-        options_start_y = start_y
+        options_start_y = rect.centery - 45
         col_offset = 180
-        self.screen_size_btn = UIButton((center_x, options_start_y - 150), (300, 60),
-                                        "x".join(list(map(str, SETTINGS.screen_size))), FONT_PATH,
-                                        self.options_ui_font_size, *self._build_option_button_style(300, 60),
-                                        callback_pressed=self.on_screen_size_btn, text_align="center")
-        self.fullscreen_btn = UIButton((center_x, options_start_y - 70), (350, 60),
-                                       f"Fullscreen: {'Yes' if SETTINGS.fullscreen else 'No'}", FONT_PATH,
-                                       self.options_ui_font_size, *self._build_option_button_style(350, 60),
-                                       callback_pressed=self.on_fullscreen_btn, text_align="center")
-        self.up_key_btn = UIButton((center_x - col_offset, options_start_y), (250, 60),
-                                   f"Up: {SETTINGS.key_binds['up'].upper()}", FONT_PATH,
-                                   self.options_ui_font_size, *self._build_option_button_style(250, 60),
-                                   callback_pressed=self.on_key_set_btn, callback_args=["up"], text_align="center")
-        self.down_key_btn = UIButton((center_x + col_offset, options_start_y), (250, 60),
-                                     f"Down: {SETTINGS.key_binds['down'].upper()}", FONT_PATH,
-                                     self.options_ui_font_size, *self._build_option_button_style(250, 60),
-                                     callback_pressed=self.on_key_set_btn, callback_args=["down"], text_align="center")
-        self.left_key_btn = UIButton((center_x - col_offset, options_start_y + 85), (250, 60),
-                                     f"Left: {SETTINGS.key_binds['left'].upper()}", FONT_PATH,
-                                     self.options_ui_font_size, *self._build_option_button_style(250, 60),
-                                     callback_pressed=self.on_key_set_btn, callback_args=["left"], text_align="center")
-        self.right_key_btn = UIButton((center_x + col_offset, options_start_y + 85), (250, 60),
-                                      f"Right: {SETTINGS.key_binds['right'].upper()}", FONT_PATH,
-                                      self.options_ui_font_size, *self._build_option_button_style(250, 60),
-                                      callback_pressed=self.on_key_set_btn, callback_args=["right"], text_align="center")
-        self.interact_key_btn = UIButton((center_x - col_offset, options_start_y + 170), (280, 60),
-                                         f"Interact: {SETTINGS.key_binds['interact'].upper()}", FONT_PATH,
-                                         self.options_ui_font_size, *self._build_option_button_style(280, 60),
-                                         callback_pressed=self.on_key_set_btn, callback_args=["interact"],
-                                         text_align="center")
-        self.attack_key_btn = UIButton((center_x + col_offset, options_start_y + 170), (280, 60),
-                                       f"Attack: {SETTINGS.key_binds['attack'].upper()}", FONT_PATH,
-                                       self.options_ui_font_size, *self._build_option_button_style(280, 60),
-                                       callback_pressed=self.on_key_set_btn, callback_args=["attack"],
-                                       text_align="center")
+        self.screen_size_btn = self._make_text_button(
+            (center_x, options_start_y - 150), (300, 60),
+            "x".join(list(map(str, SETTINGS.screen_size))), self.on_screen_size_btn
+        )
+        self.fullscreen_btn = self._make_text_button(
+            (center_x, options_start_y - 70), (350, 60),
+            f"Fullscreen: {'Yes' if SETTINGS.fullscreen else 'No'}", self.on_fullscreen_btn
+        )
+        self.key_bind_buttons = {
+            "up": self._make_text_button((center_x - col_offset, options_start_y), (250, 60),
+                                         f"Up: {SETTINGS.key_binds['up'].upper()}",
+                                         self.on_key_set_btn, ["up"]),
+            "down": self._make_text_button((center_x + col_offset, options_start_y), (250, 60),
+                                           f"Down: {SETTINGS.key_binds['down'].upper()}",
+                                           self.on_key_set_btn, ["down"]),
+            "left": self._make_text_button((center_x - col_offset, options_start_y + 85), (250, 60),
+                                           f"Left: {SETTINGS.key_binds['left'].upper()}",
+                                           self.on_key_set_btn, ["left"]),
+            "right": self._make_text_button((center_x + col_offset, options_start_y + 85), (250, 60),
+                                            f"Right: {SETTINGS.key_binds['right'].upper()}",
+                                            self.on_key_set_btn, ["right"]),
+            "interact": self._make_text_button((center_x - col_offset, options_start_y + 170), (280, 60),
+                                               f"Interact: {SETTINGS.key_binds['interact'].upper()}",
+                                               self.on_key_set_btn, ["interact"]),
+            "attack": self._make_text_button((center_x + col_offset, options_start_y + 170), (280, 60),
+                                             f"Attack: {SETTINGS.key_binds['attack'].upper()}",
+                                             self.on_key_set_btn, ["attack"]),
+            "revive": self._make_text_button((center_x - col_offset, options_start_y + 255), (280, 60),
+                                             f"Revive: {SETTINGS.key_binds['revive'].upper()}",
+                                             self.on_key_set_btn, ["revive"]),
+            "dash": self._make_text_button((center_x + col_offset, options_start_y + 255), (280, 60),
+                                           f"Dash: {SETTINGS.key_binds['dash'].upper()}",
+                                           self.on_key_set_btn, ["dash"]),
+        }
+        self.up_key_btn = self.key_bind_buttons["up"]
+        self.down_key_btn = self.key_bind_buttons["down"]
+        self.left_key_btn = self.key_bind_buttons["left"]
+        self.right_key_btn = self.key_bind_buttons["right"]
+        self.interact_key_btn = self.key_bind_buttons["interact"]
+        self.attack_key_btn = self.key_bind_buttons["attack"]
+        self.revive_key_btn = self.key_bind_buttons["revive"]
+        self.dash_key_btn = self.key_bind_buttons["dash"]
         self.options_back_btn = self._build_back_button(self.renderer.screen.get_rect(), self.open_pause)
 
         self.options_btn_groups.add(
             self.screen_size_btn, self.fullscreen_btn, self.up_key_btn, self.down_key_btn,
             self.left_key_btn, self.right_key_btn, self.interact_key_btn, self.attack_key_btn,
-            self.options_back_btn
+            self.revive_key_btn, self.dash_key_btn, self.options_back_btn
         )
 
-    def back_to_game(self):
-        if self.view == "options":
+    def _save_options_if_needed(self):
+        if self.view == self.VIEW_OPTIONS:
             SETTINGS.save_settings()
-        self.view = "pause"
+
+    def enter_pause(self):
+        self.view = self.VIEW_PAUSE
+        self.lesson_for_key = False
+
+    def back_to_game(self):
+        # Persist option changes before returning from the options view to gameplay.
+        self.close_pause()
+
+    def close_pause(self):
+        self._save_options_if_needed()
+        self.view = self.VIEW_PAUSE
         self.lesson_for_key = False
         GAME_STATE.paused = False
 
     def disconnect(self):
+        # Leaving the pause menu always unpauses locally before the renderer shuts down.
         GAME_STATE.paused = False
         if ReverbManager.IS_HOST and ReverbManager.REVERB_CONNECTION:
+            # The server decides how to notify other players when the host ends the session.
             ReverbManager.REVERB_CONNECTION.send("host_close_the_game")
             GameRenderer.host_closed_session = True
             GameRenderer.return_to_main_menu = False
         else:
+            # Non-host players can return to the launcher; their server-side character stays reconnectable.
             GameRenderer.return_to_main_menu = True
         GameRenderer.running = False
 
     def open_host_disconnect_confirmation(self):
-        self.view = "host_disconnect_confirmation"
+        # Switch to the host-only confirmation view instead of disconnecting immediately.
+        self.view = self.VIEW_HOST_DISCONNECT_CONFIRMATION
 
     def cancel_disconnect(self):
-        self.view = "pause"
+        self.view = self.VIEW_PAUSE
 
     def open_pause(self):
-        if self.view == "options":
-            SETTINGS.save_settings()
-        self.view = "pause"
+        self._save_options_if_needed()
+        self.view = self.VIEW_PAUSE
         self.lesson_for_key = False
 
     def open_options(self):
-        self.view = "options"
+        self.view = self.VIEW_OPTIONS
         self.lesson_for_key = False
 
     def on_screen_size_btn(self):
@@ -304,48 +334,48 @@ class InGamePauseMenu:
         self.fullscreen_btn.text.set_text(f"Fullscreen: {'Yes' if SETTINGS.fullscreen else 'No'}")
 
     def handle_event(self, event):
-        if self.view == "options":
+        # Route input according to the current pause subview.
+        if self.view == self.VIEW_OPTIONS:
             if self.lesson_for_key and event.type == pygame.KEYDOWN:
+                # The next key press replaces the selected binding, then normal menu input resumes.
                 key_name = pygame.key.name(event.key)
                 SETTINGS.key_binds[self.key_type_to_set] = key_name
                 self._refresh_key_button(self.key_type_to_set, key_name)
                 self.lesson_for_key = False
                 return
 
-            self.options_btn_groups.update(event)
-        elif self.view == "host_disconnect_confirmation":
-            self.confirm_btn_groups.update(event)
-        else:
-            self.main_btn_groups.update(event)
+        self._active_button_group().update(event)
+
+    def _active_button_group(self):
+        if self.view == self.VIEW_OPTIONS:
+            return self.options_btn_groups
+        if self.view == self.VIEW_HOST_DISCONNECT_CONFIRMATION:
+            return self.confirm_btn_groups
+        return self.main_btn_groups
 
     def _refresh_key_button(self, key_type, key_name):
-        buttons = {
-            "up": self.up_key_btn,
-            "down": self.down_key_btn,
-            "left": self.left_key_btn,
-            "right": self.right_key_btn,
-            "interact": self.interact_key_btn,
-            "attack": self.attack_key_btn,
-        }
-        buttons[key_type].text.set_text(f"{key_type.capitalize()}: {key_name.upper()}")
+        if key_type in self.key_bind_buttons:
+            self.key_bind_buttons[key_type].text.set_text(f"{key_type.capitalize()}: {key_name.upper()}")
 
     def _draw_background(self, surface: pygame.Surface):
         width, height = surface.get_size()
+        # Rebuild the blur from the current frame so remote players keep moving behind the menu.
         source = surface.copy()
         blur_size = (max(1, width // 14), max(1, height // 14))
         blurred = pygame.transform.smoothscale(source, blur_size)
         blurred = pygame.transform.smoothscale(blurred, (width, height)).convert_alpha()
-        surface.blit(blurred, (0, 0))
         overlay = pygame.Surface((width, height), pygame.SRCALPHA)
         overlay.fill((0, 0, 0, 115))
-        surface.blit(overlay, (0, 0))
+        blurred.blit(overlay, (0, 0))
+        surface.blit(blurred, (0, 0))
 
     def draw(self, surface: pygame.Surface):
         self._draw_background(surface)
 
-        if self.view == "options":
+        # Draw only the active pause subview to keep click targets and visuals aligned.
+        if self.view == self.VIEW_OPTIONS:
             self.options_btn_groups.draw(surface)
-        elif self.view == "host_disconnect_confirmation":
+        elif self.view == self.VIEW_HOST_DISCONNECT_CONFIRMATION:
             self._draw_host_disconnect_confirmation(surface)
             self.confirm_btn_groups.draw(surface)
         else:
@@ -401,8 +431,10 @@ class GameRenderer:
                 GameRenderer.running = False
             elif events.type == pygame.KEYDOWN and events.key == pygame.K_ESCAPE:
                 if GAME_STATE.paused:
-                    self.pause_menu.open_pause()
-                GAME_STATE.toggle_pause()
+                    self.pause_menu.close_pause()
+                else:
+                    self.pause_menu.enter_pause()
+                    GAME_STATE.paused = True
             elif GAME_STATE.paused:
                 self.pause_menu.handle_event(events)
 
@@ -530,7 +562,8 @@ def on_disconnection(clt: socket.socket):
         GameRenderer.main_menu_error = ""
     elif not ReverbManager.IS_HOST and not GameRenderer.return_to_main_menu:
         GameRenderer.return_to_main_menu = True
-        GameRenderer.main_menu_error = "The session has been ended by the host"
+        # Return to the launcher silently when the host closes the session.
+        GameRenderer.main_menu_error = ""
     GameRenderer.running = False
 
 
@@ -591,6 +624,9 @@ def start_game():
     # Start the game
     print_game(f"Starting the game...")
     print_game(f"You are a {'Host' if ReverbManager.IS_HOST else 'Client'}")
+
+    # Reconnect can receive packets while the launcher is still open; start from a clean client registry.
+    clear_local_reverb_objects()
 
     game = GameRenderer()
     game.intro_screen()

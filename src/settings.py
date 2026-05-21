@@ -3,6 +3,17 @@ import os
 
 from src.config import SETTINGS_PATH
 
+DEFAULT_KEY_BINDS = {
+    "up": "z",
+    "right": "d",
+    "down": "s",
+    "left": "q",
+    "interact": "e",
+    "attack": "space",
+    "revive": "r",
+    "dash": "left shift",
+}
+
 
 class Settings:
     def __init__(self, settings_path: str):
@@ -19,12 +30,14 @@ class Settings:
                 self.screen_size = settings["screen_size"]
                 self.fullscreen = settings["fullscreen"]
                 self.key_binds = settings["key_binds"]
+                for key_type, default_key in DEFAULT_KEY_BINDS.items():
+                    self.key_binds.setdefault(key_type, default_key)
                 self.default_pseudo = settings["default_pseudo"]
                 f.close()
         else:
             print("Settings file not found.\nCreating a new one...")
             with open(self.settings_path, "w") as f:
-                keys = {"up": "z", "right": "d", "down": "s", "left": "q", "interact": "e"}
+                keys = DEFAULT_KEY_BINDS.copy()
                 json.dump(
                     {"screen_size": (1920, 1080), "fullscreen": False,
                      "key_binds": keys, "default_pseudo": "Player"},
@@ -48,6 +61,9 @@ class Settings:
               f"    Down: {self.key_binds['down']}\n"
               f"    Left: {self.key_binds['left']}\n"
               f"    Interact: {self.key_binds['interact']}\n"
+              f"    Attack: {self.key_binds['attack']}\n"
+              f"    Revive: {self.key_binds['revive']}\n"
+              f"    Dash: {self.key_binds['dash']}\n"
               f"- Default pseudo: {self.default_pseudo}\n")
 
 

@@ -106,6 +106,45 @@ def try_to_connect(clt: Client, try_before_timeout: int = 5):
         pygame.event.post(pygame.event.Event(pygame.USEREVENT, {"type": "CLIENT_CONNECTION_TIMEOUT"}))
 
 
+def get_multiplayer_host_ip() -> str:
+    # Use the network route chosen by the OS so joined players get the LAN address, not 127.0.0.1.
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("8.8.8.8", 80))
+            return sock.getsockname()[0]
+    except OSError:
+        try:
+            return socket.gethostbyname(socket.gethostname())
+        except OSError:
+            return "localhost"
+
+
+def copy_text_to_clipboard(text: str) -> bool:
+    # Pygame already owns the window, so try its clipboard first and keep tkinter as a Windows fallback.
+    try:
+        import pygame.scrap
+
+        if not pygame.scrap.get_init():
+            pygame.scrap.init()
+        pygame.scrap.put(pygame.SCRAP_TEXT, text.encode("utf-8"))
+        return True
+    except (pygame.error, OSError):
+        pass
+
+    try:
+        import tkinter
+
+        root = tkinter.Tk()
+        root.withdraw()
+        root.clipboard_clear()
+        root.clipboard_append(text)
+        root.update()
+        root.destroy()
+        return True
+    except Exception:
+        return False
+
+
 @client_event_registry.on_event("server_start_the_game")
 def on_server_start_the_game(clt: socket.socket):
     Launcher.is_launched = False
@@ -409,12 +448,12 @@ class JoinMenu(Menu):
         self.btn_groups = pygame.sprite.Group()
 
         # Back button for the join menu
-        self.btn_groups.add(build_play_menu_back_button(self.rect, self.on_quit_btn))
+        self.go_back_btn = build_play_menu_back_button(self.rect, self.on_quit_btn)
+        self.btn_groups.add(self.go_back_btn)
 
         self.connection_btn = UIButton(bottom_anchor.next_high_pos(70), (220, 56), "Connect", FONT_PATH,
                                        self.join_ui_font_size, *self._build_join_button_style(220, 56),
                                        callback_pressed=self.on_connect_btn, text_align="center")
-        self.btn_groups.add(self.connection_btn)
 
         self.client: Client = Client(port=PORT)
         self.is_lobby_joined = False
@@ -451,8 +490,6 @@ class JoinMenu(Menu):
         if not self.is_lobby_joined and self.local_pseudo.strip() in self.players_pseudos:
             self.is_lobby_joined = True
             self.awaiting_join_response = False
-            self.connection_btn.text.set_text("Disconnect")
-            self.connection_btn.callback_pressed = self.on_disconnect_btn
             self.connecting_status_text.set_text_and_color("CONNECTED!", self.join_text_color)
             self.connecting_status_text.set_reset_time(5)
 
@@ -478,13 +515,12 @@ class JoinMenu(Menu):
         # Server assigns a default pseudo; this also confirms lobby admission.
         Launcher.print_launcher(f"Default pseudo: {pseudo}")
         self.local_pseudo = pseudo.strip()[:MAX_GAMERTAG_LENGTH]
+        # Store the server-assigned pseudo so this client can request the same player slot on reconnect.
         SETTINGS.default_pseudo = self.local_pseudo
         SETTINGS.save_settings()
         if not self.is_lobby_joined and self.local_pseudo.strip() in self.players_pseudos:
             self.is_lobby_joined = True
             self.awaiting_join_response = False
-            self.connection_btn.text.set_text("Disconnect")
-            self.connection_btn.callback_pressed = self.on_disconnect_btn
             self.connecting_status_text.set_text_and_color("CONNECTED!", self.join_text_color)
             self.connecting_status_text.set_reset_time(5)
 
@@ -505,11 +541,22 @@ class JoinMenu(Menu):
     def on_server_stop(self, clt: socket.socket):
         # If server stops, force local disconnect cleanup.
         self.on_disconnect_btn()
+        self.connecting_status_text.set_text_and_color("Host disconnected.", (240, 95, 95))
+        self.connecting_status_text.set_reset_time(5)
+
+    def on_connection_lost(self, clt: socket.socket):
+        # Fallback for abrupt host/server shutdowns where server_stop is not received.
+        was_waiting_or_joined = self.awaiting_join_response or self.is_lobby_joined
+        self.on_disconnect_btn()
+        if was_waiting_or_joined:
+            self.connecting_status_text.set_text_and_color("Host disconnected.", (240, 95, 95))
+            self.connecting_status_text.set_reset_time(5)
 
     def on_connected(self, clt):
         # TCP connection established: request lobby admission explicitly.
         ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
         ReverbManager.REVERB_CONNECTION = self.client
+        # Before the game starts this joins the lobby; after start it is treated as a reconnect request.
         self.client.send("joining_lobby", SETTINGS.default_pseudo)
 
     def on_connect_btn(self):
@@ -561,6 +608,7 @@ class JoinMenu(Menu):
         self.player_character_buttons.update(event)
         self.player_select_buttons.update(event)
         if not self.is_lobby_joined:
+            self.connection_btn.update(event)
             self.ip_input_field.update(event)
 
     def draw(self, surface: pygame.Surface):
@@ -573,6 +621,7 @@ class JoinMenu(Menu):
         if not self.is_lobby_joined:
             surface.blit(self.ip_input_bg_image, self.ip_input_field.rect)
             self.ip_input_field.draw(surface)
+            surface.blit(self.connection_btn.image, self.connection_btn.rect)
         else:
             self._draw_player_slots(surface)
             self.player_character_buttons.draw(surface)
@@ -598,6 +647,7 @@ class JoinMenu(Menu):
         client_event_registry.add_event(self.on_connection_unreachable, "connection_refused")
         client_event_registry.add_event(self.on_connected, "connection")
         client_event_registry.add_event(self.on_disconnect_btn, "disconnect")
+        client_event_registry.add_event(self.on_connection_lost, "disconnection")
 
     def on_quitting(self):
         # Unregister events and reset all local Join caches.
@@ -621,6 +671,7 @@ class JoinMenu(Menu):
         client_event_registry.remove_event(self.on_connection_unreachable)
         client_event_registry.remove_event(self.on_connected)
         client_event_registry.remove_event(self.on_disconnect_btn)
+        client_event_registry.remove_event(self.on_connection_lost)
 
     def _build_join_button_style(self, width: int, height: int):
         # Shared visual style for Join subpage buttons.
@@ -849,6 +900,7 @@ class HostMenu(Menu):
         self.local_character_preview_indices = {}
         self.character_label_texts = []
         self.local_pseudo = ""
+        self.host_admin_key = ""
         self._lobby_character_ui_dirty = True
 
         self.host_menu_bg = pygame.image.load("assets/textures/ui/host_and_join_menus_background.png").convert_alpha()
@@ -877,9 +929,10 @@ class HostMenu(Menu):
 
         self.button_panel_rect = pygame.Rect(0, 0, 470, 175)
         self.button_panel_rect.midtop = (self.rect.centerx, self.player_slots_rect.bottom + 70)
-        start_button_center_y = self.button_panel_rect.centery - 18
+        start_button_center_y = self.button_panel_rect.centery - 34
+        copy_ip_button_center_y = self.button_panel_rect.centery + 34
 
-        # Main Host actions: Start game + Go back.
+        # Main Host actions: start the match, copy the LAN IP, and go back.
         self.btn_groups = pygame.sprite.Group()
         self.start_btn_enabled_style = self._build_host_button_style(220, 56)
         self.start_btn_disabled_style = self._build_disabled_button_style(220, 56)
@@ -889,10 +942,16 @@ class HostMenu(Menu):
             "Start the game", FONT_PATH, self.host_ui_font_size, *self.start_btn_enabled_style,
             callback_pressed=self.on_start_game_btn, text_align="center"
         )
+        self.copy_ip_btn = UIButton(
+            (self.button_panel_rect.centerx, copy_ip_button_center_y), (220, 56),
+            "Copy IP", FONT_PATH, self.host_ui_font_size, *self._build_host_button_style(220, 56),
+            callback_pressed=self.on_copy_ip_btn, text_align="center"
+        )
         # Back button for the host menu
         self.go_back_btn = build_play_menu_back_button(self.rect, self.on_quit_btn)
 
         self.btn_groups.add(self.start_game_btn)
+        self.btn_groups.add(self.copy_ip_btn)
         self.btn_groups.add(self.go_back_btn)
 
         # Alert stack shared by connection/error and start-precondition messages.
@@ -1244,7 +1303,8 @@ class HostMenu(Menu):
         ReverbManager.IS_HOST = True
         ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
         ReverbManager.REVERB_CONNECTION = self.client
-        self.client.send("joining_lobby", SETTINGS.default_pseudo)
+        # The host authenticates with the same random key used to start the local server.
+        self.client.send("host_joining_lobby", SETTINGS.default_pseudo, self.host_admin_key)
         self._refresh_start_button_state()
 
     def on_opening(self):
@@ -1259,7 +1319,8 @@ class HostMenu(Menu):
         client_event_registry.add_event(self.on_connected, "connection")
 
         # Start the server
-        self.serv_process = start_distant("./src/server.py", str(random.randint(1000, 9999)))
+        self.host_admin_key = str(random.randint(1000, 9999))
+        self.serv_process = start_distant("./src/server.py", self.host_admin_key)
 
         # threading.Thread(target=lambda : (time.sleep(0.5), self.client.connect()), daemon=True).start()
 
@@ -1281,6 +1342,7 @@ class HostMenu(Menu):
         self.serv_process = None
         self.connecting_status_text.set_text("")
         self.local_pseudo = ""
+        self.host_admin_key = ""
         self.players_pseudos = []
         self._update_title_text()
         self.player_select_buttons.empty()
@@ -1318,6 +1380,15 @@ class HostMenu(Menu):
                 "Press go back and then host again!", (240, 95, 95))
             self.connecting_status_text.set_reset_time(5)
 
+    def on_copy_ip_btn(self):
+        # Copy the address joined players must paste in the Join menu IP field.
+        ip_address = get_multiplayer_host_ip()
+        if copy_text_to_clipboard(ip_address):
+            self.connecting_status_text.set_text_and_color(f"Copied IP: {ip_address}", (225, 235, 248))
+        else:
+            self.connecting_status_text.set_text_and_color(f"Copy failed. IP: {ip_address}", (240, 95, 95))
+        self.connecting_status_text.set_reset_time(5)
+
     def handle_event(self, event):
         # Route inputs to host controls and apply disabled Start-button behavior.
         super().handle_event(event)
@@ -1330,6 +1401,7 @@ class HostMenu(Menu):
             if self.start_game_btn.is_btn_pressed(event):
                 self._show_start_requirement_message()
         self.go_back_btn.update(event)
+        self.copy_ip_btn.update(event)
         self.player_select_buttons.update(event)
         self.player_character_buttons.update(event)
 
@@ -1385,7 +1457,7 @@ class OptionsMenu(Menu):
 
         # Center X for main buttons
         center_x = self.rect.centerx
-        start_y = self.rect.centery - 40
+        start_y = self.rect.centery - 45
 
         # 16:9 ratio
         self.screen_sizes = [[3840, 2160], [1920, 1080], [1280, 720], [1024, 768], [800, 600], [640, 480]]
@@ -1439,10 +1511,23 @@ class OptionsMenu(Menu):
                                          callback_args=["interact"], text_align="center")
 
         self.attack_key_btn = UIButton((center_x + col_offset, binds_y + 170), (280, 60),
-                                         f"Attack: {SETTINGS.key_binds['attack'].upper()}",
-                                         FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(280, 60),
-                                         callback_pressed=self.on_key_set_btn,
-                                         callback_args=["attack"], text_align="center")
+                                          f"Attack: {SETTINGS.key_binds['attack'].upper()}",
+                                          FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(280, 60),
+                                          callback_pressed=self.on_key_set_btn,
+                                          callback_args=["attack"], text_align="center")
+
+        # Row 4: Revive / Dash
+        self.revive_key_btn = UIButton((center_x - col_offset, binds_y + 255), (280, 60),
+                                       f"Revive: {SETTINGS.key_binds['revive'].upper()}",
+                                       FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(280, 60),
+                                       callback_pressed=self.on_key_set_btn,
+                                       callback_args=["revive"], text_align="center")
+
+        self.dash_key_btn = UIButton((center_x + col_offset, binds_y + 255), (280, 60),
+                                     f"Dash: {SETTINGS.key_binds['dash'].upper()}",
+                                     FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(280, 60),
+                                     callback_pressed=self.on_key_set_btn,
+                                     callback_args=["dash"], text_align="center")
 
         self.btn_groups = pygame.sprite.Group()
         self.btn_groups.add(self.fullscreen_btn)
@@ -1453,6 +1538,8 @@ class OptionsMenu(Menu):
         self.btn_groups.add(self.interact_key_btn)
         self.btn_groups.add(self.screen_size_btn)
         self.btn_groups.add(self.attack_key_btn)
+        self.btn_groups.add(self.revive_key_btn)
+        self.btn_groups.add(self.dash_key_btn)
 
         # Back button for the options menu
         self.btn_groups.add(build_play_menu_back_button(self.rect, self.manager.quit_menu))
@@ -1514,6 +1601,12 @@ class OptionsMenu(Menu):
             elif self.key_type_to_set == "attack":
                 self.attack_key_btn.text.set_text(f"Attack: {pygame.key.name(event.key).upper()}")
                 SETTINGS.key_binds["attack"] = pygame.key.name(event.key)
+            elif self.key_type_to_set == "revive":
+                self.revive_key_btn.text.set_text(f"Revive: {pygame.key.name(event.key).upper()}")
+                SETTINGS.key_binds["revive"] = pygame.key.name(event.key)
+            elif self.key_type_to_set == "dash":
+                self.dash_key_btn.text.set_text(f"Dash: {pygame.key.name(event.key).upper()}")
+                SETTINGS.key_binds["dash"] = pygame.key.name(event.key)
 
             self.lesson_for_key = False
 
