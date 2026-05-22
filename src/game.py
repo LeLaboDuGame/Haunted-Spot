@@ -9,9 +9,10 @@ from pyreverb.reverb_kernel import client_event_registry
 
 from src.config import *
 from src.entities.ghost import Ghost
+from src.entities.human import Human
 from src.entities.player import Player
 from src.entities.vampire import Vampire
-from src.entities.human import Human
+from src.items import ITEM_MANAGER
 from src.entities.player import Player
 from src.game_state import GAME_STATE
 from src.room import ROOM_MANAGER, Room, load_room_manager
@@ -404,12 +405,12 @@ class HealthHUD:
       0 → dead
     """
 
-    PADDING  = 8
+    PADDING = 8
     BASE_POS = (16, 16)
 
     def __init__(self):
         # { human.uid: { "images": {int: Surface}, "pos": (x, y) } }
-        self._portraits: dict[str, dict] = {}
+        self._portraits: dict[str, dict | tuple[int, int]] = {}
 
     def _load_portrait(self, human, index: int) -> dict:
         images = {}
@@ -452,7 +453,7 @@ class HealthHUD:
             if uid not in humans:
                 continue
 
-            hp  = max(0, min(humans[uid].hp.value, 2))
+            hp = max(0, min(humans[uid].hp.value, 2))
             screen.blit(portrait["images"][hp], portrait["pos"])
 
 
@@ -528,7 +529,7 @@ class GameRenderer:
                 if visible_room:  # Check if the room is not None
                     room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
                     self.camera.draw(self.screen, room.scaled_surface, *room.position)
-                    from src.items import ITEM_MANAGER
+
                     ITEM_MANAGER.draw_room_items(tuple(visible_room), self.screen, self.camera)
 
             # DRAW PLAYER
@@ -553,7 +554,7 @@ class GameRenderer:
                 # Draw ghost sprite
                 self.camera.draw(self.screen, g.image, *g.rect.topleft)
                 # Draw the vision of the ghost
-                if g.cone_surface and False:
+                if g.cone_surface and False:  # TODO: Fix
                     self.camera.draw(self.screen, g.cone_surface, *g.rect.topleft)
 
                 # Debug overlay (optional)
