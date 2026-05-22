@@ -191,12 +191,24 @@ class Player(ReverbObject):
         return is_in_door
 
     def check_current_room(self):
-        for key, room in ROOM_MANAGER.rooms.items():
-            # Check if the player is in the room
+        current_key = tuple(self.current_room_key.value)
+        current_room = ROOM_MANAGER.rooms.get(current_key)
+        if current_room and self.rect.colliderect(current_room.room_rect):
+            return
 
-            # Get room rect at position room.position
-            room_rect = room.room_rect
-            if self.rect.colliderect(room_rect):
+        for visible_key in self.visible_room_keys.value:
+            if visible_key is None:
+                continue
+            key = tuple(visible_key)
+            if key == current_key:
+                continue
+            room = ROOM_MANAGER.rooms.get(key)
+            if room and self.rect.colliderect(room.room_rect):
+                self.current_room_key.value = key
+                return
+
+        for key, room in ROOM_MANAGER.rooms.items():
+            if self.rect.colliderect(room.room_rect):
                 self.current_room_key.value = key
                 return
 
