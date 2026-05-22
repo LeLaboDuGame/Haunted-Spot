@@ -6,8 +6,7 @@ from src.config import *
 from src.room import ROOM_MANAGER, DoorCollider
 from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
-from src.items import ITEM_MANAGER
-
+from src.items import ITEM_MANAGER, CoffinItem
 
 @ReverbManager.reverb_object_attribute
 class Player(ReverbObject):
@@ -44,9 +43,14 @@ class Player(ReverbObject):
 
         self._interact_was_pressed = False # New boolean only to get OnKeyDown easily for the interaction button
 
+        self.is_hidden = SyncVar(False)
+
         super().__init__(init_args=[pos, current_room_key, player_character_indice],
-                         sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
-                                    "visible_room_keys": self.visible_room_keys, **additional_sync_vars},
+                         sync_vars={"pos": self.pos,
+                                    "current_room_key": self.current_room_key,
+                                    "visible_room_keys": self.visible_room_keys,
+                                    "is_hidden": self.is_hidden,
+                                    **additional_sync_vars},
                          belonging_membership=belonging_membership)
     def load_move_animation(self):
         """
@@ -222,16 +226,24 @@ class Player(ReverbObject):
                 self.compute_server(self.on_movement, tuple(changed_pos))
 
     def server_interaction(self):
-        """Server-side: attempt to interact with a nearby object."""
         room_key = tuple(self.current_room_key.value)
 
-        # Use the held item
+        # Use held item
         if self.held_item is not None:
             self.held_item.on_use(self)
-            self.held_item = None  # Disappear after usage
+            self.held_item = None
             return
 
-        # Interact with or pick up a nearby ROItem
+        if self.is_hidden.value:
+            for item in ITEM_MANAGER.get_items_in_room(room_key):
+                if (item.pos_x == int(self.pos.value[0])
+                        and item.pos_y == int(self.pos.value[1])
+                        and isinstance(item.functionality, CoffinItem)):
+                    item.on_interacted(self)
+                    return
+            return  # no coffin found at this position, do nothing
+
+        # Normal proximity interaction
         nearby_item = ITEM_MANAGER.get_nearby_item(self.rect, room_key)
         if nearby_item is not None:
             nearby_item.on_interacted(self)
@@ -239,6 +251,8 @@ class Player(ReverbObject):
 
     def on_try_interact(self, keys: dict[int, bool]):
         """Check  for interact key pressed"""
+        if not self.is_owner():
+            return
         interact_pressed = keys[pygame.key.key_code(SETTINGS.key_binds["interact"])]
         if interact_pressed and not self._interact_was_pressed:
             self.compute_server(self.server_interaction)

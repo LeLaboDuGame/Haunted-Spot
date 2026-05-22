@@ -5,7 +5,7 @@ from pyreverb.reverb import ReverbManager, SyncVar
 from src.config import *
 from src.entities.player import Player
 from src.settings import SETTINGS
-
+from src.items import ITEM_MANAGER, CoffinItem
 
 @ReverbManager.reverb_object_attribute
 class Human(Player):
@@ -266,6 +266,15 @@ class Human(Player):
     # ------------------------------------------------------------------
 
     def take_damage(self, damage, attacker=None):
+        if self.is_hidden.value:
+            # Immune only if the vampire is not also in the same coffin
+            room_key = tuple(self.current_room_key.value)
+            for item in ITEM_MANAGER.get_items_in_room(room_key):
+                if (isinstance(item.functionality, CoffinItem)
+                        and item.functionality.human_uid == self.uid):
+                    if item.functionality.is_human_immune():
+                        return  # vampire not inside, human is immune
+                    break  # vampire is inside, allow damage
         if self.is_phantom:
             return
         if self._iframe_timer > 0:
@@ -292,6 +301,8 @@ class Human(Player):
     # ------------------------------------------------------------------
 
     def on_movement(self, changed_pos: tuple[int, int]):
+        if self.is_hidden.value:
+            return  # frozen inside coffin
         if self.is_carried.value:
             return
         if self.is_resurrecting.value:
@@ -323,6 +334,9 @@ class Human(Player):
     # ------------------------------------------------------------------
 
     def update_client(self):
+        if self.is_hidden.value:
+            self.image.set_alpha(0)  # invisible while inside coffin
+            return  # skip all other client updates
         if self.is_phantom:
             self.image.set_alpha(PHANTOM_ALPHA)
             self.compute_server(self._follow_carrier)
@@ -342,6 +356,8 @@ class Human(Player):
     # ------------------------------------------------------------------
 
     def debug_draw(self, screen, camera):
+        if self.is_hidden.value:
+            return
         if self._iframe_timer > 0 and not self.is_phantom:
             surf = pygame.Surface((self.rect.width, self.rect.height), pygame.SRCALPHA)
             alpha = int(120 * (self._iframe_timer / HUMAN_IFRAMES))

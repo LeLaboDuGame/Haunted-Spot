@@ -14,6 +14,8 @@ from src.entities.vampire import Vampire
 from src.entities.ghost import Ghost
 from src.room import ROOM_MANAGER, load_room_manager
 
+from src.items import ROItem, CoffinItem
+
 pyreverb.reverb.PATH_LOG = "./logs/"
 
 
@@ -385,17 +387,17 @@ def on_game_start():
 
     ######### Testing Objects #########
 
-    from src.items import ROItem, HealItem
-    test_item = ROItem(
-        image_path="assets/textures/tiles/blue-wood.png",
+    coffin = ROItem(
+        image_path="assets/textures/tiles/new/night-wood-planks.png",
         pos_x=320,
         pos_y=192,
         room_key=(0, 0),
-        pickable=True,
-        functionality=HealItem(heal_amount=1),
+        pickable=False,
+        functionality=CoffinItem(),
+        has_collider=True,
         belonging_membership=0,
     )
-    ReverbManager.add_new_reverb_object(test_item)
+    ReverbManager.add_new_reverb_object(coffin)
 
     ######### End Testing #########
 

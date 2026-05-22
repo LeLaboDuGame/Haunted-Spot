@@ -259,6 +259,9 @@ class Vampire(Player):
     def on_movement(self, changed_pos: tuple[int, int]):
         """Lock facing direction while attacking, allow movement only."""
 
+        if self.is_hidden.value:
+            return # Can't move in a coffin
+
         v = Vector2(*changed_pos)
         if self._slow_timer > 0:
             v *= VAMPIRE_SLOW_MULT
@@ -302,6 +305,10 @@ class Vampire(Player):
     # ------------------------------------------------------------------
 
     def update_client(self):
+        if self.is_hidden.value:
+            self.image.set_alpha(0)
+            return
+        self.image.set_alpha(255)
         if self.attack_cooldown > 0:
             self.attack_cooldown -= 1
 
@@ -319,6 +326,8 @@ class Vampire(Player):
 
     def debug_draw(self, screen, camera):
         """Draw the attack hitbox in red for debugging."""
+        if self.is_hidden.value:
+            return
         if self.attacking:
             attack_rect = self.get_attack_rect()
             surf = pygame.Surface((attack_rect.width, attack_rect.height), pygame.SRCALPHA)
