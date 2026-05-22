@@ -1,1 +1,1 @@
-{"screen_size": [1280, 720], "fullscreen": false, "key_binds": {"up": "z", "right": "d", "down": "s", "left": "q", "interact": "e", "attack": "space", "revive": "r", "dash": "left shift"}, "default_pseudo": "Player 2"}
+{"screen_size": [1280, 720], "fullscreen": false, "key_binds": {"up": "z", "right": "d", "down": "s", "left": "q", "interact": "e", "attack": "space", "revive": "r", "dash": "left shift"}, "volume_settings": {"master": 0.5045871559633027, "sound_effects": 0.4954128440366973, "music": 0.5}, "default_pseudo": "Player 1"}

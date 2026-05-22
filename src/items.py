@@ -7,6 +7,24 @@ from pyreverb.reverb import ReverbObject, ReverbManager, SyncVar
 from src.config import TILE_SIZES
 
 
+DEFAULT_PICKUP_SOUND = "Pick-up_object.mp3"
+
+
+def send_sound_effect_to_player(player, sound_name: str | None) -> None:
+    # Sound playback is client-side, so the server sends the effect only to the owner of this player.
+    if sound_name is None or ReverbManager.REVERB_CONNECTION is None:
+        return
+
+    player_membership = getattr(player, "belonging_membership", None)
+    for client_socket in list(ReverbManager.REVERB_CONNECTION.clients.values()):
+        try:
+            if client_socket.getpeername()[1] == player_membership:
+                ReverbManager.REVERB_CONNECTION.send_to(client_socket, "play_sound_effect", sound_name)
+                return
+        except OSError:
+            continue
+
+
 # ItemFunctionality
 
 class ItemFunctionality:
@@ -18,8 +36,15 @@ class ItemFunctionality:
     on_use    : called server-side when the player presses the interact key while this item is in their held_item slot.
     """
 
-    def __init__(self, item_name: str = "item"):
+    def __init__(
+            self,
+            item_name: str = "item",
+            pickup_sound: str | None = DEFAULT_PICKUP_SOUND,
+            use_sound: str | None = None,
+    ):
         self.item_name = item_name
+        self.pickup_sound = pickup_sound
+        self.use_sound = use_sound
 
     def on_pickup(self, player) -> None:
         """
@@ -38,16 +63,27 @@ class ItemFunctionality:
 
 
 
+    def play_pickup_sound(self, player) -> None:
+        # This is called only from the pickable item pickup path, not every interact action.
+        send_sound_effect_to_player(player, self.pickup_sound)
+
+    def play_use_sound(self, player) -> None:
+        # Usable items can opt into use sounds without duplicating networking code.
+        send_sound_effect_to_player(player, self.use_sound)
+
+
 # Items placeholders
 
 class HealItem(ItemFunctionality):
     """Random object 1"""
 
     def __init__(self, heal_amount: int = 1):
-        super().__init__(item_name="heal_potion")
+        # Heal plays its sound when used, not when picked up.
+        super().__init__(item_name="heal_potion", use_sound="Heal.mp3")
         self.heal_amount = heal_amount
 
     def on_use(self, player) -> None:
+        self.play_use_sound(player)
         print(f"[HealItem] healed for {self.heal_amount} HP!")
 
 
@@ -248,6 +284,7 @@ class ROItem(ReverbObject):
         """Handle pickup for pickable items."""
         if self.functionality is not None:
             self.functionality.on_pickup(player)
+            self.functionality.play_pickup_sound(player)
 
         # Replaces any previously held item
         player.held_item = self.functionality

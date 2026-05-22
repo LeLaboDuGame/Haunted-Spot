@@ -10,6 +10,7 @@ from pyreverb.reverb import ReverbManager, start_distant, stop_subprocess, clien
 from pyreverb.reverb_kernel import Client
 
 from src.game import start_game
+from src.music_and_sound import MusicManager, SoundManager
 from src.settings import SETTINGS
 from src.ui import *
 from src.utils.animation import Video
@@ -1445,9 +1446,13 @@ class HostMenu(Menu):
 
 
 class OptionsMenu(Menu):
+    VIEW_OPTIONS = "options"
+    VIEW_AUDIO = "audio"
+
     def __init__(self, manager: MenuManager, rect: pygame.Rect):
         super().__init__(manager)
         self.rect = rect
+        self.view = self.VIEW_OPTIONS
         self.options_ui_font_size = 44
         self.blank_button_image = pygame.image.load("assets/textures/play_menu_buttons/blank.bt.png").convert_alpha()
 
@@ -1455,27 +1460,34 @@ class OptionsMenu(Menu):
         self.bg_image = pygame.image.load(bg_image_path).convert_alpha()
         self.bg_rect = self.bg_image.get_rect()
 
-        # Center X for main buttons
+        # Center X for main buttons.
         center_x = self.rect.centerx
-        start_y = self.rect.centery - 45
+        start_y = self.rect.centery - 220
 
         # 16:9 ratio
         self.screen_sizes = [[3840, 2160], [1920, 1080], [1280, 720], [1024, 768], [800, 600], [640, 480]]
         self.screen_size_index = self.screen_sizes.index(SETTINGS.screen_size)
 
-        self.screen_size_btn = UIButton((center_x, start_y - 150), (300, 60), "x".join(list(map(str, SETTINGS.screen_size))),
+        # This button opens the audio sliders without leaving the main options menu.
+        self.music_and_sound_btn = UIButton((center_x, start_y), (380, 60), "Music and Sounds",
+                                            FONT_PATH,
+                                            self.options_ui_font_size, *self._build_option_button_style(380, 60),
+                                            callback_pressed=self.open_audio_options, text_align="center")
+
+        self.screen_size_btn = UIButton((center_x, start_y + 70), (300, 60), "x".join(list(map(str, SETTINGS.screen_size))),
                                         FONT_PATH,
                                         self.options_ui_font_size, *self._build_option_button_style(300, 60),
                                         callback_pressed=self.on_screen_size_btn, text_align="center")
 
-        self.fullscreen_btn = UIButton((center_x, start_y - 70), (350, 60),
+        self.fullscreen_btn = UIButton((center_x, start_y + 140), (350, 60),
                                        f"Fullscreen: {'Yes' if SETTINGS.fullscreen else 'No'}", FONT_PATH,
                                        self.options_ui_font_size,
                                        *self._build_option_button_style(350, 60),
                                        callback_pressed=self.on_fullscreen_btn, text_align="center")
 
-        # Key Bind Btns - 2 per line, centered as a block
-        binds_y = start_y
+        # Key Bind Btns - 2 per line, centered as a tighter block.
+        binds_y = start_y + 210
+        row_gap = 62
         col_offset = 180 # Distance from center for each column
 
         # Row 1: Up / Down
@@ -1491,45 +1503,46 @@ class OptionsMenu(Menu):
                                      text_align="center")
 
         # Row 2: Left / Right
-        self.left_key_btn = UIButton((center_x - col_offset, binds_y + 85), (250, 60),
+        self.left_key_btn = UIButton((center_x - col_offset, binds_y + row_gap), (250, 60),
                                      f"Left: {SETTINGS.key_binds['left'].upper()}",
                                      FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(250, 60),
                                      callback_pressed=self.on_key_set_btn,
                                      callback_args=["left"], text_align="center")
 
-        self.right_key_btn = UIButton((center_x + col_offset, binds_y + 85), (250, 60),
+        self.right_key_btn = UIButton((center_x + col_offset, binds_y + row_gap), (250, 60),
                                       f"Right: {SETTINGS.key_binds['right'].upper()}",
                                       FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(250, 60),
                                       callback_pressed=self.on_key_set_btn,
                                       callback_args=["right"], text_align="center")
 
         # Row 3: Interact / Attack
-        self.interact_key_btn = UIButton((center_x - col_offset, binds_y + 170), (280, 60),
+        self.interact_key_btn = UIButton((center_x - col_offset, binds_y + row_gap * 2), (280, 60),
                                          f"Interact: {SETTINGS.key_binds['interact'].upper()}",
                                          FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(280, 60),
                                          callback_pressed=self.on_key_set_btn,
                                          callback_args=["interact"], text_align="center")
 
-        self.attack_key_btn = UIButton((center_x + col_offset, binds_y + 170), (280, 60),
+        self.attack_key_btn = UIButton((center_x + col_offset, binds_y + row_gap * 2), (280, 60),
                                           f"Attack: {SETTINGS.key_binds['attack'].upper()}",
                                           FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(280, 60),
                                           callback_pressed=self.on_key_set_btn,
                                           callback_args=["attack"], text_align="center")
 
         # Row 4: Revive / Dash
-        self.revive_key_btn = UIButton((center_x - col_offset, binds_y + 255), (280, 60),
+        self.revive_key_btn = UIButton((center_x - col_offset, binds_y + row_gap * 3), (280, 60),
                                        f"Revive: {SETTINGS.key_binds['revive'].upper()}",
                                        FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(280, 60),
                                        callback_pressed=self.on_key_set_btn,
                                        callback_args=["revive"], text_align="center")
 
-        self.dash_key_btn = UIButton((center_x + col_offset, binds_y + 255), (280, 60),
+        self.dash_key_btn = UIButton((center_x + col_offset, binds_y + row_gap * 3), (280, 60),
                                      f"Dash: {SETTINGS.key_binds['dash'].upper()}",
                                      FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(280, 60),
                                      callback_pressed=self.on_key_set_btn,
                                      callback_args=["dash"], text_align="center")
 
         self.btn_groups = pygame.sprite.Group()
+        self.btn_groups.add(self.music_and_sound_btn)
         self.btn_groups.add(self.fullscreen_btn)
         self.btn_groups.add(self.up_key_btn)
         self.btn_groups.add(self.down_key_btn)
@@ -1543,6 +1556,22 @@ class OptionsMenu(Menu):
 
         # Back button for the options menu
         self.btn_groups.add(build_play_menu_back_button(self.rect, self.manager.quit_menu))
+
+        # Audio controls live in their own group so only the visible submenu receives input.
+        self.audio_btn_groups = pygame.sprite.Group()
+        self.audio_slider_groups = pygame.sprite.Group()
+        self.master_volume_slider = UISlider((center_x, self.rect.centery - 120), (560, 90),
+                                             "Master Volume", SETTINGS.volume_settings["master"],
+                                             FONT_PATH, 36, self.on_volume_slider_changed, ["master"])
+        self.sound_effects_slider = UISlider((center_x, self.rect.centery), (560, 90),
+                                             "Sound Effects", SETTINGS.volume_settings["sound_effects"],
+                                             FONT_PATH, 36, self.on_volume_slider_changed, ["sound_effects"])
+        self.music_volume_slider = UISlider((center_x, self.rect.centery + 120), (560, 90),
+                                            "Music", SETTINGS.volume_settings["music"],
+                                            FONT_PATH, 36, self.on_volume_slider_changed, ["music"])
+        self.audio_slider_groups.add(self.master_volume_slider, self.sound_effects_slider, self.music_volume_slider)
+        # Use the same image back button and placement as the main options menu.
+        self.audio_btn_groups.add(build_play_menu_back_button(self.rect, self.open_main_options))
 
         self.lesson_for_key: bool = False
         self.key_type_to_set: str = ""
@@ -1575,10 +1604,38 @@ class OptionsMenu(Menu):
         SETTINGS.fullscreen = not SETTINGS.fullscreen
         self.fullscreen_btn.text.set_text(f"Fullscreen: {'Yes' if SETTINGS.fullscreen else 'No'}")
 
+    def open_audio_options(self):
+        # Switch to the audio submenu without closing the options menu.
+        self.view = self.VIEW_AUDIO
+        self.lesson_for_key = False
+
+    def open_main_options(self):
+        # Return from audio sliders to the normal options buttons.
+        self.view = self.VIEW_OPTIONS
+        self.lesson_for_key = False
+
+    def on_volume_slider_changed(self, value: float, volume_type: str):
+        # Store the slider value immediately and apply music volume while music is playing.
+        SETTINGS.set_volume(volume_type, value)
+        MusicManager.apply_music_volume()
+        SoundManager.apply_sound_effects_volume()
+
+    def on_opening(self):
+        # Always reopen on the main options screen rather than the nested audio submenu.
+        self.open_main_options()
+
     def on_quitting(self):
         SETTINGS.save_settings()
 
     def handle_event(self, event):
+        if self.view == self.VIEW_AUDIO:
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                self.open_main_options()
+                return
+            self.audio_slider_groups.update(event)
+            self.audio_btn_groups.update(event)
+            return
+
         super().handle_event(event)
 
         if self.lesson_for_key and event.type == pygame.KEYDOWN:
@@ -1614,7 +1671,11 @@ class OptionsMenu(Menu):
 
     def draw(self, surface: pygame.Surface):
         surface.blit(self.bg_image, self.bg_rect)
-        self.btn_groups.draw(surface)
+        if self.view == self.VIEW_AUDIO:
+            self.audio_slider_groups.draw(surface)
+            self.audio_btn_groups.draw(surface)
+        else:
+            self.btn_groups.draw(surface)
 
 
 class PlayMenu(Menu):
@@ -1706,6 +1767,8 @@ class Launcher:
 
             self.menu_manager = None
             Launcher.print_launcher("Launching the game...")
+            # Stop the looping launcher music before the game starts its own looping playback.
+            MusicManager.stop()
             game_result = start_game()
             main_menu_error = ""
             if isinstance(game_result, tuple):
@@ -1733,6 +1796,8 @@ class Launcher:
         self.screen = pygame.display.set_mode(self.screen_size)
         pygame.display.set_caption("Haunted Spot: Launcher")
         self.rect = self.screen.get_rect()
+        # Start the launcher music once here so changing menus does not restart it.
+        MusicManager.start_launcher_music()
 
         # Open the loading screen
         self.loading_screen(self.screen)
