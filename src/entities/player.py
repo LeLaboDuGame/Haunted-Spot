@@ -3,6 +3,7 @@ from pygame import Vector2
 from pyreverb.reverb import *
 
 from src.config import *
+from src.game_state import GAME_STATE
 from src.utils.timer import Timer
 from src.room import ROOM_MANAGER, DoorCollider
 from src.settings import SETTINGS
@@ -120,12 +121,12 @@ class Player(ReverbObject):
 
             self.update_rect()  # update the player's rect'
             self.old_pos = Vector2(self.pos.value)  # update the old position
-            
+
             # Update dash and dash recharge
             if self.is_dashing:
                 self.update_dash()
             self.update_dash_recharge()
-            
+
             self.update_client()
             time.sleep(1 / FPS)
 
@@ -229,6 +230,10 @@ class Player(ReverbObject):
 
     def _on_check_key(self):
         keys = pygame.key.get_pressed()
+        if GAME_STATE.paused:
+            self._interact_was_pressed = keys[pygame.key.key_code(SETTINGS.key_binds["interact"])]
+            return
+
         for func in self.on_check_key:
             func(keys)
 
@@ -391,6 +396,5 @@ class Player(ReverbObject):
                     bg_surf = pygame.Surface((8, 8), pygame.SRCALPHA)
                     bg_surf.fill((40, 60, 80, 120))
                     screen.blit(bg_surf, camera.world_to_screen(r.x, r.y))
-
 
 

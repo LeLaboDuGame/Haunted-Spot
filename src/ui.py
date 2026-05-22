@@ -5,6 +5,32 @@ import pygame
 from pygame import Vector2, SRCALPHA
 
 
+def get_text_from_clipboard() -> str:
+    # Read from Pygame first because the game already owns the active window.
+    try:
+        import pygame.scrap
+
+        if not pygame.scrap.get_init():
+            pygame.scrap.init()
+        clipboard_data = pygame.scrap.get(pygame.SCRAP_TEXT)
+        if clipboard_data:
+            return clipboard_data.decode("utf-8", errors="ignore").replace("\x00", "")
+    except (pygame.error, OSError):
+        pass
+
+    try:
+        import tkinter
+
+        root = tkinter.Tk()
+        root.withdraw()
+        try:
+            return root.clipboard_get()
+        finally:
+            root.destroy()
+    except Exception:
+        return ""
+
+
 def scale_surface_9_slice(surface: pygame.Surface, size: tuple[int, int] | Vector2,
                           corner_size: int | None = None) -> pygame.Surface:
     target_width, target_height = map(int, Vector2(size))
@@ -591,6 +617,22 @@ class UIInputField(pygame.sprite.Sprite):
         mouse_pos = pygame.mouse.get_pos()
         return self.rect.collidepoint(mouse_pos)
 
+    def _insert_text_at_cursor(self, text: str):
+        # Insert pasted/typed text without bypassing max_length or cursor placement.
+        if text == "":
+            return
+        if not self.is_multiline:
+            text = text.replace("\r", "").replace("\n", "")
+
+        if self.max_length is not None:
+            available_chars = self.max_length - len(self.text)
+            if available_chars <= 0:
+                return
+            text = text[:available_chars]
+
+        self.text = self.text[:self.cursor] + text + self.text[self.cursor:]
+        self.cursor += len(text)
+
     def update(self, event: pygame.event.Event):
         """
         Update the text input field based on the provided pygame event.
@@ -616,6 +658,7 @@ class UIInputField(pygame.sprite.Sprite):
             # SHOW THE CURSOR
 
             if event.type == pygame.KEYDOWN:
+                is_control_pressed = bool(event.mod & (pygame.KMOD_CTRL | pygame.KMOD_META))
                 # Decrement the cursor of one
                 if event.key == pygame.K_LEFT:
                     if not self.cursor_at_end and self.cursor != 0:
@@ -632,11 +675,12 @@ class UIInputField(pygame.sprite.Sprite):
                     if self.cursor > 0:
                         self.text = self.text[:self.cursor - 1] + self.text[self.cursor:]
                         self.cursor -= 1
+                elif is_control_pressed and event.key == pygame.K_v:
+                    # Ctrl+V pastes clipboard text into focused fields such as Join IP.
+                    self._insert_text_at_cursor(get_text_from_clipboard())
                 else:  # else add the character!
-                    if event.unicode:
-                        if self.max_length is None or len(self.text) < self.max_length:
-                            self.text = self.text[:self.cursor] + event.unicode + self.text[self.cursor:]
-                            self.cursor += 1
+                    if event.unicode and not is_control_pressed:
+                        self._insert_text_at_cursor(event.unicode)
 
         # Clamp content length for fields such as Join/Host pseudo (10 chars).
         if self.max_length is not None and len(self.text) > self.max_length:
