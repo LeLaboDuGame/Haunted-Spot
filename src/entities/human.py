@@ -1,3 +1,4 @@
+import time
 import pygame
 from pygame import Vector2
 from pyreverb.reverb import ReverbManager, SyncVar
@@ -34,10 +35,16 @@ class Human(Player):
         self.resurrect_timer = Timer()
         self._res_key_held = False
 
+        # --- Ghost reveal ---
+        self.ghost_touched = SyncVar(False)
+        self.ghost_touch_time = SyncVar(0.0)
+
         super().__init__(pos, current_room_key, player_character_indice,
                          additional_sync_vars={
                              "hp": self.hp,
                              "is_resurrecting": self.is_resurrecting,
+                             "ghost_touched": self.ghost_touched,
+                             "ghost_touch_time": self.ghost_touch_time,
                              **additional_sync_vars,
                          },
                          character_size=HUMAN_SIZE,
@@ -249,6 +256,13 @@ class Human(Player):
             slowed = Vector2(*changed_pos) * PHANTOM_SPEED_MULT
             super().on_movement(tuple(slowed))
             return
+
+        # Slowed after ghost touch
+        if self._slow_timer.get_elapsed_time() < HUMAN_SLOW_TIME:
+            slowed = Vector2(*changed_pos) * HUMAN_SLOW_MULT
+            super().on_movement(tuple(slowed))
+            return
+
         # Speed boost after being attacked
         if self._boost_timer.get_elapsed_time() < HUMAN_SPEED_BOOST_TIME and not self.is_dashing:
             boosted = Vector2(*changed_pos) * HUMAN_SPEED_BOOST_MULT
@@ -261,6 +275,11 @@ class Human(Player):
         if self.is_resurrecting.value:
             if self.resurrect_timer.get_elapsed_time() >= RESURRECT_TIME:
                 self._finish_resurrect()
+
+        # Clear the ghost touch signal after the HUD effect duration
+        if self.ghost_touched.value:
+            if time.time() - self.ghost_touch_time.value >= 2.0:
+                self.ghost_touched.value = False
 
     # ------------------------------------------------------------------
     # CLIENT — Main update hook

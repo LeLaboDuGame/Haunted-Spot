@@ -37,6 +37,7 @@ class Ghost(ReverbObject):
         self.state = SyncVar("SEARCH")
 
         self.roam_node = SyncVar(None)
+        self.is_active = SyncVar(True)
 
         super().__init__(
             init_args=[pos],
@@ -44,7 +45,8 @@ class Ghost(ReverbObject):
                 "pos": self.pos,
                 "facing": self.facing,
                 "state": self.state,
-                "roam_node": self.roam_node
+                "roam_node": self.roam_node,
+                "is_active": self.is_active
             },
             belonging_membership=belonging_membership
         )
@@ -60,7 +62,6 @@ class Ghost(ReverbObject):
         # =========================
         # LIFE / RESPAWN SYSTEM
         # =========================
-        self.is_active = True
         self.respawn_timer = Timer()
 
         # =========================
@@ -160,7 +161,7 @@ class Ghost(ReverbObject):
             # ==========================================
             # 1. INACTIVE — waiting to respawn
             # ==========================================
-            if not self.is_active:
+            if not self.is_active.value:
                 if self.respawn_timer.get_elapsed_time() >= RESPAWN_DELAY:
                     self.respawn()
 
@@ -169,7 +170,7 @@ class Ghost(ReverbObject):
                 # 2. COLLISION CHECK
                 # ==========================================
                 if player and self.rect.colliderect(player.rect):
-                    self.on_touch_player()
+                    self.on_touch_player(player)
 
                 # ==========================================
                 # 3. DETECTION → START / SUSTAIN CHASE
@@ -272,7 +273,7 @@ class Ghost(ReverbObject):
 
     def find_visible_player(self) -> "Human | None":
         """
-        Check all players.
+        Check all players / HUMAN.
 
         :return: the first one inside the LOS cone
         """
@@ -284,8 +285,11 @@ class Ghost(ReverbObject):
                 return human
         return None
 
-    def on_touch_player(self):
-        self.is_active = False
+    def on_touch_player(self, player: Human):
+        player._slow_timer.reset_time()
+        player.ghost_touched.value = True
+        player.ghost_touch_time.value = time.time()
+        self.is_active.value = False
         self.respawn_timer.reset_time()
 
     def check_los(self, player):
@@ -351,7 +355,7 @@ class Ghost(ReverbObject):
         """
         Respawn the ghost after the delay at home position
         """
-        self.is_active = True
+        self.is_active.value = True
 
         # reset position
         self.pos.value = [self.home_pos.x, self.home_pos.y]
@@ -363,7 +367,9 @@ class Ghost(ReverbObject):
         time.sleep(GHOST_CD_AFTER_RESPAWN)
 
     def client_update(self):
-        if not self.is_active:
+        if not self.is_active.value:
+            # Make the ghost invisible while inactive
+            self.image.set_alpha(0)
             return
 
         if self.animator is None:  # stop update if no animation
@@ -382,9 +388,10 @@ class Ghost(ReverbObject):
             self.animator.play("idle", step=1)
 
         self.image = self.animator.get_current_frame()
+        self.image.set_alpha(255) # make the image visible
 
     def debug_draw(self, screen, camera):
-        if not self.is_active:
+        if not self.is_active.value:
             return
 
         # =========================
