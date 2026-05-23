@@ -6,6 +6,7 @@ from src.config import *
 
 from pyreverb.reverb import ReverbManager
 from src.entities.human import Human
+from src.entities.ghost import Ghost
 
 
 class GhostAlertHUD:
@@ -20,6 +21,9 @@ class GhostAlertHUD:
     ARC_ANGLE  = math.radians(28)   # size of visible arc
     MAX_ALPHA  = 100
     LAYERS     = 2
+    def __init__(self):
+        self._size = self.RADIUS * 2 + 40
+        self._surf = pygame.Surface((self._size, self._size), pygame.SRCALPHA)
 
     def draw(self, screen: pygame.Surface, local_player, camera):
 
@@ -42,6 +46,9 @@ class GhostAlertHUD:
             dx = human_screen[0] - vamp_screen[0]
             dy = human_screen[1] - vamp_screen[1]
 
+            if dx == 0 and dy == 0:
+                continue
+
             angle = math.atan2(-dy,dx)
 
             self._draw_arc(
@@ -52,10 +59,8 @@ class GhostAlertHUD:
             )
 
     def _draw_arc(self, screen, center, angle, alpha):
-
-        size = self.RADIUS * 2 + 40
-
-        surf = pygame.Surface((size, size), pygame.SRCALPHA)
+        self._surf.fill((0, 0, 0, 0))  # clear
+        size = self._size
 
         cx = size // 2
         cy = size // 2
@@ -85,7 +90,7 @@ class GhostAlertHUD:
             )
 
             pygame.draw.arc(
-                surf,
+                self._surf,
                 color,
                 glow_rect,
                 angle - self.ARC_ANGLE / 2,
@@ -94,7 +99,7 @@ class GhostAlertHUD:
             )
 
         screen.blit(
-            surf,
+            self._surf,
             (center[0] - cx, center[1] - cy),
             special_flags=pygame.BLEND_RGBA_ADD
         )
@@ -105,8 +110,10 @@ class GhostVisionHUD:
     Visible to all players.
     """
 
+    def __init__(self):
+        self._overlay = None  # reuse one surface
+
     def draw(self, screen: pygame.Surface, camera):
-        from src.entities.ghost import Ghost
 
         for ghost in ReverbManager.get_all_ro_by_type(Ghost):
             if not ghost.is_active.value:
@@ -114,7 +121,6 @@ class GhostVisionHUD:
             self._draw_cone(screen, ghost, camera)
 
     def _draw_cone(self, screen: pygame.Surface, ghost, camera):
-
         center = Vector2(ghost.rect.center)
         facing = Vector2(ghost.facing.value)
 
@@ -123,34 +129,28 @@ class GhostVisionHUD:
         else:
             facing.normalize_ip()
 
-        # Build cone points in world space then convert to screen
         screen_center = camera.world_to_screen(center.x, center.y)
 
         points = [screen_center]
-        steps  = 30
+        steps = 30
         for i in range(steps + 1):
-            t     = i / steps
+            t = i / steps
             angle = -GHOST_VISION_ANGLE / 2 + t * GHOST_VISION_ANGLE
-            dir   = facing.rotate(angle)
-            tip   = center + dir * GHOST_VISION_RADIUS
+            tip = center + facing.rotate(angle) * GHOST_VISION_RADIUS
             points.append(camera.world_to_screen(tip.x, tip.y))
 
-        # Layered blurry effect — multiple passes with decreasing alpha
-        layers = [
-            (6, 18),
-            (3, 25),
-            (0, 35),
-        ]
+        layers = [(6, 18), (3, 25), (0, 35)]
+
+        if self._overlay is None or self._overlay.get_size() != screen.get_size():
+            self._overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
+
+        self._overlay.fill((0, 0, 0, 0))  # clear once
 
         for shrink, alpha in layers:
-            surf = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
-            # Shrink the cone slightly per layer for a soft edge
-            if shrink > 0:
-                shrunk = self._shrink_polygon(points, shrink)
-            else:
-                shrunk = points
-            pygame.draw.polygon(surf, (255, 255, 255, alpha), shrunk)
-            screen.blit(surf, (0, 0))
+            shrunk = self._shrink_polygon(points, shrink) if shrink > 0 else points
+            pygame.draw.polygon(self._overlay, (255, 255, 255, alpha), shrunk)
+
+        screen.blit(self._overlay, (0, 0))  # blit once
 
     @staticmethod
     def _shrink_polygon(points, amount):
@@ -194,10 +194,9 @@ class DashHUD:
         s = self.SQUARE_SIZE
         g = self.SQUARE_GAP
 
+        sx0, sy = camera.world_to_screen(player.rect.x, player.rect.y - 10)
         for i in range(max_charges):
-            world_x = player.rect.x + i * (s + g)
-            world_y = player.rect.y - 10
-            sx, sy  = camera.world_to_screen(world_x, world_y)
+            sx = sx0 + i * (s + g)
 
             if i < player.dash_charges:
                 # Ready — full square with pulsing glow outline
@@ -208,9 +207,9 @@ class DashHUD:
                 surf.fill((0, 220, 255, alpha))
                 screen.blit(surf, (sx, sy))
 
-                # Glow outline (same square shape, slightly larger)
+                # Glow outline
                 glow_a = int(50 * pulse)
-                glow   = pygame.Surface((s, s), pygame.SRCALPHA)
+                glow = pygame.Surface((s, s), pygame.SRCALPHA)
                 glow.fill((0, 220, 255, glow_a))
                 screen.blit(glow, (sx, sy), special_flags=pygame.BLEND_RGBA_ADD)
 
@@ -225,11 +224,12 @@ class DashHUD:
                 if 0 <= charge_index < len(player._dash_recharge_timers):
                     # Recharging — fill from bottom up
                     progress = min(1.0, player._dash_recharge_timers[charge_index].get_elapsed_time() / recharge_time)
-                    fill_h   = int(s * progress)
+                    fill_h = int(s * progress)
                     if fill_h > 0:
                         fill = pygame.Surface((s, fill_h), pygame.SRCALPHA)
                         fill.fill((0, 220, 255, 90))
                         screen.blit(fill, (sx, sy + (s - fill_h)))
+
 
 class HealthHUD:
     """
@@ -267,14 +267,14 @@ class HealthHUD:
         return {"images": images, "pos": pos}
 
     def update(self):
-        humans = ReverbManager.get_all_ro_by_type(Human)
+        self._humans = ReverbManager.get_all_ro_by_type(Human)
 
-        current_uids = {h.uid for h in humans}
+        current_uids = {h.uid for h in self._humans}
 
         for gone_uid in set(self._portraits) - current_uids:
             del self._portraits[gone_uid]
 
-        for i, human in enumerate(humans):
+        for i, human in enumerate(self._humans):
             if human.uid not in self._portraits:
                 self._portraits[human.uid] = self._load_portrait(human, i)
             else:
@@ -284,7 +284,7 @@ class HealthHUD:
                                                      self.BASE_POS[1] + i * (portrait_height + self.PADDING))
 
     def draw(self, screen: pygame.Surface):
-        humans = {h.uid: h for h in ReverbManager.get_all_ro_by_type(Human)}
+        humans = {h.uid: h for h in self._humans}
 
         for uid, portrait in self._portraits.items():
             if uid not in humans:

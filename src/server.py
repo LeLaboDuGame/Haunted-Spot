@@ -434,11 +434,14 @@ def on_game_start():
                 belonging_membership=addr[1]
             )
 
-        ghost_to_load = Ghost(pos=[spawn_x + 50, spawn_y], belonging_membership= 0)
-        # belonging membership should be server_id
-        ReverbManager.add_new_reverb_object(ghost_to_load)
 
         ReverbManager.add_new_reverb_object(player_to_load)
+
+    ghost_to_load = Ghost(pos=[spawn_x + 50, spawn_y], belonging_membership=0)
+    # belonging membership should be server_id
+    ReverbManager.add_new_reverb_object(ghost_to_load)
+    time.sleep(0.5) # give time for client to syncs
+
     print_server_game("Players spawned!")
     print_server_game("Game init!")
 
