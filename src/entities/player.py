@@ -1,3 +1,5 @@
+import time
+
 import pygame
 from pygame import Vector2
 from pyreverb.reverb import *
@@ -9,6 +11,17 @@ from src.room import ROOM_MANAGER, DoorCollider
 from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
 from src.items import ITEM_MANAGER
+from src.music_and_sound import (
+    DASH_SOUND_NAME,
+    FOOTSTEP_DELAY_AFTER_SOUND_MS,
+    FOOTSTEP_SOUND_NAME,
+    FootstepManager,
+    SoundManager,
+)
+
+
+FOOTSTEP_SOUND_LENGTH_SECONDS = 0.36
+FOOTSTEP_REMOTE_INTERVAL_SECONDS = FOOTSTEP_SOUND_LENGTH_SECONDS + FOOTSTEP_DELAY_AFTER_SOUND_MS / 1000
 
 
 @ReverbManager.reverb_object_attribute
@@ -45,6 +58,7 @@ class Player(ReverbObject):
         self.held_item = None # Setting the held object to None
 
         self._interact_was_pressed = False # New boolean only to get OnKeyDown easily for the interaction button
+        self._next_remote_footstep_at = 0
 
         # --- Dash shared state ---
         if self.player_character == "vampire":
@@ -222,11 +236,14 @@ class Player(ReverbObject):
                             depending on its input.
         """
 
+        start_pos = Vector2(self.pos.value)
         self.block_collisions(Vector2(self.pos.value), Vector2(*changed_pos))
         self.update_rect()
 
         self.check_current_room()
         self.check_visible_room()
+        if not self.is_dashing and Vector2(self.pos.value).distance_squared_to(start_pos) > 0:
+            self._send_footstep_sound_to_others()
 
     def _on_check_key(self):
         keys = pygame.key.get_pressed()
@@ -267,6 +284,9 @@ class Player(ReverbObject):
         dx, dy = self._facing_to_vector()
         self.dash_velocity = Vector2(dx, dy) * dash_speed
         self.is_dashing = True
+        # Dash feedback is immediate for the owner, while the server forwards it only to nearby visible players.
+        SoundManager.play_sound_effect(DASH_SOUND_NAME)
+        self.compute_server(self._send_dash_sound_to_others)
 
     def _facing_to_vector(self) -> tuple[int, int]:
         return {
@@ -331,6 +351,9 @@ class Player(ReverbObject):
             if keys[pygame.key.key_code(SETTINGS.key_binds["down"])]:
                 changed_pos.y += PLAYER_SPEED
 
+            # The owner hears their own footsteps immediately; the server sends footsteps to other clients.
+            FootstepManager.update_walking(changed_pos != Vector2(0, 0))
+
             if changed_pos != Vector2(0, 0):  # if movement detected
                 self.compute_server(self.on_movement, tuple(changed_pos))
 
@@ -348,6 +371,61 @@ class Player(ReverbObject):
         nearby_item = ITEM_MANAGER.get_nearby_item(self.rect, room_key)
         if nearby_item is not None:
             nearby_item.on_interacted(self)
+
+    def _send_footstep_sound_to_others(self):
+        # Other nearby/visible clients hear this player's footsteps; the owner already plays them locally.
+        now = time.monotonic()
+        if now < self._next_remote_footstep_at:
+            return
+
+        self._next_remote_footstep_at = now + FOOTSTEP_REMOTE_INTERVAL_SECONDS
+        self._send_sound_to_audible_others(FOOTSTEP_SOUND_NAME)
+
+    def _send_dash_sound_to_others(self):
+        # Dash is charge-limited, so it only needs the optimized audible-player send path.
+        self._send_sound_to_audible_others(DASH_SOUND_NAME)
+
+    def _send_sound_to_everyone(self, sound_name: str):
+        # Global gameplay sounds intentionally reach every connected client.
+        if ReverbManager.REVERB_CONNECTION is None:
+            return
+
+        ReverbManager.REVERB_CONNECTION.send_to_all("play_sound_effect", sound_name)
+
+    def _send_sound_to_audible_others(self, sound_name: str, include_self: bool = False):
+        # Send gameplay sounds only to clients whose player can currently see this player's room.
+        if ReverbManager.REVERB_CONNECTION is None:
+            return
+
+        audible_memberships = self._get_audible_memberships(include_self)
+        if not audible_memberships:
+            return
+
+        for client_socket in list(ReverbManager.REVERB_CONNECTION.clients.values()):
+            try:
+                if client_socket.getpeername()[1] in audible_memberships:
+                    ReverbManager.REVERB_CONNECTION.send_to(client_socket, "play_sound_effect", sound_name)
+            except OSError:
+                continue
+
+    def _get_audible_memberships(self, include_self: bool = False) -> set[int]:
+        # Only notify players who can currently see this room, which avoids global sound spam.
+        own_membership = getattr(self, "belonging_membership", None)
+        own_room = tuple(self.current_room_key.value)
+        audible_memberships = set()
+        if include_self and own_membership is not None:
+            audible_memberships.add(own_membership)
+
+        for player in ReverbManager.get_all_ro_by_type(Player):
+            if player is self:
+                continue
+            if getattr(player, "belonging_membership", None) == own_membership:
+                continue
+            visible_rooms = [tuple(room) for room in player.visible_room_keys.value if room is not None]
+            if own_room in visible_rooms:
+                audible_memberships.add(player.belonging_membership)
+
+        return audible_memberships
 
 
     def on_try_interact(self, keys: dict[int, bool]):
@@ -396,5 +474,3 @@ class Player(ReverbObject):
                     bg_surf = pygame.Surface((8, 8), pygame.SRCALPHA)
                     bg_surf.fill((40, 60, 80, 120))
                     screen.blit(bg_surf, camera.world_to_screen(r.x, r.y))
-
-

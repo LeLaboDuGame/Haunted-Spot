@@ -28,7 +28,6 @@ class Settings:
         self.fullscreen: bool = None
         self.key_binds: dict[str, str] = None
         self.volume_settings: dict[str, float] = None
-        self.default_pseudo: str = None
 
     def load_settings(self):
         if os.path.exists(self.settings_path):
@@ -43,7 +42,6 @@ class Settings:
                 self.volume_settings = settings.get("volume_settings", DEFAULT_VOLUME_SETTINGS.copy())
                 for volume_type, default_value in DEFAULT_VOLUME_SETTINGS.items():
                     self.volume_settings.setdefault(volume_type, default_value)
-                self.default_pseudo = settings["default_pseudo"]
                 f.close()
         else:
             print("Settings file not found.\nCreating a new one...")
@@ -52,7 +50,7 @@ class Settings:
                 volumes = DEFAULT_VOLUME_SETTINGS.copy()
                 json.dump(
                     {"screen_size": (1920, 1080), "fullscreen": False,
-                     "key_binds": keys, "volume_settings": volumes, "default_pseudo": "Player"},
+                     "key_binds": keys, "volume_settings": volumes},
                     f)
                 f.close()
             self.load_settings()  # Reload the settings after creating a new one
@@ -78,8 +76,7 @@ class Settings:
         with open(self.settings_path, "w") as f:
             json.dump(
                 {"screen_size": self.screen_size, "fullscreen": self.fullscreen,
-                 "key_binds": self.key_binds, "volume_settings": self.volume_settings,
-                 "default_pseudo": self.default_pseudo}, f)
+                 "key_binds": self.key_binds, "volume_settings": self.volume_settings}, f)
             f.close()
         print(f"Settings saved successfully.\n"
               f"Settings:\n"
@@ -97,8 +94,7 @@ class Settings:
               f"- Volume:\n"
               f"    Master: {int(self.volume_settings['master'] * 100)}%\n"
               f"    Sound Effects: {int(self.volume_settings['sound_effects'] * 100)}%\n"
-              f"    Music: {int(self.volume_settings['music'] * 100)}%\n"
-              f"- Default pseudo: {self.default_pseudo}\n")
+              f"    Music: {int(self.volume_settings['music'] * 100)}%\n")
 
 
 SETTINGS: Settings = Settings(SETTINGS_PATH)

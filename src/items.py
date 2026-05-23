@@ -7,7 +7,7 @@ from pyreverb.reverb import ReverbObject, ReverbManager, SyncVar
 from src.config import TILE_SIZES
 
 
-DEFAULT_PICKUP_SOUND = "Pick-up_object.mp3"
+DEFAULT_PICKUP_SOUND = "objects/Pick-up_object.mp3"
 
 
 def send_sound_effect_to_player(player, sound_name: str | None) -> None:
@@ -71,6 +71,10 @@ class ItemFunctionality:
         # Usable items can opt into use sounds without duplicating networking code.
         send_sound_effect_to_player(player, self.use_sound)
 
+    def can_be_picked_up_by(self, player) -> bool:
+        # Most pickable items can be picked up by every player type.
+        return True
+
 
 # Items placeholders
 
@@ -79,10 +83,17 @@ class HealItem(ItemFunctionality):
 
     def __init__(self, heal_amount: int = 1):
         # Heal plays its sound when used, not when picked up.
-        super().__init__(item_name="heal_potion", use_sound="Heal.mp3")
+        super().__init__(item_name="heal_potion", use_sound="objects/Heal.mp3")
         self.heal_amount = heal_amount
 
+    def can_be_picked_up_by(self, player) -> bool:
+        # Vampires should not be able to pick up or later use heal items.
+        return getattr(player, "player_character", "") != "vampire"
+
     def on_use(self, player) -> None:
+        # Guard use as well as pickup in case an old state gives a heal to a vampire.
+        if not self.can_be_picked_up_by(player):
+            return
         self.play_use_sound(player)
         print(f"[HealItem] healed for {self.heal_amount} HP!")
 
@@ -282,6 +293,9 @@ class ROItem(ReverbObject):
 
     def _do_pickup(self, player) -> None:
         """Handle pickup for pickable items."""
+        if self.functionality is not None and not self.functionality.can_be_picked_up_by(player):
+            return
+
         if self.functionality is not None:
             self.functionality.on_pickup(player)
             self.functionality.play_pickup_sound(player)

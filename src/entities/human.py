@@ -6,6 +6,7 @@ from src.config import *
 from src.utils.timer import Timer
 from src.entities.player import Player
 from src.settings import SETTINGS
+from src.music_and_sound import REVIVE_SOUND_NAME
 
 
 @ReverbManager.reverb_object_attribute
@@ -74,8 +75,8 @@ class Human(Player):
         if keys is None:
             keys = pygame.key.get_pressed()
 
-        # this works with key r
-        res_key = keys[pygame.key.key_code(SETTINGS.key_binds["resurrect"])]
+        # Use the same revive binding exposed in the options menu and settings file.
+        res_key = keys[pygame.key.key_code(SETTINGS.key_binds["revive"])]
         if res_key:
             if not self._res_key_held:
                 self._res_key_held = True
@@ -187,6 +188,8 @@ class Human(Player):
             self.is_resurrecting.value = True
             self.resurrect_timer.reset_time()
             self._resurrect_target_id = nearby_phantom.uid
+            # Revive is important enough that every player hears it, including the vampire.
+            self._send_sound_to_everyone(REVIVE_SOUND_NAME)
         else:
             print("No phantom nearby to resurrect")
 
