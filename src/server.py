@@ -436,6 +436,8 @@ def on_game_start():
 
 
         ReverbManager.add_new_reverb_object(player_to_load)
+        time.sleep(0.5)  # give time for client to syncs
+
 
     ghost_to_load = Ghost(pos=[spawn_x + 50, spawn_y], belonging_membership=0)
     # belonging membership should be server_id

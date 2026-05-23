@@ -13,7 +13,11 @@ from src.settings import SETTINGS
 class Human(Player):
 
     def __init__(self, pos, current_room_key, player_character_indice, belonging_membership=None,
-                 additional_sync_vars={}):
+                 additional_sync_vars: dict[str, SyncVar] = None):
+
+        if additional_sync_vars is None:
+            additional_sync_vars = {}
+
         self.hp = SyncVar(2)
 
         # --- Invincibility ---
@@ -45,7 +49,9 @@ class Human(Player):
                              "is_resurrecting": self.is_resurrecting,
                              "ghost_touched": self.ghost_touched,
                              "ghost_touch_time": self.ghost_touch_time,
-                             **additional_sync_vars,
+                             "is_carried": self.is_carried,
+                             "carrier_id": self.carrier_id,
+                             **additional_sync_vars
                          },
                          character_size=HUMAN_SIZE,
                          belonging_membership=belonging_membership)
