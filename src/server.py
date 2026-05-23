@@ -46,9 +46,7 @@ class ServerParam:
     players_ready_pseudos = set()
     selected_vampire_pseudo: str | None = None
     player_character_indices: dict[str, int] = {}
-    player_object_uids: dict[str, str] = {}
     player_memberships: dict[str, int] = {}
-    is_game_initialized = False
     is_closing_game = False
 
     number_client_ready = 0
@@ -125,12 +123,6 @@ class LobbyManager:
             return None
         return self.players_pseudo[pseudo]
 
-    def replace_player_socket(self, pseudo: str, sock: socket.socket) -> bool:
-        if pseudo not in self.players_pseudo:
-            return False
-        self.players_pseudo[pseudo] = sock
-        return True
-
     def list_players_pseudo(self) -> list[str]:
         """
         List all the pseudos of the players in the lobby.
@@ -149,95 +141,20 @@ class LobbyManager:
 lm = LobbyManager()
 
 
-def get_character_name_for_pseudo(pseudo: str) -> str:
-    character_index = ServerParam.player_character_indices.get(pseudo)
-    if character_index is None:
-        return pseudo or "A player"
-
-    try:
-        return HUMAN_CHARACTER_NAMES[int(character_index)].capitalize()
-    except (IndexError, TypeError, ValueError):
-        return pseudo or "A player"
-
-
 def send_to_all_except(excluded_clt: socket.socket, event_name: str, *event_args):
     for connected_clt in list(ReverbManager.REVERB_CONNECTION.clients.values()):
         if connected_clt != excluded_clt:
             ReverbManager.REVERB_CONNECTION.send_to(connected_clt, event_name, *event_args)
 
 
-def get_full_reverb_state() -> dict:
-    ros = {}
-    for uid, ro in list(ReverbManager.REVERB_OBJECTS.items()):
-        if ro == "DESTROYED":
-            continue
-        ros[uid] = {
-            "type": ro.type,
-            "belonging_membership": ro.belonging_membership,
-            "init_args": ro.init_args,
-            "sync_vars": ro.get_sync_vars(
-                get_value=True,
-                get_only_if_changed=False,
-                reset_changed_sv=False
-            ),
-        }
-    return ros
-
-
-def send_full_reverb_state_to_all():
-    ros = get_full_reverb_state()
-    if ros:
-        ReverbManager.REVERB_CONNECTION.send_to_all("server_sync", ros)
-
-
-def send_full_reverb_state_to(clt: socket.socket):
-    ros = get_full_reverb_state()
-    if ros:
-        ReverbManager.REVERB_CONNECTION.send_to(clt, "server_sync", ros)
-
-
-def send_player_connected_state(player_uid: str, is_connected: bool, excluded_clt: socket.socket = None):
-    if excluded_clt is None:
-        ReverbManager.REVERB_CONNECTION.send_to_all("update_reverb_object_connected", player_uid, is_connected)
-    else:
-        send_to_all_except(excluded_clt, "update_reverb_object_connected", player_uid, is_connected)
-
-
-def send_player_connected_snapshot(clt: socket.socket):
-    for player_uid in ServerParam.player_object_uids.values():
-        try:
-            player = ReverbManager.get_reverb_object(player_uid)
-        except Exception:
-            continue
-        ReverbManager.REVERB_CONNECTION.send_to(
-            clt,
-            "update_reverb_object_connected",
-            player_uid,
-            getattr(player, "is_connected", True)
-        )
-
-
-def send_player_membership_snapshot(clt: socket.socket):
-    for player_uid in ServerParam.player_object_uids.values():
-        try:
-            player = ReverbManager.get_reverb_object(player_uid)
-        except Exception:
-            continue
-        ReverbManager.REVERB_CONNECTION.send_to(
-            clt,
-            "update_reverb_object_membership",
-            player_uid,
-            player.belonging_membership
-        )
-
-
-def close_game_for_host_disconnect():
+def close_game_for_session_disconnect():
     if ServerParam.is_closing_game:
         return
 
     ServerParam.is_closing_game = True
+    # A confirmed in-game disconnect ends the session for every connected player.
     ReverbManager.REVERB_CONNECTION.send_to_all("server_close_the_game")
-    print_server_game("Host player disconnected! Closing the server!")
+    print_server_game("A player closed the session. Closing the server!")
 
     def wait_for_everyone_to_close():
         timeout_at = time.time() + 5
@@ -249,12 +166,13 @@ def close_game_for_host_disconnect():
 
 
 @server_event_registry.on_event("joining_lobby")
-def on_joining_lobby(clt: socket.socket, reconnect_pseudo: str = ""):
+def on_joining_lobby(clt: socket.socket):
     """
     Recv when a client is connected to the room
     """
     if ServerParam.is_the_game_start:
-        on_reconnect_to_game(clt, reconnect_pseudo)
+        ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "The game already started")
+        ReverbManager.REVERB_CONNECTION.send_to(clt, "disconnect")
         return
 
     if not ServerParam.is_the_game_start:
@@ -262,7 +180,7 @@ def on_joining_lobby(clt: socket.socket, reconnect_pseudo: str = ""):
 
 
 @server_event_registry.on_event("host_joining_lobby")
-def on_host_joining_lobby(clt: socket.socket, reconnect_pseudo: str = "", admin_key: int | str = ""):
+def on_host_joining_lobby(clt: socket.socket, admin_key: int | str = ""):
     """
     Register the launcher-created host client explicitly.
     Normal clients can connect first, but they must never become the host by arrival order.
@@ -273,7 +191,8 @@ def on_host_joining_lobby(clt: socket.socket, reconnect_pseudo: str = "", admin_
         return
 
     if ServerParam.is_the_game_start:
-        on_reconnect_to_game(clt, reconnect_pseudo)
+        ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "The game already started")
+        ReverbManager.REVERB_CONNECTION.send_to(clt, "disconnect")
         return
 
     if ServerParam.host_client is not None and ServerParam.host_client != clt:
@@ -324,74 +243,13 @@ def add_client_to_lobby(clt: socket.socket, is_host: bool):
     ReverbManager.REVERB_CONNECTION.send_to_all("update_player_characters", ServerParam.player_character_indices.copy())
 
 
-def on_reconnect_to_game(clt: socket.socket, reconnect_pseudo: str = ""):
-    # Reconnect uses the pseudo saved by the launcher to map the new socket to the old player slot.
-    pseudo = str(reconnect_pseudo).strip()[:10]
-    host_pseudo = lm.get_pseudo_by_socket(ServerParam.host_client)
-
-    if not pseudo:
-        ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "The game already started")
-        ReverbManager.REVERB_CONNECTION.send_to(clt, "disconnect")
-        return
-
-    if pseudo == host_pseudo:
-        # A host leaving the game ends the session, so the host slot cannot be reclaimed.
-        ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "The host cannot reconnect to a closed host session")
-        ReverbManager.REVERB_CONNECTION.send_to(clt, "disconnect")
-        return
-
-    if pseudo not in ServerParam.player_character_indices:
-        # Only players who were already in the started game are allowed to come back.
-        ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "You cannot join a game already in progress")
-        ReverbManager.REVERB_CONNECTION.send_to(clt, "disconnect")
-        return
-
-    if ServerParam.is_game_initialized and pseudo not in ServerParam.player_object_uids:
-        # After objects are spawned, the server must find the existing character object to reconnect.
-        ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "Your player character was not found")
-        ReverbManager.REVERB_CONNECTION.send_to(clt, "disconnect")
-        return
-
-    current_sock = lm.get_sock(pseudo)
-    connected_sockets = set(ReverbManager.REVERB_CONNECTION.clients.values())
-    if current_sock in connected_sockets and current_sock != clt:
-        # Prevent two live clients from controlling the same saved player slot.
-        ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "This player is already connected")
-        ReverbManager.REVERB_CONNECTION.send_to(clt, "disconnect")
-        return
-
-    lm.replace_player_socket(pseudo, clt)
-    ServerParam.player_memberships[pseudo] = clt.getpeername()[1]
-
-    if pseudo in ServerParam.player_object_uids:
-        # Keep the same player object, but transfer network ownership to the reconnecting client.
-        player_uid = ServerParam.player_object_uids[pseudo]
-        player = ReverbManager.get_reverb_object(player_uid)
-        player.belonging_membership = clt.getpeername()[1]
-        player.is_connected = True
-        ReverbManager.REVERB_CONNECTION.send_to_all(
-            "update_reverb_object_membership",
-            player_uid,
-            player.belonging_membership
-        )
-
-    ReverbManager.REVERB_CONNECTION.send_to(clt, "give_default_pseudo", pseudo)
-    ReverbManager.REVERB_CONNECTION.send_to(clt, "server_start_the_game")
-    character_name = get_character_name_for_pseudo(pseudo)
-    send_to_all_except(clt, "player_reconnected_notice", character_name)
-    if pseudo in ServerParam.player_object_uids:
-        send_player_connected_state(ServerParam.player_object_uids[pseudo], True)
-    # The reconnecting client requests the full snapshot once its game loop sends game_ready.
-    print_server_game(f"Reconnected player {pseudo} on {clt.getpeername()}!")
-
-
 @server_event_registry.on_event("client_connection")
 def on_client_connecting(clt: socket.socket, *args):
     """
     Add the client to the list of players when he connects.
     """
     if ServerParam.is_the_game_start:
-        print_server_game(f"A client connected during the game: {clt.getpeername()}. Waiting for reconnect identity.")
+        print_server_game(f"A client connected during a started game: {clt.getpeername()}.")
 
 
 @server_event_registry.on_event("client_disconnection")
@@ -417,21 +275,8 @@ def on_client_disconnecting(clt: socket.socket, *args):
             ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", lm.list_players_pseudo())
             ReverbManager.REVERB_CONNECTION.send_to_all("update_player_characters", ServerParam.player_character_indices.copy())
     elif ServerParam.is_server_running and ServerParam.is_the_game_start:
-        if clt == ServerParam.host_client:
-            close_game_for_host_disconnect()
-        else:
-            # In-game client disconnects are kept as inactive players so they can reconnect later.
-            pseudo = lm.get_pseudo_by_socket(clt)
-            if pseudo is None:
-                return
-            character_name = get_character_name_for_pseudo(pseudo)
-            if pseudo in ServerParam.player_object_uids:
-                player_uid = ServerParam.player_object_uids[pseudo]
-                player = ReverbManager.get_reverb_object(player_uid)
-                player.is_connected = False
-                send_player_connected_state(player_uid, False, excluded_clt=clt)
-            send_to_all_except(clt, "player_disconnected_notice", character_name)
-            print_server_game(f"Player {pseudo} disconnected during the game. Keeping his character for reconnect.")
+        # Any player leaving during gameplay ends the match for everyone.
+        close_game_for_session_disconnect()
 
 
 @server_event_registry.on_event("change_pseudo")
@@ -577,13 +422,6 @@ def on_game_ready(clt: socket.socket):
     """
     When a player is ready, add him to the list of players ready.
     """
-    if ServerParam.is_game_initialized:
-        # Reconnect path: send state only after the client game renderer is ready to receive it.
-        send_full_reverb_state_to(clt)
-        send_player_membership_snapshot(clt)
-        send_player_connected_snapshot(clt)
-        return
-
     pseudo = lm.get_pseudo_by_socket(clt)
     if pseudo and pseudo not in ServerParam.players_ready_pseudos and ServerParam.is_the_game_start:
         ServerParam.players_ready_pseudos.add(pseudo)
@@ -593,16 +431,13 @@ def on_game_ready(clt: socket.socket):
                           f" {ServerParam.number_client_ready}/{lm.number_player_connected}")
 
 
-@server_event_registry.on_event("host_close_the_game")
-def on_host_close_the_game(clt: socket.socket):
+@server_event_registry.on_event("close_the_game")
+def on_close_the_game(clt: socket.socket):
     """
-    When the host disconnects, close the game.
+    When any player confirms the disconnect prompt, close the game for everyone.
     """
-    if ServerParam.host_client == clt:
-        close_game_for_host_disconnect()
-    else:
-        print_server_game(f"Only the host can close the game! the client {clt.getpeername()} "
-                          f"(Pseudo: {lm.get_pseudo_by_socket(clt)}) tried to close the game!")
+    if ServerParam.is_the_game_start and lm.get_pseudo_by_socket(clt) is not None:
+        close_game_for_session_disconnect()
 
 
 def on_game_start():
@@ -614,8 +449,8 @@ def on_game_start():
     while not lm.number_player_connected == ServerParam.number_client_ready and ServerParam.is_server_running:
         time.sleep(1 / TICK_RATE)
 
-    if not ServerParam.is_server_running:  # Prevent the game from starting if the host disconnects
-        print_server_game("The game was closed by the host during the player game ready waiting phase!")
+    if not ServerParam.is_server_running:  # Prevent the game from starting if the session closes while waiting.
+        print_server_game("The game was closed during the player game ready waiting phase!")
         return
 
     load_room_manager(only_rect=True)  # Only load rect, as this is the server we don't care about images
@@ -676,10 +511,8 @@ def on_game_start():
         ReverbManager.add_new_reverb_object(ghost_to_load)
 
         ReverbManager.add_new_reverb_object(player_to_load)
-        ServerParam.player_object_uids[pseudo] = player_to_load.uid
     print_server_game("Players spawned!")
     print_server_game("Game init!")
-    ServerParam.is_game_initialized = True
 
 
 if __name__ == "__main__":

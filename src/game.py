@@ -15,7 +15,7 @@ from src.entities.vampire import Vampire
 from src.items import ITEM_MANAGER
 from src.entities.player import Player
 from src.game_state import GAME_STATE
-from src.music_and_sound import MusicManager, SoundManager
+from src.music_and_sound import AmbienceManager, MusicManager, SoundManager
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
 from src.ui import UIButton, scale_surface_9_slice, UIText, UISlider
@@ -26,8 +26,6 @@ NOTICE_FONT_PATH = "assets/fonts/KiwiSoda.ttf"
 PLAY_MENU_IMAGE_BTN_STYLE = ("white", (0, 0, 0, 0), "white", (0, 0, 0, 0), "white", (0, 0, 0, 0))
 PLAY_MENU_BACK_BUTTON_SIZE = (250, 100)
 PLAY_MENU_BACK_BUTTON_OFFSET = Vector2(650, 400)
-PENDING_REVERB_MEMBERSHIPS: dict[str, int] = {}
-PENDING_REVERB_CONNECTED_STATES: dict[str, bool] = {}
 
 
 def print_game(msg):
@@ -47,29 +45,7 @@ def clear_local_reverb_objects():
         if ro != "DESTROYED":
             ro.is_alive = False
     ReverbManager.REVERB_OBJECTS.clear()
-    PENDING_REVERB_MEMBERSHIPS.clear()
-    PENDING_REVERB_CONNECTED_STATES.clear()
     GameRenderer.bottom_notices.clear()
-
-
-def apply_pending_reverb_memberships():
-    for uid, belonging_membership in list(PENDING_REVERB_MEMBERSHIPS.items()):
-        try:
-            ro = ReverbManager.get_reverb_object(uid)
-        except Exception:
-            continue
-        ro.belonging_membership = belonging_membership
-        PENDING_REVERB_MEMBERSHIPS.pop(uid, None)
-
-
-def apply_pending_reverb_connected_states():
-    for uid, is_connected in list(PENDING_REVERB_CONNECTED_STATES.items()):
-        try:
-            ro = ReverbManager.get_reverb_object(uid)
-        except Exception:
-            continue
-        ro.is_connected = is_connected
-        PENDING_REVERB_CONNECTED_STATES.pop(uid, None)
 
 
 class Camera:
@@ -111,7 +87,7 @@ class InGamePauseMenu:
     VIEW_PAUSE = "pause"
     VIEW_OPTIONS = "options"
     VIEW_AUDIO = "audio"
-    VIEW_HOST_DISCONNECT_CONFIRMATION = "host_disconnect_confirmation"
+    VIEW_DISCONNECT_CONFIRMATION = "disconnect_confirmation"
 
     def __init__(self, renderer):
         self.renderer = renderer
@@ -197,7 +173,7 @@ class InGamePauseMenu:
         self.pause_title_text = UIText("Pause", FONT_PATH, 50, (center_x, rect.centery - 210),
                                        anchor="center", align="center")
 
-        # Hosts get a confirmation step because leaving the session closes the game for everyone.
+        # Every in-game disconnect closes the shared session, so every player gets the confirmation step.
         confirm_lines = [
             "Exiting the game will end the session for all players.",
             "Are you sure you want to continue ?"
@@ -214,12 +190,11 @@ class InGamePauseMenu:
         self.main_btn_groups.add(
             self._make_text_button((center_x, start_y - 70), pause_button_size, "Back to Game", self.back_to_game),
             self._make_text_button((center_x, start_y + 15), pause_button_size, "Options", self.open_options),
-            # Host disconnection closes the whole session; clients can leave immediately.
             self._make_text_button(
                 (center_x, start_y + 100),
                 pause_button_size,
                 "Disconnect",
-                self.open_host_disconnect_confirmation if ReverbManager.IS_HOST else self.disconnect
+                self.open_disconnect_confirmation
             )
         )
 
@@ -324,19 +299,16 @@ class InGamePauseMenu:
     def disconnect(self):
         # Leaving the pause menu always unpauses locally before the renderer shuts down.
         GAME_STATE.paused = False
-        if ReverbManager.IS_HOST and ReverbManager.REVERB_CONNECTION:
-            # The server decides how to notify other players when the host ends the session.
-            ReverbManager.REVERB_CONNECTION.send("host_close_the_game")
-            GameRenderer.host_closed_session = True
-            GameRenderer.return_to_main_menu = False
-        else:
-            # Non-host players can return to the launcher; their server-side character stays reconnectable.
-            GameRenderer.return_to_main_menu = True
+        if ReverbManager.REVERB_CONNECTION:
+            # Any player can request a full session close; the server notifies every connected client.
+            ReverbManager.REVERB_CONNECTION.send("close_the_game")
+        GameRenderer.session_closed = True
+        GameRenderer.return_to_main_menu = True
         GameRenderer.running = False
 
-    def open_host_disconnect_confirmation(self):
-        # Switch to the host-only confirmation view instead of disconnecting immediately.
-        self.view = self.VIEW_HOST_DISCONNECT_CONFIRMATION
+    def open_disconnect_confirmation(self):
+        # Show the shared confirmation view instead of closing the session immediately.
+        self.view = self.VIEW_DISCONNECT_CONFIRMATION
 
     def cancel_disconnect(self):
         self.view = self.VIEW_PAUSE
@@ -360,6 +332,7 @@ class InGamePauseMenu:
         SETTINGS.set_volume(volume_type, value)
         MusicManager.apply_music_volume()
         SoundManager.apply_sound_effects_volume()
+        AmbienceManager.apply_volume()
 
     def on_screen_size_btn(self):
         self.screen_size_index = (self.screen_size_index + 1) % len(self.screen_sizes)
@@ -400,7 +373,7 @@ class InGamePauseMenu:
             return self.options_btn_groups
         if self.view == self.VIEW_AUDIO:
             return self.audio_btn_groups
-        if self.view == self.VIEW_HOST_DISCONNECT_CONFIRMATION:
+        if self.view == self.VIEW_DISCONNECT_CONFIRMATION:
             return self.confirm_btn_groups
         return self.main_btn_groups
 
@@ -429,8 +402,8 @@ class InGamePauseMenu:
         elif self.view == self.VIEW_AUDIO:
             self.audio_slider_groups.draw(surface)
             self.audio_btn_groups.draw(surface)
-        elif self.view == self.VIEW_HOST_DISCONNECT_CONFIRMATION:
-            self._draw_host_disconnect_confirmation(surface)
+        elif self.view == self.VIEW_DISCONNECT_CONFIRMATION:
+            self._draw_disconnect_confirmation(surface)
             self.confirm_btn_groups.draw(surface)
         else:
             self._draw_pause_title(surface)
@@ -440,7 +413,7 @@ class InGamePauseMenu:
         if self.pause_title_text:
             self.pause_title_text.draw(surface)
 
-    def _draw_host_disconnect_confirmation(self, surface: pygame.Surface):
+    def _draw_disconnect_confirmation(self, surface: pygame.Surface):
         for line_text in self.confirm_text_lines:
             line_text.draw(surface)
 
@@ -515,7 +488,7 @@ class GameRenderer:
     running = True
     return_to_main_menu = False
     main_menu_error = ""
-    host_closed_session = False
+    session_closed = False
     bottom_notices = []
 
     def __init__(self):
@@ -545,6 +518,11 @@ class GameRenderer:
         """
         for events in pygame.event.get():
             if events.type == pygame.QUIT:
+                if ReverbManager.REVERB_CONNECTION:
+                    # Closing the game window during gameplay is treated like Disconnect.
+                    ReverbManager.REVERB_CONNECTION.send("close_the_game")
+                GameRenderer.session_closed = True
+                GameRenderer.return_to_main_menu = True
                 GameRenderer.running = False
             elif events.type == pygame.KEYDOWN and events.key == pygame.K_ESCAPE:
                 if GAME_STATE.paused:
@@ -560,16 +538,16 @@ class GameRenderer:
         This will update the game by calling the update function
             of each sprite in the game.
         """
+        # Gameplay has no background music; ambience events play randomly one at a time.
+        AmbienceManager.update()
         # TilesManager.ALL_SPRITES_GROUP.update()
 
     def draw(self):
         self.screen.fill("black")
-        apply_pending_reverb_memberships()
-        apply_pending_reverb_connected_states()
         local_player: Player = None
         if local_player is None:
             for p in ReverbManager.get_all_ro_by_type(Player):
-                if p.is_owner() and getattr(p, "is_connected", True):
+                if p.is_owner():
                     local_player = p
 
         if local_player:
@@ -585,7 +563,7 @@ class GameRenderer:
 
             # DRAW PLAYER
             for p in ReverbManager.get_all_ro_by_type(Player):
-                if getattr(p, "is_connected", True) and p.current_room_key.value in local_player.visible_room_keys.value:
+                if p.current_room_key.value in local_player.visible_room_keys.value:
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)
 
                     # Draw attack image if it's a vampire attacking
@@ -695,8 +673,8 @@ class GameRenderer:
 @client_event_registry.on_event("server_close_the_game")
 def on_server_close_the_game(clt: socket.socket):
     print_game("Server close the game!")
-    GameRenderer.host_closed_session = True
-    GameRenderer.return_to_main_menu = False
+    GameRenderer.session_closed = True
+    GameRenderer.return_to_main_menu = True
     GameRenderer.main_menu_error = ""
     GameRenderer.running = False
 
@@ -704,46 +682,14 @@ def on_server_close_the_game(clt: socket.socket):
 @client_event_registry.on_event("disconnection")
 def on_disconnection(clt: socket.socket):
     print_game("You are disconnected from the server! Closing the game...")
-    if GameRenderer.host_closed_session:
-        GameRenderer.return_to_main_menu = False
+    if GameRenderer.session_closed:
+        GameRenderer.return_to_main_menu = True
         GameRenderer.main_menu_error = ""
     elif not ReverbManager.IS_HOST and not GameRenderer.return_to_main_menu:
         GameRenderer.return_to_main_menu = True
-        # Return to the launcher silently when the host closes the session.
+        # Return to the launcher silently when the connection drops before a server close packet arrives.
         GameRenderer.main_menu_error = ""
     GameRenderer.running = False
-
-
-@client_event_registry.on_event("update_reverb_object_membership")
-def on_update_reverb_object_membership(clt: socket.socket, uid: str, belonging_membership: int):
-    PENDING_REVERB_MEMBERSHIPS[uid] = belonging_membership
-    try:
-        ro = ReverbManager.get_reverb_object(uid)
-    except Exception:
-        return
-    ro.belonging_membership = belonging_membership
-    PENDING_REVERB_MEMBERSHIPS.pop(uid, None)
-
-
-@client_event_registry.on_event("update_reverb_object_connected")
-def on_update_reverb_object_connected(clt: socket.socket, uid: str, is_connected: bool):
-    PENDING_REVERB_CONNECTED_STATES[uid] = bool(is_connected)
-    try:
-        ro = ReverbManager.get_reverb_object(uid)
-    except Exception:
-        return
-    ro.is_connected = bool(is_connected)
-    PENDING_REVERB_CONNECTED_STATES.pop(uid, None)
-
-
-@client_event_registry.on_event("player_disconnected_notice")
-def on_player_disconnected_notice(clt: socket.socket, character_name: str):
-    GameRenderer.add_bottom_notice(f"{character_name} has disconnected")
-
-
-@client_event_registry.on_event("player_reconnected_notice")
-def on_player_reconnected_notice(clt: socket.socket, character_name: str):
-    GameRenderer.add_bottom_notice(f"{character_name} has reconnected")
 
 
 @client_event_registry.on_event("play_sound_effect")
@@ -778,7 +724,7 @@ def start_game():
     print_game(f"Starting the game...")
     print_game(f"You are a {'Host' if ReverbManager.IS_HOST else 'Client'}")
 
-    # Reconnect can receive packets while the launcher is still open; start from a clean client registry.
+    # Start from a clean client registry so previous local sessions cannot leak old Reverb objects.
     clear_local_reverb_objects()
 
     game = GameRenderer()
@@ -786,15 +732,15 @@ def start_game():
     GameRenderer.running = True
     GameRenderer.return_to_main_menu = False
     GameRenderer.main_menu_error = ""
-    GameRenderer.host_closed_session = False
+    GameRenderer.session_closed = False
     GameRenderer.bottom_notices.clear()
     GAME_STATE.paused = False
     print_game("Game started! Send game-ready event to the server...")
-    # Start the looping in-game music as soon as the player enters the game.
-    MusicManager.start_game_music()
+    AmbienceManager.reset()
 
     game.main()
     game.game_over()
+    AmbienceManager.stop()
 
     if ReverbManager.REVERB_CONNECTION:
         ReverbManager.REVERB_CONNECTION.disconnect()

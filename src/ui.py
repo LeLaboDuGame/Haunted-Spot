@@ -4,6 +4,13 @@ import time
 import pygame
 from pygame import Vector2, SRCALPHA
 
+from src.music_and_sound import SoundManager, UI_BUTTON_SOUND_NAME
+
+
+def play_ui_button_sound():
+    # UI sounds are local feedback, so they play directly on the client that clicked.
+    SoundManager.play_sound_effect(UI_BUTTON_SOUND_NAME)
+
 
 def get_text_from_clipboard() -> str:
     # Read from Pygame first because the game already owns the active window.
@@ -517,6 +524,7 @@ class UIButton(pygame.sprite.Sprite):
             if self.is_mouse_clicked(event):
                 self.was_pressed = True
                 self._render_state(self._bg_click_surface, self.text_click_color)
+                play_ui_button_sound()
             elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.was_pressed:
                 self.was_pressed = False
                 self._render_state(self._bg_hover_surface, self.text_hover_color)

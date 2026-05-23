@@ -516,9 +516,6 @@ class JoinMenu(Menu):
         # Server assigns a default pseudo; this also confirms lobby admission.
         Launcher.print_launcher(f"Default pseudo: {pseudo}")
         self.local_pseudo = pseudo.strip()[:MAX_GAMERTAG_LENGTH]
-        # Store the server-assigned pseudo so this client can request the same player slot on reconnect.
-        SETTINGS.default_pseudo = self.local_pseudo
-        SETTINGS.save_settings()
         if not self.is_lobby_joined and self.local_pseudo.strip() in self.players_pseudos:
             self.is_lobby_joined = True
             self.awaiting_join_response = False
@@ -557,8 +554,7 @@ class JoinMenu(Menu):
         # TCP connection established: request lobby admission explicitly.
         ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
         ReverbManager.REVERB_CONNECTION = self.client
-        # Before the game starts this joins the lobby; after start it is treated as a reconnect request.
-        self.client.send("joining_lobby", SETTINGS.default_pseudo)
+        self.client.send("joining_lobby")
 
     def on_connect_btn(self):
         # Prevent duplicate connect attempts while waiting for server answer.
@@ -1017,8 +1013,6 @@ class HostMenu(Menu):
 
     def on_player_default_pseudo(self, clt: socket.socket, pseudo: str):
         self.local_pseudo = pseudo.strip()[:MAX_GAMERTAG_LENGTH]
-        SETTINGS.default_pseudo = self.local_pseudo
-        SETTINGS.save_settings()
         self._update_title_text()
         self._sync_local_preview_state()
         self._rebuild_character_label_texts()
@@ -1305,7 +1299,7 @@ class HostMenu(Menu):
         ReverbManager.REVERB_SIDE = ReverbSide.CLIENT
         ReverbManager.REVERB_CONNECTION = self.client
         # The host authenticates with the same random key used to start the local server.
-        self.client.send("host_joining_lobby", SETTINGS.default_pseudo, self.host_admin_key)
+        self.client.send("host_joining_lobby", self.host_admin_key)
         self._refresh_start_button_state()
 
     def on_opening(self):
@@ -1767,7 +1761,7 @@ class Launcher:
 
             self.menu_manager = None
             Launcher.print_launcher("Launching the game...")
-            # Stop the looping launcher music before the game starts its own looping playback.
+            # Stop the looping launcher music before gameplay starts.
             MusicManager.stop()
             game_result = start_game()
             main_menu_error = ""
