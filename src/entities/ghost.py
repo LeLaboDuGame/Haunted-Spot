@@ -39,17 +39,6 @@ class Ghost(ReverbObject):
         self.roam_node = SyncVar(None)
         self.is_active = SyncVar(True)
 
-        super().__init__(
-            init_args=[pos],
-            sync_vars={
-                "pos": self.pos,
-                "facing": self.facing,
-                "state": self.state,
-                "roam_node": self.roam_node,
-                "is_active": self.is_active
-            },
-            belonging_membership=belonging_membership
-        )
 
         # =========================
         # MOVEMENT / CHASE STATE
@@ -92,6 +81,18 @@ class Ghost(ReverbObject):
         # =========================
         self.search_timer = Timer()
         self.cone_surface: pygame.Surface = None
+
+        super().__init__(
+            init_args=[pos],
+            sync_vars={
+                "pos": self.pos,
+                "facing": self.facing,
+                "state": self.state,
+                "roam_node": self.roam_node,
+                "is_active": self.is_active
+            },
+            belonging_membership=belonging_membership
+        )
 
     # =========================
     # CLIENT INIT (VISUAL ONLY)
