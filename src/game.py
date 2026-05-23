@@ -12,7 +12,7 @@ from src.entities.player import Player
 from src.entities.vampire import Vampire
 from src.entities.human import Human
 
-from src.utils.HUD import HealthHUD, GhostAlertHUD, DashHUD, GhostVisionHUD
+from src.utils.HUD import HealthHUD, GhostAlertHUD, DashHUD, GhostVisionHUD, PerformanceHUD
 
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
@@ -78,6 +78,7 @@ class GameRenderer:
         self.ghost_alert_hud = GhostAlertHUD()
         self.dash_hud = DashHUD()
         self.ghost_vision_hud = GhostVisionHUD()
+        self.performance_hud = PerformanceHUD()
 
     def events(self):
         """
@@ -155,6 +156,7 @@ class GameRenderer:
 
             self.dash_hud.draw(self.screen, local_player, self.camera)
             self.ghost_vision_hud.draw(self.screen, self.camera)
+            self.performance_hud.draw(self.screen)
 
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")

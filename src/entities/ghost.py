@@ -84,7 +84,6 @@ class Ghost(ReverbObject):
         # on_init_from_client runs and loads the real animation.
         self.image: pygame.Surface = pygame.Surface((GHOST_SIZE, GHOST_SIZE), pygame.SRCALPHA)
 
-        self.rect: pygame.Rect = self.image.get_rect()
         self.rect.x = self.pos.value[0]
         self.rect.y = self.pos.value[1]
 

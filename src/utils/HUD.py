@@ -28,13 +28,14 @@ class GhostAlertHUD:
     def draw(self, screen: pygame.Surface, local_player, camera):
 
         vamp_screen = camera.world_to_screen(*local_player.rect.center)
+        now = time.time()
 
         for human in ReverbManager.get_all_ro_by_type(Human):
 
             if not human.ghost_touched.value:
                 continue
 
-            elapsed = time.time() - human.ghost_touch_time.value
+            elapsed = now - human.ghost_touch_time.value
             t       = max(0.0, 1.0 - elapsed / self.DURATION)
             alpha   = int(self.MAX_ALPHA * t)
 
@@ -65,29 +66,18 @@ class GhostAlertHUD:
         cx = size // 2
         cy = size // 2
 
-        rect = pygame.Rect(
-            cx - self.RADIUS,
-            cy - self.RADIUS,
-            self.RADIUS * 2,
-            self.RADIUS * 2
-        )
-
+        # angle in pygame.draw.arc is in radians.
+        # It draws from start_angle to stop_angle counter-clockwise.
+        # Our 'angle' from atan2(-dy, dx) is standard math angle (0 is right, positive is up).
+        
         for i in range(self.LAYERS):
-
             t = i / self.LAYERS
-
             radius_offset = int(t * 12)
-
             glow_alpha = int(alpha * (1.0 - t) * 0.5)
-
             color = (0, 140, 255, glow_alpha)
 
-            glow_rect = pygame.Rect(
-                rect.x - radius_offset,
-                rect.y - radius_offset,
-                rect.width + radius_offset * 2,
-                rect.height + radius_offset * 2
-            )
+            r = self.RADIUS + radius_offset
+            glow_rect = pygame.Rect(cx - r, cy - r, r * 2, r * 2)
 
             pygame.draw.arc(
                 self._surf,
@@ -112,15 +102,40 @@ class GhostVisionHUD:
 
     def __init__(self):
         self._overlay = None  # reuse one surface
+        self._base_cone_points = self._generate_base_cone()
+
+    def _generate_base_cone(self):
+        """Generate normalized cone points centered at (0,0) with radius 1."""
+        points = [Vector2(0, 0)]
+        steps = 30
+        angle_rad = math.radians(GHOST_VISION_ANGLE)
+        for i in range(steps + 1):
+            t = i / steps
+            angle = -angle_rad / 2 + t * angle_rad
+            # In pygame, 0 is right, positive is clockwise. 
+            # rotate() uses degrees and is counter-clockwise.
+            # We'll work with Vector2.rotate which is handy.
+            v = Vector2(1, 0).rotate(math.degrees(angle))
+            points.append(v)
+        return points
 
     def draw(self, screen: pygame.Surface, camera):
+        if self._overlay is None or self._overlay.get_size() != screen.get_size():
+            self._overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
+        
+        self._overlay.fill((0, 0, 0, 0))
+        active_ghosts = False
 
         for ghost in ReverbManager.get_all_ro_by_type(Ghost):
             if not ghost.is_active.value:
                 continue
-            self._draw_cone(screen, ghost, camera)
+            self._draw_cone(self._overlay, ghost, camera)
+            active_ghosts = True
 
-    def _draw_cone(self, screen: pygame.Surface, ghost, camera):
+        if active_ghosts:
+            screen.blit(self._overlay, (0, 0))
+
+    def _draw_cone(self, surface: pygame.Surface, ghost, camera):
         center = Vector2(ghost.rect.center)
         facing = Vector2(ghost.facing.value)
 
@@ -129,28 +144,22 @@ class GhostVisionHUD:
         else:
             facing.normalize_ip()
 
-        screen_center = camera.world_to_screen(center.x, center.y)
+        # Rotation angle for the vector (1,0) to match ghost's facing
+        base_angle = facing.angle_to(Vector2(1, 0))
 
-        points = [screen_center]
-        steps = 30
-        for i in range(steps + 1):
-            t = i / steps
-            angle = -GHOST_VISION_ANGLE / 2 + t * GHOST_VISION_ANGLE
-            tip = center + facing.rotate(angle) * GHOST_VISION_RADIUS
-            points.append(camera.world_to_screen(tip.x, tip.y))
+        # Project points to world space first, then screen
+        # Or just rotate the normalized points and scale by radius
+        points = []
+        for p in self._base_cone_points:
+            # Rotate by negative base_angle because angle_to is (target - self)
+            world_pt = center + p.rotate(-base_angle) * GHOST_VISION_RADIUS
+            points.append(camera.world_to_screen(world_pt.x, world_pt.y))
 
         layers = [(6, 18), (3, 25), (0, 35)]
 
-        if self._overlay is None or self._overlay.get_size() != screen.get_size():
-            self._overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
-
-        self._overlay.fill((0, 0, 0, 0))  # clear once
-
         for shrink, alpha in layers:
             shrunk = self._shrink_polygon(points, shrink) if shrink > 0 else points
-            pygame.draw.polygon(self._overlay, (255, 255, 255, alpha), shrunk)
-
-        screen.blit(self._overlay, (0, 0))  # blit once
+            pygame.draw.polygon(surface, (255, 255, 255, alpha), shrunk)
 
     @staticmethod
     def _shrink_polygon(points, amount):
@@ -179,8 +188,22 @@ class DashHUD:
     SQUARE_SIZE = 6
     SQUARE_GAP  = 3
 
-    def draw(self, screen: pygame.Surface, player, camera):
+    def __init__(self):
+        self._ready_surf = pygame.Surface((self.SQUARE_SIZE, self.SQUARE_SIZE), pygame.SRCALPHA)
+        self._ready_surf.fill((0, 220, 255, 120))
+        
+        self._glow_surf = pygame.Surface((self.SQUARE_SIZE, self.SQUARE_SIZE), pygame.SRCALPHA)
+        self._glow_surf.fill((0, 220, 255, 50))
 
+        self._bg_surf = pygame.Surface((self.SQUARE_SIZE, self.SQUARE_SIZE), pygame.SRCALPHA)
+        self._bg_surf.fill((40, 60, 80, 80))
+
+        self._fill_surfs = [pygame.Surface((self.SQUARE_SIZE, h), pygame.SRCALPHA) for h in range(self.SQUARE_SIZE + 1)]
+        for h, surf in enumerate(self._fill_surfs):
+            if h > 0:
+                surf.fill((0, 220, 255, 90))
+
+    def draw(self, screen: pygame.Surface, player, camera):
         if player.player_character == "vampire":
             max_charges   = VAMPIRE_DASH_CHARGES
             recharge_time = VAMPIRE_DASH_RECHARGE
@@ -190,45 +213,33 @@ class DashHUD:
 
         # Pulse factor for ready charges
         pulse = 0.5 + 0.5 * math.sin(time.time() * 6)
+        ready_alpha = int(120 + 60 * pulse)
+        glow_alpha = int(50 * pulse)
 
         s = self.SQUARE_SIZE
         g = self.SQUARE_GAP
 
         sx0, sy = camera.world_to_screen(player.rect.x, player.rect.y - 10)
+        
         for i in range(max_charges):
             sx = sx0 + i * (s + g)
 
             if i < player.dash_charges:
                 # Ready — full square with pulsing glow outline
-                alpha = int(120 + 60 * pulse)
+                self._ready_surf.set_alpha(ready_alpha)
+                screen.blit(self._ready_surf, (sx, sy))
 
-                # Full fill
-                surf = pygame.Surface((s, s), pygame.SRCALPHA)
-                surf.fill((0, 220, 255, alpha))
-                screen.blit(surf, (sx, sy))
-
-                # Glow outline
-                glow_a = int(50 * pulse)
-                glow = pygame.Surface((s, s), pygame.SRCALPHA)
-                glow.fill((0, 220, 255, glow_a))
-                screen.blit(glow, (sx, sy), special_flags=pygame.BLEND_RGBA_ADD)
-
+                self._glow_surf.set_alpha(glow_alpha)
+                screen.blit(self._glow_surf, (sx, sy), special_flags=pygame.BLEND_RGBA_ADD)
             else:
                 charge_index = i - player.dash_charges
-
-                # Dark background
-                bg = pygame.Surface((s, s), pygame.SRCALPHA)
-                bg.fill((40, 60, 80, 80))
-                screen.blit(bg, (sx, sy))
+                screen.blit(self._bg_surf, (sx, sy))
 
                 if 0 <= charge_index < len(player._dash_recharge_timers):
-                    # Recharging — fill from bottom up
                     progress = min(1.0, player._dash_recharge_timers[charge_index].get_elapsed_time() / recharge_time)
                     fill_h = int(s * progress)
                     if fill_h > 0:
-                        fill = pygame.Surface((s, fill_h), pygame.SRCALPHA)
-                        fill.fill((0, 220, 255, 90))
-                        screen.blit(fill, (sx, sy + (s - fill_h)))
+                        screen.blit(self._fill_surfs[fill_h], (sx, sy + (s - fill_h)))
 
 
 class HealthHUD:
@@ -248,6 +259,7 @@ class HealthHUD:
     def __init__(self):
         # { human.uid: { "images": {int: Surface}, "pos": (x, y) } }
         self._portraits: dict[str, dict] = {}
+        self._current_humans = []
 
     def _load_portrait(self, human, index: int) -> dict:
         images = {}
@@ -267,28 +279,75 @@ class HealthHUD:
         return {"images": images, "pos": pos}
 
     def update(self):
-        self._humans = ReverbManager.get_all_ro_by_type(Human)
+        self._current_humans = ReverbManager.get_all_ro_by_type(Human)
+        current_uids = {h.uid for h in self._current_humans}
 
-        current_uids = {h.uid for h in self._humans}
+        # Remove portraits for players who left
+        for gone_uid in list(self._portraits.keys()):
+            if gone_uid not in current_uids:
+                del self._portraits[gone_uid]
 
-        for gone_uid in set(self._portraits) - current_uids:
-            del self._portraits[gone_uid]
-
-        for i, human in enumerate(self._humans):
+        for i, human in enumerate(self._current_humans):
             if human.uid not in self._portraits:
                 self._portraits[human.uid] = self._load_portrait(human, i)
             else:
-                # Update position in case order changed (optional, but good for consistency)
+                # Update position only if changed
                 portrait_height = self._portraits[human.uid]["images"][2].get_height()
-                self._portraits[human.uid]["pos"] = (self.BASE_POS[0],
-                                                     self.BASE_POS[1] + i * (portrait_height + self.PADDING))
+                new_pos = (self.BASE_POS[0], self.BASE_POS[1] + i * (portrait_height + self.PADDING))
+                if self._portraits[human.uid]["pos"] != new_pos:
+                    self._portraits[human.uid]["pos"] = new_pos
 
     def draw(self, screen: pygame.Surface):
-        humans = {h.uid: h for h in self._humans}
+        for human in self._current_humans:
+            if human.uid in self._portraits:
+                portrait = self._portraits[human.uid]
+                hp = max(0, min(human.hp.value, 2))
+                screen.blit(portrait["images"][hp], portrait["pos"])
 
-        for uid, portrait in self._portraits.items():
-            if uid not in humans:
-                continue
 
-            hp  = max(0, min(humans[uid].hp.value, 2))
-            screen.blit(portrait["images"][hp], portrait["pos"])
+class PerformanceHUD:
+    """
+    Displays current FPS and a lag warning if it drops significantly.
+    """
+
+    def __init__(self):
+        pygame.font.init()
+        # Using a default system font if specific font is not available
+        self._font = pygame.font.SysFont("Arial", 18, bold=True)
+        self._last_time = time.time()
+        self._fps_buffer = []
+        self._max_buffer = 30  # Smooth FPS over 30 frames
+        self._current_fps = 0
+
+    def draw(self, screen: pygame.Surface):
+        now = time.time()
+        dt = now - self._last_time
+        self._last_time = now
+
+        if dt > 0:
+            self._fps_buffer.append(1.0 / dt)
+            if len(self._fps_buffer) > self._max_buffer:
+                self._fps_buffer.pop(0)
+            self._current_fps = sum(self._fps_buffer) / len(self._fps_buffer)
+
+        fps_text = f"FPS: {int(self._current_fps)}"
+        
+        # Color logic: Green for good, Yellow for ok, Red for lag
+        if self._current_fps >= FPS * 0.9:
+            color = (0, 255, 0)
+            lag_label = ""
+        elif self._current_fps >= FPS * 0.7:
+            color = (255, 255, 0)
+            lag_label = ""
+        else:
+            color = (255, 50, 50)
+            lag_label = " ! LAG !"
+
+        # Render background for readability
+        surf = self._font.render(fps_text + lag_label, True, color)
+        bg_rect = surf.get_rect(topright=(screen.get_width() - 10, 10))
+        
+        # Draw a small shadow/outline for better visibility on any background
+        shadow = self._font.render(fps_text + lag_label, True, (0, 0, 0))
+        screen.blit(shadow, (bg_rect.x + 1, bg_rect.y + 1))
+        screen.blit(surf, bg_rect)
