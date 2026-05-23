@@ -8,8 +8,11 @@ from pyreverb.reverb import ReverbManager, ReverbSide
 from pyreverb.reverb_kernel import client_event_registry
 
 from src.config import *
+from src.entities.ghost import Ghost
 from src.entities.human import Human
+from src.entities.player import Player
 from src.entities.vampire import Vampire
+from src.items import ITEM_MANAGER
 from src.entities.player import Player
 from src.game_state import GAME_STATE
 from src.music_and_sound import MusicManager, SoundManager
@@ -442,6 +445,68 @@ class InGamePauseMenu:
             line_text.draw(surface)
 
 
+class HealthHUD:
+    """
+    Displays all Human players' health portraits stacked in the top-left corner.
+    Visible to every client.
+
+    HP → sprite:
+      2 → fullhp
+      1 → halfhp
+      0 → dead
+    """
+
+    PADDING = 8
+    BASE_POS = (16, 16)
+
+    def __init__(self):
+        # { human.uid: { "images": {int: Surface}, "pos": (x, y) } }
+        self._portraits: dict[str, dict | tuple[int, int]] = {}
+
+    def _load_portrait(self, human, index: int) -> dict:
+        images = {}
+        for hp, state in [(2, "fullhp"), (1, "halfhp"), (0, "dead")]:
+            path = f"assets/textures/ui/health_charac/{human.player_character}-{state}.png"
+            try:
+                images[hp] = pygame.image.load(path).convert_alpha()
+            except FileNotFoundError:
+                print(f"[HealthHUD] Missing sprite: {path}")
+                surf = pygame.Surface((64, 64), pygame.SRCALPHA)
+                surf.fill((255, 0, 255, 180))
+                images[hp] = surf
+
+        portrait_height = images[2].get_height()
+        pos = (self.BASE_POS[0], self.BASE_POS[1] + index * (portrait_height + self.PADDING))
+
+        return {"images": images, "pos": pos}
+
+    def update(self):
+        humans = ReverbManager.get_all_ro_by_type(Human)
+
+        current_uids = {h.uid for h in humans}
+
+        for gone_uid in set(self._portraits) - current_uids:
+            del self._portraits[gone_uid]
+
+        for i, human in enumerate(humans):
+            if human.uid not in self._portraits:
+                self._portraits[human.uid] = self._load_portrait(human, i)
+            else:
+                # Update position in case order changed (optional, but good for consistency)
+                portrait_height = self._portraits[human.uid]["images"][2].get_height()
+                self._portraits[human.uid]["pos"] = (self.BASE_POS[0],
+                                                     self.BASE_POS[1] + i * (portrait_height + self.PADDING))
+
+    def draw(self, screen: pygame.Surface):
+        humans = {h.uid: h for h in ReverbManager.get_all_ro_by_type(Human)}
+
+        for uid, portrait in self._portraits.items():
+            if uid not in humans:
+                continue
+
+            hp = max(0, min(humans[uid].hp.value, 2))
+            screen.blit(portrait["images"][hp], portrait["pos"])
+
 
 class GameRenderer:
     """
@@ -462,6 +527,7 @@ class GameRenderer:
         self.camera = Camera(*SETTINGS.screen_size)
         pygame.display.set_caption(f"Haunted Spot: {'Host' if ReverbManager.IS_HOST else 'Client'}")
         self.clock = pygame.time.Clock()
+        self.health_hud = HealthHUD()
         self.pause_menu = InGamePauseMenu(self)
 
     @classmethod
@@ -514,11 +580,41 @@ class GameRenderer:
                 if visible_room:  # Check if the room is not None
                     room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
                     self.camera.draw(self.screen, room.scaled_surface, *room.position)
-                    from src.items import ITEM_MANAGER
+
                     ITEM_MANAGER.draw_room_items(tuple(visible_room), self.screen, self.camera)
+
+            # DRAW PLAYER
             for p in ReverbManager.get_all_ro_by_type(Player):
                 if getattr(p, "is_connected", True) and p.current_room_key.value in local_player.visible_room_keys.value:
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)
+
+                    # Draw attack image if it's a vampire attacking
+                    if isinstance(p, Vampire) and p.attack_image is not None:
+                        attack_x = p.rect.centerx - p.attack_image.get_width() // 2
+                        attack_y = p.rect.centery - p.attack_image.get_height() // 2
+                        self.camera.draw(self.screen, p.attack_image, attack_x, attack_y)
+
+                if hasattr(p, "debug_draw"):
+                    p.debug_draw(self.screen, self.camera)
+
+            for g in ReverbManager.get_all_ro_by_type(Ghost):
+                if not g.is_active:
+                    continue
+                g.client_update()
+
+                # Draw ghost sprite
+                self.camera.draw(self.screen, g.image, *g.rect.topleft)
+                # Draw the vision of the ghost
+                if g.cone_surface and False:  # TODO: Fix
+                    self.camera.draw(self.screen, g.cone_surface, *g.rect.topleft)
+
+                # Debug overlay (optional)
+                g.debug_draw(self.screen, self.camera)
+
+            if isinstance(local_player, Human):
+                self.health_hud.update()
+                self.health_hud.draw(self.screen)
+
 
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")

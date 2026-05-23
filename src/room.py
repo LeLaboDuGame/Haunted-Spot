@@ -352,14 +352,24 @@ class RoomManager:
             for door in doors:
                 neighbor_key = None
 
-                if door.tile_x <= DOOR_THRESHOLD:
-                    neighbor_key = (rx - 1, ry)
-                elif door.tile_x >= room.grid_width - 1 - DOOR_THRESHOLD:
-                    neighbor_key = (rx + 1, ry)
-                elif door.tile_y <= DOOR_THRESHOLD:
+                dist_left = door.tile_x
+                dist_right = room.grid_width - 1 - door.tile_x
+                dist_top = door.tile_y
+                dist_bottom = room.grid_height - 1 - door.tile_y
+
+                min_dist = min(dist_left, dist_right, dist_top, dist_bottom)
+
+                if min_dist > DOOR_THRESHOLD:
+                    continue
+
+                if min_dist == dist_top:
                     neighbor_key = (rx, ry - 1)
-                elif door.tile_y >= room.grid_height - 1 - DOOR_THRESHOLD:
+                elif min_dist == dist_bottom:
                     neighbor_key = (rx, ry + 1)
+                elif min_dist == dist_left:
+                    neighbor_key = (rx - 1, ry)
+                elif min_dist == dist_right:
+                    neighbor_key = (rx + 1, ry)
 
                 if neighbor_key and neighbor_key in self.rooms:
                     door.link((rx, ry), neighbor_key)

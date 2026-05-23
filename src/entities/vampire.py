@@ -1,148 +1,257 @@
 import pygame
+from pygame import Vector2, Rect
 from pyreverb.reverb import *
 
 from src.config import *
+from src.utils.timer import Timer
 from src.entities.human import Human
 from src.entities.player import Player
 from src.settings import SETTINGS
+from src.utils.animation import Animation
+from src.entities.player import Player
 
 
 @ReverbManager.reverb_object_attribute
 class Vampire(Player):
     """
-    This is the vampire roaaaaaahhhh!
+    Vampire player — can lunge and bite humans.
+    Inherits movement, room management and animation from Player.
     """
 
-    def __init__(self, pos, current_room_key, player_character_indices, belonging_membership: int = None):
-
-        super().__init__(pos, current_room_key, player_character_indices, additional_sync_vars={},
+    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):
+        super().__init__(pos, current_room_key, player_character_indice, character_size=VAMPIRE_SIZE,
                          belonging_membership=belonging_membership)
-        # ---------------------
-        #  SETTINGS
-        # ---------------------
-        self.attacking = False
-        self.attack_timer = 0
 
-        self.attack_cooldown = 0
-        self.attack_delay = VAMPIRE_ATTACK_DELAY
-        self.attack_rect = None
+        # --- Attack ---
+        self.attacking = False
+        self.attack_cooldown_timer = Timer()
+        self.attack_cooldown_timer.reset_time()
+        self.attack_rect: Rect = None
+        self.attack_image: pygame.Surface = None
+
+        # --- Targets ---
         self.humans_list: list[Human] = []
 
+        # --- Input guard (prevents holding attack key) ---
+        self._attack_key_held = False
+
+        # --- Lunge physics ---
+        self.velocity = Vector2(0, 0)
+        self.lunge_speed = 9
+        self.lunge_decay = 0.90  # was 0.85, slower decay = longer lunge
+        self.lunge_min_speed = 0.5
+
+        # --- Attack animation state ---
+        self._lunge_fired = False
+        self._attack_last_frame = -1
+        self._attack_done = False
+        self.attack_anim: Animation = None
+
+        # --- Slow ---
+        self._slow_timer = Timer()
+        self._slow_active = False
+
+    # ------------------------------------------------------------------
+    # INIT
+    # ------------------------------------------------------------------
+
     def on_init_from_server(self):
-        time.sleep(0.2)  # Wait for the player to be created
+        time.sleep(0.2)  # Wait for all ROs to be registered
         self.humans_list = ReverbManager.get_all_ro_by_type(Human)
 
     def on_init_from_client(self):
+        # Register attack key check into the parent's key loop
         self.on_check_key.append(self.check_if_attack_key_pressed)
+
+        # Load bite animation frames
+        attack_path = "assets/textures/characters/vampire/bite/attack"
+        self.attack_anim = Animation(*[f"{attack_path}-{i}.png" for i in range(1, 7)], resize_factor=2)
+
         super().on_init_from_client()
 
+    # ------------------------------------------------------------------
+    # INPUT
+    # ------------------------------------------------------------------
+
     def check_if_attack_key_pressed(self, keys: dict[int, bool] = None):
+        """
+        Trigger attack once per key press (no hold repeat).
+        :param keys: The keys to trigger
+        """
+        if not self.is_owner():
+            return
         if keys[pygame.key.key_code(SETTINGS.key_binds["attack"])]:
-            #self.attack()
-            print("Attack !")
+            if not self._attack_key_held:
+                self._attack_key_held = True
+                self.attack()
+        else:
+            self._attack_key_held = False
+
+    # ------------------------------------------------------------------
+    # SERVER — Slow
+    # ------------------------------------------------------------------
+    def apply_slow(self):
+        self._slow_active = True
+        self._slow_timer.reset_time()
+
+    # ------------------------------------------------------------------
+    # CLIENT — Attack trigger
+    # ------------------------------------------------------------------
 
     def attack(self):
-        """
-        Client-side attack trigger.
-        Starts the attack animation and requests the server
-        to perform the authoritative damage check.
-        """
-        if self.attack_cooldown > 0:
+        """Start an attack: reset state, lock movement, begin animation."""
+        if self.attack_cooldown_timer.get_elapsed_time() < VAMPIRE_ATTACK_DELAY:
             return
 
+        # print("ATTACK TRIGGERED, cooldown will be:", self.attack_delay)
+
+        self.attack_cooldown_timer.reset_time()
+
+        # Reset animation cleanly before replaying
+        self.attack_anim.stop()
+        self.attack_anim.wait_until_stopped()
+        self.attack_anim.frame_index = 0
+        self.attack_anim.is_stopped = True
+        self.attack_anim.is_animating = False
+
+        # Reset attack state
+        self._lunge_fired = False
+        self._attack_done = False
+        self.attack_rect = None
+        self.attack_image = None
         self.attacking = True
-        self.attack_timer = 15  # number of frames the attack stays active
-        self.attack_cooldown = self.attack_delay
 
-        self.attack_rect = self.get_attack_rect()
+    # ------------------------------------------------------------------
+    # CLIENT — Attack update (called every tick while attacking)
+    # ------------------------------------------------------------------
 
+    def update_attack(self):
+        # Apply lunge velocity, decaying each tick
+        if self.velocity.length() > self.lunge_min_speed:
+            self.compute_server(self.on_movement, tuple(self.velocity))
+            self.velocity *= self.lunge_decay
+        else:
+            self.velocity = Vector2(0, 0)
+
+        # Start an animation thread (no-op if already running)
+        if not self.attack_anim.is_animating:
+            self.attack_anim.play()
+
+        frame = self.attack_anim.frame_index
+        total = len(self.attack_anim.frames)
+
+        # Fire lunge burst once at the start
+        if not self._lunge_fired:
+            dx, dy = self._facing_to_vector()
+            self.velocity = Vector2(dx, dy) * self.lunge_speed
+            self._lunge_fired = True
+
+        self.attack_image = self.attack_anim.get_actual_frame()
+
+        # Server-side damage check
+        # print("FPS:", FPS, "frame_rate:", self.attack_anim.frame_rate)
+        # print("calling server_attack, frame:", frame)
         self.compute_server(self.server_attack)
 
+        if self._attack_last_frame == total - 1 and frame == 0:
+            self._attack_done = True
+
+        self._attack_last_frame = frame
+
+        # Clean up when animation is done
+        if self._attack_done:
+            self.attack_anim.stop()
+            self.attacking = False
+            self.attack_rect = None
+            self.attack_image = None
+            self.velocity = Vector2(0, 0)
+            self._lunge_fired = False
+            self._attack_done = False
+
+    # ------------------------------------------------------------------
+    # SERVER — Damage validation
+    # ------------------------------------------------------------------
+
     def server_attack(self):
+        """Check the hitbox against all humans and apply damage on collision."""
+        self.attack_rect = self.get_attack_rect()
+        # print("SERVER ATTACK - humans:", len(self.humans_list))
+        for human in self.humans_list:
+
+            # print("  human rect:", human.rect, "attack rect:", attack_rect, "collide:",
+            #       attack_rect.colliderect(human.rect))
+
+            if self.attack_rect.colliderect(human.rect):
+                human.take_damage(1, attacker=self)
+
+    # ------------------------------------------------------------------
+    # SERVER — Movement override (locks facing while attacking)
+    # ------------------------------------------------------------------
+
+    def on_movement(self, changed_pos: tuple[int, int]):
+        """Lock facing direction while attacking, allow movement only."""
+
+        v = Vector2(*changed_pos)
+
+        if self._slow_active:
+            if self._slow_timer.get_elapsed_time() < VAMPIRE_SLOW_TIME:
+                v *= VAMPIRE_SLOW_MULT
+            else:
+                self._slow_active = False
+
+        if self.attacking or self.is_dashing:
+            self.block_collisions(Vector2(self.pos.value), v)
+            self.update_rect()
+            self.check_current_room()
+            self.check_visible_room()
+        else:
+            from src.entities.player import Player
+            Player.on_movement(self, tuple(v))
+
+    # ------------------------------------------------------------------
+    # SHARED — Helpers
+    # ------------------------------------------------------------------
+
+    def _facing_to_vector(self) -> tuple[int, int]:
+        """Convert facing string to (dx, dy) unit vector."""
+        return {
+            "right": (1, 0),
+            "left": (-1, 0),
+            "front": (0, 1),
+            "back": (0, -1),
+        }.get(self.facing, (0, 1))
+
+    def get_attack_rect(self) -> pygame.Rect:
         """
-        Server-side attack validation.
-        Checks if the attack hitbox overlaps with any player
-        and applies damage if a collision occurs.
+        Compute the attack in center of the vampire.
         """
+        return pygame.Rect(
+            self.rect.centerx - ATTACK_WIDTH // 2,
+            self.rect.centery - ATTACK_HEIGHT // 2,
+            ATTACK_WIDTH,
+            ATTACK_HEIGHT
+        )
 
-        attack_rect = self.get_attack_rect()
+    # ------------------------------------------------------------------
+    # CLIENT — Player update hook (called every tick by parent loop)
+    # ------------------------------------------------------------------
 
-        for player in ReverbManager.get_all_ro_by_type(Player):
+    def update_client(self):
+        # Attack cooldown is now Timer-based, nothing to tick
+        if self.attacking:
+            self.update_attack()
 
-            """
-            FOR DEBUG
-            print("attack:", attack_rect)
-            print("player:", player.rect)
-
-            print("overlap_x:",
-                  min(attack_rect.right, player.rect.right)
-                  - max(attack_rect.left, player.rect.left))
-
-            print("overlap_y:",
-                  min(attack_rect.bottom, player.rect.bottom)
-                  - max(attack_rect.top, player.rect.top))
-
-            """
-
-            if attack_rect.colliderect(player.rect):
-                player.take_damage(1)
-
-    def get_attack_rect(self):
-        """
-        SERVER
-        Compute and returns the attack in the direction facing : 8 different angles
-        ATTACK_WIDTH and ATTACK_HEIGHT in config.py
-        """
-
-        dx, dy = self.facing.value
-
-        cx, cy = self.rect.centerx, self.rect.centery
-
-        # Horizontal position
-        if dx == 1:  # right
-            x = self.rect.right
-        elif dx == -1:  # left
-            x = self.rect.left - ATTACK_WIDTH
-        else:  # center (vertical attack)
-            x = cx - ATTACK_WIDTH // 2
-
-        # Vertical position
-        if dy == 1:  # down
-            y = self.rect.bottom
-        elif dy == -1:  # up
-            y = self.rect.top - ATTACK_HEIGHT
-        else:  # center (horizontal attack)
-            y = cy - ATTACK_HEIGHT // 2
-
-        return pygame.Rect(x, y, ATTACK_WIDTH, ATTACK_HEIGHT)
+    # ------------------------------------------------------------------
+    # CLIENT — Debug rendering
+    # ------------------------------------------------------------------
 
     def debug_draw(self, screen, camera):
-        """
-        CLIENT
-        DEBUG FUNCTION
-        draw the attack hitbox and the vampire hitbox
-        """
+        """Draw the attack hitbox in red for debugging."""
+        super().debug_draw(screen, camera)
+        if self.attacking:
+            attack_rect = self.get_attack_rect()
+            surf = pygame.Surface((attack_rect.width, attack_rect.height), pygame.SRCALPHA)
+            surf.fill((255, 0, 0, 80))
+            screen.blit(surf, camera.world_to_screen(attack_rect.x, attack_rect.y))
 
-        # Vampire body hitbox ( you will not be able to see the vampire if u do this )
-        # camera.draw_rect(screen, (255, 0, 255), self.rect)
-
-        # Attack hitbox if attacking
-        if hasattr(self, "attack_rect"):
-            camera.draw_rect(screen, (255, 0, 0), self.attack_rect)
-
-    def tuple_to_anim(self, facing):
-        """
-        HELPER FUNCTION for update_client
-        CLIENT
-
-        Convert a movement vector into one of the four
-        animation directions (front, back, left, right)
-
-        """
-
-        dx, dy = facing
-
-        if abs(dx) >= abs(dy):
-            return "right" if dx > 0 else "left"
-        else:
-            return "front" if dy > 0 else "back"
+        # Dash charges are now drawn by Player.debug_draw

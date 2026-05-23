@@ -57,20 +57,28 @@ class SideMenu:
 
         self.layer_text = UIText("Actual Layer ID: 0", TEXT_FONT, 20, pos=tools_anchor.go_bottom_reset(30), align="center")
 
-        tiles_anchor = UIAnchor(Vector2(0, self.image.get_size()[1]))
         tile_size = self.fdconfig.size
         max_tile_by_line = self.rect.size[0] // 64
-        print(len(self.fdconfig.tiles), max_tile_by_line, tile_size, self.rect.size)
+        self.tile_area_start_y = int(tools_anchor.actual.y)
+        self.tile_scroll_offset = 0
+        self.tile_buttons = []
+        tiles_x = 0
+        tiles_y = 0
         for i in range(len(self.fdconfig.tiles)):
-            if i % max_tile_by_line == 0:
-                tiles_anchor.go_top_reset(64)
-                print("ok", max_tile_by_line, i, tiles_anchor.actual)
             image: pygame.Surface = self.fdconfig.tiles[i]["image"]
             image = pygame.transform.scale(pygame.transform.scale(image, (tile_size, tile_size)), (64, 64))
-            self.btn_groups.add(UIButton(tiles_anchor.actual, (64, 64), image, anchor="topleft",
-                                         global_pos=rect_pos + tiles_anchor.actual, callback_pressed=self.on_tile_click,
-                                         callback_args=[i]))
-            tiles_anchor.next_right_pos(64)
+            btn = UIButton(
+                Vector2(tiles_x * 64, self.tile_area_start_y + tiles_y * 64),
+                (64, 64), image, anchor="topleft",
+                global_pos=rect_pos + Vector2(tiles_x * 64, self.tile_area_start_y + tiles_y * 64),
+                callback_pressed=self.on_tile_click,
+                callback_args=[i]
+            )
+            self.tile_buttons.append(btn)
+            tiles_x += 1
+            if tiles_x >= max_tile_by_line:
+                tiles_x = 0
+                tiles_y += 1
 
         self.show_grid = True
         self.randomize_rot = False
@@ -103,6 +111,16 @@ class SideMenu:
     def update(self, event):
         self.btn_groups.update(event)
 
+        if event.type == pygame.MOUSEWHEEL:
+            mouse_x, mouse_y = pygame.mouse.get_pos()
+            if mouse_x >= self.starting_pos_x:
+                self.tile_scroll_offset = max(0, self.tile_scroll_offset - event.y * 20)
+
+        for btn in self.tile_buttons:
+            scrolled_y = int(self.tile_area_start_y + (btn.rect.y - self.tile_area_start_y) - self.tile_scroll_offset)
+            btn.collider_rect.y = int(self.rect.y + scrolled_y)
+            btn.update(event)
+
     def draw_side_menu(self):
         self.image.fill("gray13")
         self.title_text.draw(self.image)
@@ -110,7 +128,13 @@ class SideMenu:
         self.btn_groups.draw(self.image)
         self.layer_text.set_text(f"Actual Layer ID: {self.layer_id}")
         self.layer_text.set_color(Foundry.COLOR_ID[self.layer_id])
-        # Blit the menu on the main screen
+
+        # Draw scrollable tile buttons
+        for btn in self.tile_buttons:
+            scrolled_y = int(self.tile_area_start_y + (btn.rect.y - self.tile_area_start_y) - self.tile_scroll_offset)
+            if self.tile_area_start_y <= scrolled_y < self.image.get_height():
+                self.image.blit(btn.image, (btn.rect.x, scrolled_y))
+
         self.screen.blit(self.image, self.rect)
 
 

@@ -11,9 +11,9 @@ from pyreverb.reverb_kernel import server_event_registry, Server
 from src.config import *
 from src.entities.human import Human
 from src.entities.vampire import Vampire
+from src.entities.ghost import Ghost
 from src.room import ROOM_MANAGER, load_room_manager
 
-TICK_RATE = 60
 pyreverb.reverb.PATH_LOG = "./logs/"
 SERVER_SEND_LOCK = threading.RLock()
 
@@ -659,7 +659,7 @@ def on_game_start():
             player_to_load = Vampire(
                 pos=[spawn_x, spawn_y],
                 current_room_key=init_room,
-                player_character_indices=ServerParam.player_character_indices[pseudo],
+                player_character_indice=ServerParam.player_character_indices[pseudo],
                 belonging_membership=belonging_membership
             )
         else:
@@ -667,9 +667,13 @@ def on_game_start():
             player_to_load = Human(
                 pos=[spawn_x, spawn_y],
                 current_room_key=init_room,
-                player_character_indices=ServerParam.player_character_indices[pseudo],
+                player_character_indice=ServerParam.player_character_indices[pseudo],
                 belonging_membership=belonging_membership
             )
+
+        ghost_to_load = Ghost(pos=[spawn_x + 50, spawn_y], belonging_membership= 0)
+        # belonging membership should be server_id
+        ReverbManager.add_new_reverb_object(ghost_to_load)
 
         ReverbManager.add_new_reverb_object(player_to_load)
         ServerParam.player_object_uids[pseudo] = player_to_load.uid
@@ -697,6 +701,7 @@ if __name__ == "__main__":
                 if not _already_called_on_game_start:
                     on_game_start()
                     _already_called_on_game_start = True
+
 
             ReverbManager.server_sync()  # Sync the server with the clients
         serv.stop_server()
