@@ -505,12 +505,12 @@ def on_game_start():
                 player_character_indice=ServerParam.player_character_indices[pseudo],
                 belonging_membership=belonging_membership
             )
-
-        ghost_to_load = Ghost(pos=[spawn_x + 50, spawn_y], belonging_membership= 0)
-        # belonging membership should be server_id
-        ReverbManager.add_new_reverb_object(ghost_to_load)
-
         ReverbManager.add_new_reverb_object(player_to_load)
+
+    ghost_to_load = Ghost(pos=[spawn_x + 50, spawn_y], belonging_membership=0)
+    # belonging membership should be server_id
+    ReverbManager.add_new_reverb_object(ghost_to_load)
+
     print_server_game("Players spawned!")
     print_server_game("Game init!")
 

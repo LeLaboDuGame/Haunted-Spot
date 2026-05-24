@@ -19,8 +19,6 @@ class Vampire(Player):
     """
 
     def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):
-        super().__init__(pos, current_room_key, player_character_indice, character_size=VAMPIRE_SIZE,
-                         belonging_membership=belonging_membership)
 
         # --- Attack ---
         self.attacking = False
@@ -50,6 +48,9 @@ class Vampire(Player):
         # --- Slow ---
         self._slow_timer = Timer()
         self._slow_active = False
+
+        super().__init__(pos, current_room_key, player_character_indice, character_size=VAMPIRE_SIZE,
+                         belonging_membership=belonging_membership)
 
     # ------------------------------------------------------------------
     # INIT
