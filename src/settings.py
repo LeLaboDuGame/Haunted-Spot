@@ -3,6 +3,17 @@ import os
 
 from src.config import SETTINGS_PATH
 
+DEFAULT_KEY_BINDS = {
+    "up": "z",
+    "right": "d",
+    "down": "s",
+    "left": "q",
+    "interact": "e",
+    "attack": "space",
+    "revive": "r",
+    "dash": "left shift",
+}
+
 
 class Settings:
     def __init__(self, settings_path: str):
@@ -26,12 +37,16 @@ class Settings:
             with open(self.settings_path, "w") as f:
                 keys = {"up": "z", "right": "d", "down": "s", "left": "q",
                         "interact": "e", "dash": "left shift", "resurrect": "r"}
+                keys = DEFAULT_KEY_BINDS.copy()
                 json.dump(
                     {"screen_size": (1920, 1080), "fullscreen": False,
                      "key_binds": keys, "default_pseudo": "Player"},
                     f)
                 f.close()
             self.load_settings()  # Reload the settings after creating a new one
+
+            for key_type, default_key in DEFAULT_KEY_BINDS.items():
+                self.key_binds.setdefault(key_type, default_key)
 
     def save_settings(self):
         with open(self.settings_path, "w") as f:
@@ -49,6 +64,9 @@ class Settings:
               f"    Down: {self.key_binds['down']}\n"
               f"    Left: {self.key_binds['left']}\n"
               f"    Interact: {self.key_binds['interact']}\n"
+              f"    Attack: {self.key_binds['attack']}\n"
+              f"    Revive: {self.key_binds['revive']}\n"
+              f"    Dash: {self.key_binds['dash']}\n"
               f"- Default pseudo: {self.default_pseudo}\n")
 
 
