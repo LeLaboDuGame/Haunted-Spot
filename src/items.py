@@ -94,8 +94,15 @@ class HealItem(ItemFunctionality):
         # Guard use as well as pickup in case an old state gives a heal to a vampire.
         if not self.can_be_picked_up_by(player):
             return
+
+        hp = getattr(player, "hp", None)
+        if hp is None:
+            return
+
+        old_hp = hp.value
+        hp.value = min(2, old_hp + self.heal_amount)
         self.play_use_sound(player)
-        print(f"[HealItem] healed for {self.heal_amount} HP!")
+        print(f"[HealItem] healed from {old_hp} to {hp.value} HP!")
 
 
 class TrapItem(ItemFunctionality):
