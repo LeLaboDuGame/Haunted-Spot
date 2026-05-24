@@ -88,7 +88,7 @@ class Human(Player):
             keys = pygame.key.get_pressed()
 
         # this works with key r
-        res_key = keys[pygame.key.key_code(SETTINGS.key_binds["resurrect"])]
+        res_key = keys[pygame.key.key_code(SETTINGS.key_binds["revive"])]
         if res_key:
             if not self._res_key_held:
                 self._res_key_held = True
