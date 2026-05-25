@@ -241,7 +241,6 @@ class Human(Player):
         self.hp.value -= damage
         self._iframe_timer.reset_time()
         self._boost_timer.reset_time()
-        self._slow_timer.reset_time()
 
         if attacker is not None:
             attacker.apply_slow()

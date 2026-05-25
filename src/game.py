@@ -19,7 +19,7 @@ from src.music_and_sound import AmbienceManager, MusicManager, SoundManager
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
 from src.ui import UIButton, scale_surface_9_slice, UIText, UISlider
-from src.utils.HUD import HealthHUD, GhostAlertHUD, DashHUD, GhostVisionHUD
+from src.utils.HUD import HealthHUD, GhostAlertHUD, DashHUD, GhostVisionHUD, BloodEffectHUD, IceEffectHUD
 import src.items
 
 FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
@@ -444,6 +444,9 @@ class GameRenderer:
         self.ghost_alert_hud = GhostAlertHUD()
         self.dash_hud = DashHUD()
         self.ghost_vision_hud = GhostVisionHUD()
+        self.blood_effect_hud = BloodEffectHUD()
+        self.ice_effect_hud = IceEffectHUD()
+
 
     @classmethod
     def add_bottom_notice(cls, message: str, duration_ms: int = 3500):
@@ -518,15 +521,22 @@ class GameRenderer:
                 #    p.debug_draw(self.screen, self.camera)
 
             for g in ReverbManager.get_all_ro_by_type(Ghost):
-                if not g.is_active:
+                if not g.is_active.value:
                     continue
-                g.client_update()
 
+                # ==========================================
+                # ROOM FILTER — only draw if ghost is in
+                # a room visible to the local player
+                # ==========================================
+                if tuple(g.current_room_key.value) not in [tuple(r) for r in local_player.visible_room_keys.value]:
+                    continue
+
+                g.client_update()
                 # Draw ghost sprite
                 self.camera.draw(self.screen, g.image, *g.rect.topleft)
 
                 # Debug overlay (optional)
-                #g.debug_draw(self.screen, self.camera)
+                g.debug_draw(self.screen, self.camera)
 
             # --- Draw the HUD ---
             # Draw the Health HUD for all Humans
@@ -534,12 +544,18 @@ class GameRenderer:
                     self.health_hud.update()
                     self.health_hud.draw(self.screen)
 
+                    self.blood_effect_hud.update(local_player)  # checks for hp loss
+                    self.blood_effect_hud.draw(self.screen)  # draws overlay if active
+
+                    self.ice_effect_hud.update(local_player)
+                    self.ice_effect_hud.draw(self.screen)
+
             # Draw the reveal of the ghost for the Vampire
             if isinstance(local_player, Vampire):
                 self.ghost_alert_hud.draw(self.screen, local_player, self.camera)
 
             self.dash_hud.draw(self.screen, local_player, self.camera)
-            self.ghost_vision_hud.draw(self.screen, self.camera)
+            self.ghost_vision_hud.draw(self.screen, self.camera, local_player)
 
 
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
