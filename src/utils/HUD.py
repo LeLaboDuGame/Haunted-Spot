@@ -119,16 +119,26 @@ class GhostVisionHUD:
             points.append(v)
         return points
 
-    def draw(self, screen: pygame.Surface, camera):
+    def draw(self, screen: pygame.Surface, camera, local_player):
         if self._overlay is None or self._overlay.get_size() != screen.get_size():
             self._overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
-        
+
         self._overlay.fill((0, 0, 0, 0))
         active_ghosts = False
+
+        local_room = tuple(local_player.current_room_key.value)
 
         for ghost in ReverbManager.get_all_ro_by_type(Ghost):
             if not ghost.is_active.value:
                 continue
+
+            # ==========================================
+            # ROOM FILTER — only draw if ghost is in
+            # the same room as the local player
+            # ==========================================
+            if tuple(ghost.current_room_key.value) != local_room:
+                continue
+
             self._draw_cone(self._overlay, ghost, camera)
             active_ghosts = True
 
@@ -351,3 +361,85 @@ class PerformanceHUD:
         shadow = self._font.render(fps_text + lag_label, True, (0, 0, 0))
         screen.blit(shadow, (bg_rect.x + 1, bg_rect.y + 1))
         screen.blit(surf, bg_rect)
+
+class ScreenEffectHUD:
+    """
+    Displays a fullscreen overlay effect that fades out over DURATION seconds.
+    Reusable for any screen effect (blood, ice, etc.).
+
+    Usage:
+        hud = ScreenEffectHUD("assets/textures/ui/screen_effect/blood_effect_screen.png")
+        hud.update_blood(local_player)   # auto-trigger on HP loss
+        hud.update_ice(local_player)     # auto-trigger on ghost touch
+        hud.draw(screen)
+    """
+
+    DURATION = 2.0
+
+    def __init__(self, image_path: str):
+        self._image_path = image_path
+        self._image: pygame.Surface = None
+        self._trigger_time: float = 0.0
+        self._active: bool = False
+
+    def _load(self, screen_size: tuple):
+        if self._image is not None:
+            return
+        try:
+            raw = pygame.image.load(self._image_path).convert_alpha()
+            self._image = pygame.transform.scale(raw, screen_size)
+        except FileNotFoundError:
+            print(f"[ScreenEffectHUD] Missing image: {self._image_path}")
+            self._image = pygame.Surface(screen_size, pygame.SRCALPHA)
+
+    def trigger(self):
+        self._active = True
+        self._trigger_time = time.time()
+
+    def draw(self, screen: pygame.Surface):
+        if not self._active:
+            return
+
+        self._load(screen.get_size())
+
+        elapsed = time.time() - self._trigger_time
+        t = max(0.0, 1.0 - elapsed / self.DURATION)
+
+        if t <= 0:
+            self._active = False
+            return
+
+        self._image.set_alpha(int(255 * t))
+        screen.blit(self._image, (0, 0))
+
+
+class BloodEffectHUD(ScreenEffectHUD):
+    """Triggers on HP loss."""
+
+    IMAGE_PATH = "assets/textures/ui/screen_effect/blood_effect_screen.png"
+
+    def __init__(self):
+        super().__init__(self.IMAGE_PATH)
+        self._last_hp: int = None
+
+    def update(self, local_player):
+        current_hp = local_player.hp.value
+        if self._last_hp is not None and current_hp < self._last_hp:
+            self.trigger()
+        self._last_hp = current_hp
+
+
+class IceEffectHUD(ScreenEffectHUD):
+    """Triggers on ghost touch."""
+
+    IMAGE_PATH = "assets/textures/ui/screen_effect/ice_effect.png"
+
+    def __init__(self):
+        super().__init__(self.IMAGE_PATH)
+        self._last_ghost_touched: bool = False
+
+    def update(self, local_player):
+        current = local_player.ghost_touched.value
+        if current and not self._last_ghost_touched:
+            self.trigger()
+        self._last_ghost_touched = current
