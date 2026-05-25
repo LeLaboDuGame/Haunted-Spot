@@ -559,7 +559,8 @@ class GameRenderer:
             for p in ReverbManager.get_all_ro_by_type(Player):
                 if getattr(p, "is_connected",
                            True) and p.current_room_key.value in local_player.visible_room_keys.value:
-                    self.camera.draw(self.screen, p.image, *p.rect.topleft)
+                    if p.is_visible.value: # Draw the player only if he is visible
+                        self.camera.draw(self.screen, p.image, *p.rect.topleft)
 
                     # Draw attack image if it's a vampire attacking
                     if isinstance(p, Vampire) and p.attack_image is not None:

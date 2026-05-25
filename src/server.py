@@ -14,6 +14,7 @@ from src.entities.human import Human
 from src.entities.vampire import Vampire
 from src.game_manager import GameManager
 from src.items.heal_item import HealItemFunctionality
+from src.items.statics.hide_item import build_hide_item
 from src.room import ROOM_MANAGER, load_room_manager
 
 if TYPE_CHECKING:
@@ -558,6 +559,7 @@ def on_start_game(clt: socket.socket):
         )
         return
 
+
     ServerParam.selected_vampire_pseudo = vampires[0]
     print_server_game(f"Vampire selected: {ServerParam.selected_vampire_pseudo}")
 
@@ -630,6 +632,12 @@ def on_game_start():
         return
 
     load_room_manager(only_rect=True)  # Only load rect, as this is the server we don't care about images
+
+
+    # Spawn a test of static object
+    pos = ROOM_MANAGER.get_random_pos_in_room((0, 0))
+    pillar_ro = build_hide_item("assets/textures/items/pillar.png", pos.x, pos.y, (0, 0))
+    ReverbManager.add_new_reverb_object(pillar_ro)
 
     # Spawn a player for each client
     print_server_game("Spawning players...")

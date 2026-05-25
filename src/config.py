@@ -61,7 +61,10 @@ HUMAN_CHARACTER_NAMES = ["annie", "danzo", "felix", "fiora", "vampire"]
 
 # ----- GAME MANAGER -----
 GAME_LENGHT = 5 * 60
+
+# ---- ITEMS -----
 NUMBER_OF_ITEM = 10
+HIDE_MAX_TIME = 10
 # DROP (not mandatory to be a sum = to 100, ex: two drops of 100% will be weighted evenly)
 HEAL_ITEM_DROP = 25
 DEBUG_ITEM_DROP = 0  # Put that to 0 normally, this is just to debug

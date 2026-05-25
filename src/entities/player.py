@@ -41,6 +41,7 @@ class Player(ReverbObject):
         self.animator = None
         self.facing = "front"
         self.is_moving = False
+        self.allow_movement = True
 
         # Load animations into the animator
         self.image = pygame.Surface(self.character_size)
@@ -54,6 +55,7 @@ class Player(ReverbObject):
         self.held_item_name = SyncVar("")
         self.held_item_image: pygame.Surface | None = None
         self._interact_was_pressed = False  # New boolean only to get OnKeyDown easily for the interaction button
+        self.is_visible = SyncVar(True)
 
         # --- Dash shared state ---
         if self.player_character == "vampire":
@@ -71,6 +73,7 @@ class Player(ReverbObject):
                                     "visible_room_keys": self.visible_room_keys,
                                     "held_item_image_path": self.held_item_image_path,
                                     "held_item_name": self.held_item_name,
+                                    "is_visible": self.is_visible,
                                     **additional_sync_vars},
                          belonging_membership=belonging_membership)
 
@@ -248,6 +251,9 @@ class Player(ReverbObject):
         :param changed_pos: A tuple of the coordinates to add or remove to the player to make it move
                             depending on its input.
         """
+        # Check if movement are allowed
+        if not self.allow_movement:
+            return
 
         self.block_collisions(Vector2(self.pos.value), Vector2(*changed_pos))
         self.update_rect()
