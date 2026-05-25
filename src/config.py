@@ -63,9 +63,10 @@ HUMAN_CHARACTER_NAMES = ["annie", "danzo", "felix", "fiora", "vampire"]
 GAME_LENGHT = 5 * 60
 NUMBER_OF_ITEM = 10
 # DROP (not mandatory to be a sum = to 100, ex: two drops of 100% will be weighted evenly)
-HEAL_ITEM_DROP = 50
-DEBUG_ITEM_DROP = 100 # Put that to 0 normally, this is just to debug
-
+HEAL_ITEM_DROP = 25
+DEBUG_ITEM_DROP = 0  # Put that to 0 normally, this is just to debug
+SALTCELLAR_ITEM_DROP = 75
+GARLIC_NECKLACE_ITEM_DROP = 75
 
 # ---- GAME OVER ----
 SUSPENSE_TIME = 2

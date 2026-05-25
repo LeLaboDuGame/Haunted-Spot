@@ -51,6 +51,7 @@ class Player(ReverbObject):
         self.on_check_key: list[Callable] = [self.movements, self.on_try_interact]  # Client side only !
         self.held_item: "ItemFunctionality" = None  # Setting the held object to None
         self.held_item_image_path = SyncVar("")
+        self.held_item_name = SyncVar("")
         self.held_item_image: pygame.Surface | None = None
         self._interact_was_pressed = False  # New boolean only to get OnKeyDown easily for the interaction button
 
@@ -69,6 +70,7 @@ class Player(ReverbObject):
                          sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
                                     "visible_room_keys": self.visible_room_keys,
                                     "held_item_image_path": self.held_item_image_path,
+                                    "held_item_name": self.held_item_name,
                                     **additional_sync_vars},
                          belonging_membership=belonging_membership)
 
@@ -368,6 +370,8 @@ class Player(ReverbObject):
             if self.held_item.on_use(self):  # Check if the usage of the object is allowed
                 self.held_item = None  # Disappear after usage
                 self.held_item_image_path.value = ""
+                self.held_item_name.value = ""
+
             return
 
         # Interact with or pick up a nearby ROItem

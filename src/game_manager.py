@@ -6,14 +6,17 @@ from typing import TYPE_CHECKING, Callable, Any
 from colorama.ansi import Fore, Back, Style
 from pyreverb.reverb import ReverbManager
 
-from src.config import NUMBER_OF_ITEM, HEAL_ITEM_DROP, GAME_LENGHT, DEBUG_ITEM_DROP
+from src.config import NUMBER_OF_ITEM, HEAL_ITEM_DROP, GAME_LENGHT, DEBUG_ITEM_DROP, SALTCELLAR_ITEM_DROP, \
+    GARLIC_NECKLACE_ITEM_DROP
 from src.entities.ghost import Ghost
+from src.entities.human import Human
 from src.items.debug_item import build_debug_item
+from src.items.garlic_necklace_item import build_garlic_necklace_item
 from src.items.heal_item import build_heal_item
 from src.items.items import ROItem
+from src.items.saltcellar_item import build_saltcellar_item
 from src.room import ROOM_MANAGER
 from src.utils.timer import Timer
-from src.entities.human import Human
 
 if TYPE_CHECKING:
     from src.entities.player import Player
@@ -40,7 +43,9 @@ class GameManager:
         self.timer.reset_time()
         self.is_running = True
         loot_table: dict[Callable[[Any], ROItem], int] = {build_heal_item: HEAL_ITEM_DROP,
-                                                          build_debug_item: DEBUG_ITEM_DROP}
+                                                          build_debug_item: DEBUG_ITEM_DROP,
+                                                          build_saltcellar_item: SALTCELLAR_ITEM_DROP,
+                                                          build_garlic_necklace_item: GARLIC_NECKLACE_ITEM_DROP}
         print_game_manger(f"Spawning items...")
         for i in range(NUMBER_OF_ITEM):
             # Get a random drop weighted
@@ -79,7 +84,6 @@ class GameManager:
                 # send a packet to say that the Vampire win the game!
                 ReverbManager.REVERB_CONNECTION.send_to_all("game_over_result", "vampire")
                 self.stop()
-
 
             time.sleep(1 / 30)
         print_game_manger("GameManager stopped.")

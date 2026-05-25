@@ -16,6 +16,7 @@ from src.entities.player import Player
 from src.entities.vampire import Vampire
 from src.game_state import GAME_STATE
 from src.items.items import ITEM_MANAGER
+from src.items.saltcellar_item import SaltROItem
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
 from src.ui import UIButton, scale_surface_9_slice, UIText
@@ -483,6 +484,17 @@ class GameRenderer:
         self.pause_menu = InGamePauseMenu(self)
         self.item_slot_image: pygame.Surface = pygame.image.load("assets/textures/ui/item_slot.png").convert_alpha()
 
+        self.item_name_text: UIText = UIText(
+            "",
+            NOTICE_FONT_PATH,
+            20,
+            (5, pygame.display.get_surface().get_height() - 60),
+            color="white",
+            align="center",
+            anchor="bottomleft"
+        )
+
+
     @classmethod
     def add_bottom_notice(cls, message: str, duration_ms: int = 3500):
         cls.bottom_notices.append({
@@ -576,6 +588,10 @@ class GameRenderer:
             if local_player.held_item_image:
                 pos = (10, pygame.display.get_surface().get_height() - 50)
                 self.screen.blit(local_player.held_item_image, pos)
+
+                # Draw the item name text
+                self.item_name_text.set_text(local_player.held_item_name.value)
+                self.item_name_text.draw(self.screen)
 
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
@@ -796,7 +812,7 @@ def on_player_reconnected_notice(clt: socket.socket, character_name: str):
 def start_game() -> tuple[str, str]:
     # Check if the game is in a good state to start
     # Check if the client exists
-
+    ReverbManager.add_type_if_dont_exit(SaltROItem)
     if ReverbManager.REVERB_CONNECTION is None:
         print_game("No connection to the server!")
         return "main_menu", "No connection to the server!"

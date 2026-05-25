@@ -1,4 +1,4 @@
-from typing import Callable
+from typing import Callable, TYPE_CHECKING
 
 import pygame
 from pygame import Vector2
@@ -8,6 +8,9 @@ from src.config import *
 from src.entities.player import Player
 from src.settings import SETTINGS
 from src.utils.timer import Timer
+
+if TYPE_CHECKING:
+    from src.entities.vampire import Vampire
 
 
 @ReverbManager.reverb_object_attribute
@@ -35,6 +38,7 @@ class Human(Player):
         self.resurrect_timer = Timer()
         self._res_key_held = False
         self.on_die: list[Callable[[Human], None]] = []
+        self.on_damage: list[Callable[[Human, Human | "Vampire" | None, int], None]] = []
 
         super().__init__(pos, current_room_key, player_character_indice,
                          additional_sync_vars={
@@ -231,10 +235,14 @@ class Human(Player):
         if attacker is not None:
             attacker.apply_slow()
 
+        for f in self.on_damage:
+            f(self, attacker, damage)
+
         if self.hp.value <= 0:
             self._drop_phantom()
             for f in self.on_die:
                 f(self)
+
         print(f"Human {self.player_character} took {damage} damage, hp={self.hp.value}")
 
     # ------------------------------------------------------------------

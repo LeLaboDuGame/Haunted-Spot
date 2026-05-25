@@ -13,7 +13,7 @@ from src.config import *
 from src.entities.human import Human
 from src.entities.vampire import Vampire
 from src.game_manager import GameManager
-from src.items.heal_item import HealItem
+from src.items.heal_item import HealItemFunctionality
 from src.room import ROOM_MANAGER, load_room_manager
 
 if TYPE_CHECKING:

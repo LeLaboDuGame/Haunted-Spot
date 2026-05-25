@@ -5,7 +5,7 @@ from warnings import warn
 
 import pygame
 from colorama import Fore, Back, Style
-from pygame import Rect, Surface
+from pygame import Rect, Surface, Vector2
 from pyreverb.reverb import ReverbObject, ReverbManager, SyncVar
 
 from src.config import TILE_SIZES
@@ -126,12 +126,13 @@ class ROItem(ReverbObject):
         self._load_image()
 
     def on_init_from_server(self):
+        from src.entities.player import Player
 
         while self.is_alive:
-            from src.entities.player import Player
             for player in ReverbManager.get_all_ro_by_type(Player):
-                if player.current_room_key == self.room_key:
-                    if player.rect.collidepoint(self.pos_x, self.pos_y):
+                if player.current_room_key.value == self.room_key:
+                    player_center: Vector2 = Vector2(*player.rect.center)
+                    if player_center.distance_to((self.pos_x, self.pos_y)) <= self.interaction_radius:
                         self.on_collide_with_player(player)
             time.sleep(1 / 15)  # Low check to avoid lag
 
@@ -181,13 +182,11 @@ class ROItem(ReverbObject):
             if self.functionality.on_pickup(player):
                 # Replaces any previously held item
                 player.held_item = self.functionality
+                player.held_item_name.value = self.functionality.item_name
                 player.held_item_image_path.value = self.image_path
 
-                # Clean up before destruction so draw loops never see a zombie entry
-                ITEM_MANAGER._unregister(self)
+                self.destroy()
 
-                # Destroy this RO — PyReverb propagates removal to all clients
-                ReverbManager.remove_reverb_object(self.uid)
 
     def on_interact(self, player) -> None:
         """
@@ -197,3 +196,13 @@ class ROItem(ReverbObject):
         """
         print(f"[ROItem] interacted with non-pickable item at ({self.pos_x}, {self.pos_y})"
               f" — override on_interact() to add logic!")
+
+    def destroy(self):
+        """
+        Destroy this ROItem.
+        """
+        # Clean up before destruction so draw loops never see a zombie entry
+        ITEM_MANAGER._unregister(self)
+
+        # Destroy this RO — PyReverb propagates removal to all clients
+        ReverbManager.remove_reverb_object(self.uid)
