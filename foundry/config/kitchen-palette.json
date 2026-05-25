@@ -1,0 +1,17 @@
+{
+  "size": 32,
+  "dir_path": "../assets/textures/tiles/kitchen",
+  "tiles": [
+    {"file": "F0 copy 3.png", "orient": 0},
+    {"file": "F0 copy 4.png", "orient": 0},
+    {"file": "F0 copy 6.png", "orient": 0},
+    {"file": "F0 copy 7.png", "orient": 0},
+    {"file": "F0 copy 8.png", "orient": 0},
+    {"file": "F0 copy 9.png", "orient": 0},
+    {"file": "F0 copy 10.png", "orient": 0},
+    {"file": "kitchen-wall.png", "orient": 0},
+    {"file": "void.png", "orient": 0}
+
+
+  ]
+}
