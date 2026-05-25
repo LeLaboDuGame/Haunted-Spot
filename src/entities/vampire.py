@@ -8,6 +8,7 @@ from src.entities.player import Player
 from src.settings import SETTINGS
 from src.utils.animation import Animation
 from src.utils.timer import Timer
+from src.music_and_sound import GameplaySoundManager, SoundManager, VAMPIRE_ATTACK_VOICE_SOUND_NAME
 
 
 @ReverbManager.reverb_object_attribute
@@ -18,8 +19,6 @@ class Vampire(Player):
     """
 
     def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):
-        super().__init__(pos, current_room_key, player_character_indice, character_size=VAMPIRE_SIZE,
-                         belonging_membership=belonging_membership)
 
         # --- Attack ---
         self.attacking = False
@@ -49,6 +48,9 @@ class Vampire(Player):
         # --- Slow ---
         self._slow_timer = Timer()
         self._slow_active = False
+
+        super().__init__(pos, current_room_key, player_character_indice, character_size=VAMPIRE_SIZE,
+                         belonging_membership=belonging_membership)
 
     # ------------------------------------------------------------------
     # INIT
@@ -119,6 +121,11 @@ class Vampire(Player):
         self.attack_rect = None
         self.attack_image = None
         self.attacking = True
+        SoundManager.play_sound_effect(VAMPIRE_ATTACK_VOICE_SOUND_NAME)
+        self.compute_server(self._send_attack_voice_to_room)
+
+    def _send_attack_voice_to_room(self):
+        GameplaySoundManager.play_sound_in_room(self, VAMPIRE_ATTACK_VOICE_SOUND_NAME)
 
     # ------------------------------------------------------------------
     # CLIENT — Attack update (called every tick while attacking)

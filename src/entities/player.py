@@ -1,5 +1,7 @@
 from typing import TYPE_CHECKING
 
+import time
+
 import pygame
 from pygame import Vector2
 from pyreverb.reverb import *
@@ -10,6 +12,19 @@ from src.items.items import ITEM_MANAGER
 from src.room import ROOM_MANAGER, DoorCollider
 from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
+from src.items import ITEM_MANAGER
+from src.music_and_sound import (
+    DASH_SOUND_NAME,
+    FOOTSTEP_DELAY_AFTER_SOUND_MS,
+    FOOTSTEP_SOUND_NAME,
+    FootstepManager,
+    GameplaySoundManager,
+    SoundManager,
+)
+
+
+FOOTSTEP_SOUND_LENGTH_SECONDS = 0.36
+FOOTSTEP_REMOTE_INTERVAL_SECONDS = FOOTSTEP_SOUND_LENGTH_SECONDS + FOOTSTEP_DELAY_AFTER_SOUND_MS / 1000
 from src.utils.timer import Timer
 
 if TYPE_CHECKING:
@@ -25,13 +40,15 @@ class Player(ReverbObject):
 
     def __init__(self, pos, current_room_key: type[int, int], player_character_indice: int,
                  character_size: tuple[int, int], belonging_membership: int = None,
-                 additional_sync_vars: dict[str, SyncVar] = {}):
+                 additional_sync_vars: dict[str, SyncVar] = None):
         """
         :param pos: The initial position of the player
         :param current_room_key: The room where the player actually is
         :param player_character_indice: The character of the player
         :param additional_sync_vars: The sync variables of the player in addition to the default ones
         """
+        if additional_sync_vars is None:
+            additional_sync_vars = {}
         self.character_size = character_size
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
@@ -56,6 +73,8 @@ class Player(ReverbObject):
         self.held_item_image: pygame.Surface | None = None
         self._interact_was_pressed = False  # New boolean only to get OnKeyDown easily for the interaction button
         self.is_visible = SyncVar(True)
+        self._next_remote_footstep_at = 0
+
 
         # --- Dash shared state ---
         if self.player_character == "vampire":
@@ -255,11 +274,14 @@ class Player(ReverbObject):
         if not self.allow_movement:
             return
 
+        start_pos = Vector2(self.pos.value)
         self.block_collisions(Vector2(self.pos.value), Vector2(*changed_pos))
         self.update_rect()
 
         self.check_current_room()
         self.check_visible_room()
+        if not self.is_dashing and Vector2(self.pos.value).distance_squared_to(start_pos) > 0:
+            self._send_footstep_sound_to_others()
 
     def _on_check_key(self):
         keys = pygame.key.get_pressed()
@@ -300,6 +322,9 @@ class Player(ReverbObject):
         dx, dy = self._facing_to_vector()
         self.dash_velocity = Vector2(dx, dy) * dash_speed
         self.is_dashing = True
+        # Dash feedback is immediate for the owner, while the server forwards it only to nearby visible players.
+        SoundManager.play_sound_effect(DASH_SOUND_NAME)
+        self.compute_server(self._send_dash_sound_to_others)
 
     def _facing_to_vector(self) -> tuple[int, int]:
         return {
@@ -364,6 +389,9 @@ class Player(ReverbObject):
             if keys[pygame.key.key_code(SETTINGS.key_binds["down"])]:
                 changed_pos.y += PLAYER_SPEED
 
+            # The owner hears their own footsteps immediately; the server sends footsteps to other clients.
+            FootstepManager.update_walking(changed_pos != Vector2(0, 0))
+
             if changed_pos != Vector2(0, 0):  # if movement detected
                 self.compute_server(self.on_movement, tuple(changed_pos))
 
@@ -384,6 +412,19 @@ class Player(ReverbObject):
         nearby_item = ITEM_MANAGER.get_nearby_item(self.rect, room_key)
         if nearby_item is not None:
             nearby_item.on_interacted(self)
+
+    def _send_footstep_sound_to_others(self):
+        # Other nearby/visible clients hear this player's footsteps; the owner already plays them locally.
+        now = time.monotonic()
+        if now < self._next_remote_footstep_at:
+            return
+
+        self._next_remote_footstep_at = now + FOOTSTEP_REMOTE_INTERVAL_SECONDS
+        GameplaySoundManager.play_sound_in_room(self, FOOTSTEP_SOUND_NAME)
+
+    def _send_dash_sound_to_others(self):
+        # Dash is charge-limited, so it only needs the optimized audible-player send path.
+        GameplaySoundManager.play_sound_in_room(self, DASH_SOUND_NAME)
 
     def on_try_interact(self, keys: dict[int, bool]):
         """Check  for interact key pressed"""

@@ -8,6 +8,7 @@ from src.config import *
 from src.utils.timer import Timer
 from src.entities.human import Human
 from src.utils.animation import Animator, Animation
+from src.room import ROOM_MANAGER
 
 
 @ReverbManager.reverb_object_attribute
@@ -37,6 +38,10 @@ class Ghost(ReverbObject):
         self.state = SyncVar("SEARCH")
 
         self.roam_node = SyncVar(None)
+        self.is_active = SyncVar(True)
+
+        # This syncvar will be updated once the ghost is spawned
+        self.current_room_key = SyncVar((0, 0))  # Default value
 
 
 
@@ -51,7 +56,6 @@ class Ghost(ReverbObject):
         # =========================
         # LIFE / RESPAWN SYSTEM
         # =========================
-        self.is_active = True
         self.respawn_timer = Timer()
 
         # =========================
@@ -74,7 +78,6 @@ class Ghost(ReverbObject):
         # on_init_from_client runs and loads the real animation.
         self.image: pygame.Surface = pygame.Surface((GHOST_SIZE, GHOST_SIZE), pygame.SRCALPHA)
 
-        self.rect: pygame.Rect = self.image.get_rect()
         self.rect.x = self.pos.value[0]
         self.rect.y = self.pos.value[1]
 
@@ -90,7 +93,9 @@ class Ghost(ReverbObject):
                 "pos": self.pos,
                 "facing": self.facing,
                 "state": self.state,
-                "roam_node": self.roam_node
+                "roam_node": self.roam_node,
+                "is_active": self.is_active,
+                "current_room_key": self.current_room_key,
             },
             belonging_membership=belonging_membership
         )
@@ -130,6 +135,23 @@ class Ghost(ReverbObject):
         self.draw_filled_arc(self.cone_surface, pygame.Color(255, 0, 0, 200),
                              self.cone_surface.get_rect().bottomright, GHOST_VISION_RADIUS, GHOST_VISION_ANGLE*2)
 
+    def check_current_room(self):
+        current_key = tuple(self.current_room_key.value)
+        current_room = ROOM_MANAGER.rooms.get(current_key)
+
+        # Still in the same room — fast path
+        if current_room and self.rect.colliderect(current_room.room_rect):
+            return
+
+        # Full scan
+        for key, room in ROOM_MANAGER.rooms.items():
+            if self.rect.colliderect(room.room_rect):
+                self.current_room_key.value = key
+                return
+
+    # ===============================
+    # Client Visual ( for vampire )
+    # ===============================
     @staticmethod
     def draw_filled_arc(surface, color, center, radius, angle_deg):
         points = [center]
@@ -146,6 +168,7 @@ class Ghost(ReverbObject):
         pygame.draw.polygon(surface, color, points)
 
     def on_init_from_server(self):
+        self.check_current_room()
         self.update()
 
     # =========================
@@ -162,7 +185,7 @@ class Ghost(ReverbObject):
             # ==========================================
             # 1. INACTIVE — waiting to respawn
             # ==========================================
-            if not self.is_active:
+            if not self.is_active.value:
                 if self.respawn_timer.get_elapsed_time() >= RESPAWN_DELAY:
                     self.respawn()
 
@@ -171,17 +194,20 @@ class Ghost(ReverbObject):
                 # 2. COLLISION CHECK
                 # ==========================================
                 if player and self.rect.colliderect(player.rect):
-                    self.on_touch_player()
+                    self.on_touch_player(player)
 
                 # ==========================================
                 # 3. DETECTION → START / SUSTAIN CHASE
                 # ==========================================
                 if see_player:
                     self.last_player_pos = Vector2(player.rect.center)
+
+                    # Only reset the timer on transition into CHASE,
+                    # so speed accelerates the longer the ghost pursues.
+                    if self.state.value != "CHASE":
+                        self.chase_timer.reset_time()
+
                     self.state.value = "CHASE"
-                    # Reset the chase timer every frame the player is visible,
-                    # so the ghost only starts counting down once sight is lost.
-                    self.chase_timer.reset_time()
 
                 # ==========================================
                 # 4. CHASE MODE
@@ -244,6 +270,7 @@ class Ghost(ReverbObject):
             ghost_pos = target_pos
             self.pos.value = [ghost_pos.x, ghost_pos.y]
             self.rect.center = (int(ghost_pos.x), int(ghost_pos.y))
+            self.check_current_room()
             return
 
         direction.normalize_ip()
@@ -272,9 +299,11 @@ class Ghost(ReverbObject):
         self.facing.value = (new_facing.x, new_facing.y)
         self.rect.center = (int(ghost_pos.x), int(ghost_pos.y))
 
+        self.check_current_room()
+
     def find_visible_player(self) -> "Human | None":
         """
-        Check all players.
+        Check all players / HUMAN.
 
         :return: the first one inside the LOS cone
         """
@@ -286,8 +315,11 @@ class Ghost(ReverbObject):
                 return human
         return None
 
-    def on_touch_player(self):
-        self.is_active = False
+    def on_touch_player(self, player: Human):
+        player._slow_timer.reset_time()
+        player.ghost_touched.value = True
+        player.ghost_touch_time.value = time.time()
+        self.is_active.value = False
         self.respawn_timer.reset_time()
 
     def check_los(self, player):
@@ -353,11 +385,14 @@ class Ghost(ReverbObject):
         """
         Respawn the ghost after the delay at home position
         """
-        self.is_active = True
+        self.is_active.value = True
 
         # reset position
         self.pos.value = [self.home_pos.x, self.home_pos.y]
         self.rect.center = (int(self.home_pos.x), int(self.home_pos.y))
+
+        # reset room
+        self.check_current_room()
 
         # reset state
         self.state.value = "ROAM"
@@ -365,7 +400,9 @@ class Ghost(ReverbObject):
         time.sleep(GHOST_CD_AFTER_RESPAWN)
 
     def client_update(self):
-        if not self.is_active:
+        if not self.is_active.value:
+            # Make the ghost invisible while inactive
+            self.image.set_alpha(0)
             return
 
         if self.animator is None:  # stop update if no animation
@@ -384,9 +421,10 @@ class Ghost(ReverbObject):
             self.animator.play("idle", step=1)
 
         self.image = self.animator.get_current_frame()
+        self.image.set_alpha(255) # make the image visible
 
     def debug_draw(self, screen, camera):
-        if not self.is_active:
+        if not self.is_active.value:
             return
 
         # =========================

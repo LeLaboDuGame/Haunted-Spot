@@ -9,6 +9,15 @@ from pygame import Rect, Surface, Vector2
 from pyreverb.reverb import ReverbObject, ReverbManager, SyncVar
 
 from src.config import TILE_SIZES
+from src.music_and_sound import GameplaySoundManager
+
+
+DEFAULT_PICKUP_SOUND = "objects/Pick-up_object.mp3"
+
+
+def send_sound_effect_to_player(player, sound_name: str | None) -> None:
+    # Sound playback is client-side, so the server sends the effect only to the owner of this player.
+    GameplaySoundManager.play_sound_for_player(player, sound_name)
 from src.items.item_manager import ITEM_MANAGER
 
 
@@ -23,8 +32,15 @@ class ItemFunctionality:
     on_use    : called server-side when the player presses the interact key while this item is in their held_item slot.
     """
 
-    def __init__(self, item_name: str = "item"):
+    def __init__(
+            self,
+            item_name: str = "item",
+            pickup_sound: str | None = DEFAULT_PICKUP_SOUND,
+            use_sound: str | None = None,
+    ):
         self.item_name = item_name
+        self.pickup_sound = pickup_sound
+        self.use_sound = use_sound
 
     def on_pickup(self, player) -> bool:
         """
@@ -46,6 +62,17 @@ class ItemFunctionality:
     def print_item(self, msg):
         print(f"{Back.LIGHTYELLOW_EX + Fore.RED}[{Fore.RESET}ITEM{Fore.RED}]{Style.RESET_ALL} {msg}")
 
+    def play_pickup_sound(self, player) -> None:
+        # This is called only from the pickable item pickup path, not every interact action.
+        send_sound_effect_to_player(player, self.pickup_sound)
+
+    def play_use_sound(self, player) -> None:
+        # Usable items can opt into use sounds without duplicating networking code.
+        send_sound_effect_to_player(player, self.use_sound)
+
+    def can_be_picked_up_by(self, player) -> bool:
+        # Most pickable items can be picked up by every player type.
+        return True
 
 # ROItem - the networked and renderable world item/interactable
 
@@ -184,6 +211,7 @@ class ROItem(ReverbObject):
                 player.held_item = self.functionality
                 player.held_item_name.value = self.functionality.item_name
                 player.held_item_image_path.value = self.image_path
+                self.functionality.play_pickup_sound(player)
 
                 self.destroy()
 

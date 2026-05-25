@@ -4,6 +4,13 @@ import time
 import pygame
 from pygame import Vector2, SRCALPHA
 
+from src.music_and_sound import SoundManager, UI_BUTTON_SOUND_NAME
+
+
+def play_ui_button_sound():
+    # UI sounds are local feedback, so they play directly on the client that clicked.
+    SoundManager.play_sound_effect(UI_BUTTON_SOUND_NAME)
+
 
 def get_text_from_clipboard() -> str:
     # Read from Pygame first because the game already owns the active window.
@@ -517,6 +524,7 @@ class UIButton(pygame.sprite.Sprite):
             if self.is_mouse_clicked(event):
                 self.was_pressed = True
                 self._render_state(self._bg_click_surface, self.text_click_color)
+                play_ui_button_sound()
             elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.was_pressed:
                 self.was_pressed = False
                 self._render_state(self._bg_hover_surface, self.text_hover_color)
@@ -554,6 +562,81 @@ class UIButton(pygame.sprite.Sprite):
         """
         mouse_pos = pygame.mouse.get_pos()
         return self.collider_rect.collidepoint(mouse_pos)
+
+
+class UISlider(pygame.sprite.Sprite):
+    def __init__(self, pos: tuple | Vector2, size: tuple | Vector2, label: str, value: float,
+                 font_path: str, font_size: int, callback_changed=None, callback_args=None,
+                 anchor="center"):
+        """
+        Simple horizontal slider that stores values from 0.0 to 1.0.
+        The slider is drawn above the text so the percentage stays readable.
+        """
+        super().__init__()
+        if callback_args is None:
+            callback_args = []
+
+        self.label = label
+        self.value = max(0.0, min(1.0, value))
+        self.font = pygame.font.Font(font_path, font_size)
+        self.callback_changed = callback_changed
+        self.callback_args = callback_args
+        self.dragging = False
+        self.image = pygame.Surface(size, SRCALPHA)
+        self.rect = self.image.get_rect(**{anchor: pos})
+
+        self.track_rect = pygame.Rect(0, 0, int(self.rect.width * 0.78), 10)
+        self.track_rect.center = (self.rect.width // 2, 22)
+        self.knob_radius = 16
+        self._render()
+
+    def _render(self):
+        # Rebuild the surface whenever the value changes so Sprite groups can draw it directly.
+        self.image.fill((0, 0, 0, 0))
+
+        track_rect = self.track_rect
+        pygame.draw.rect(self.image, (35, 45, 66), track_rect, border_radius=5)
+
+        filled_rect = track_rect.copy()
+        filled_rect.width = int(track_rect.width * self.value)
+        pygame.draw.rect(self.image, (215, 222, 235), filled_rect, border_radius=5)
+
+        knob_x = track_rect.left + int(track_rect.width * self.value)
+        pygame.draw.circle(self.image, (245, 248, 255), (knob_x, track_rect.centery), self.knob_radius)
+        pygame.draw.circle(self.image, (18, 26, 42), (knob_x, track_rect.centery), self.knob_radius, 2)
+
+        percent = int(round(self.value * 100))
+        text_surface = self.font.render(f"{self.label}: {percent}%", True, "white")
+        text_rect = text_surface.get_rect(center=(self.rect.width // 2, 58))
+        self.image.blit(text_surface, text_rect)
+
+    def _set_value_from_mouse(self):
+        # Convert the mouse x-position into a clamped 0.0 to 1.0 slider value.
+        mouse_x = pygame.mouse.get_pos()[0] - self.rect.left
+        relative_x = max(0, min(self.track_rect.width, mouse_x - self.track_rect.left))
+        new_value = relative_x / self.track_rect.width
+        self.set_value(new_value)
+
+    def set_value(self, value: float):
+        # Notify the owning menu only when the slider value actually changes.
+        new_value = max(0.0, min(1.0, value))
+        if abs(new_value - self.value) < 0.001:
+            return
+
+        self.value = new_value
+        self._render()
+        if self.callback_changed:
+            self.callback_changed(self.value, *self.callback_args)
+
+    def update(self, event, *args, **kwargs):
+        # Mouse down starts dragging when it lands anywhere on the slider component.
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and self.rect.collidepoint(event.pos):
+            self.dragging = True
+            self._set_value_from_mouse()
+        elif event.type == pygame.MOUSEMOTION and self.dragging:
+            self._set_value_from_mouse()
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            self.dragging = False
 
 
 class UIInputField(pygame.sprite.Sprite):
