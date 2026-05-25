@@ -16,6 +16,7 @@ from src.music_and_sound import (
     FOOTSTEP_DELAY_AFTER_SOUND_MS,
     FOOTSTEP_SOUND_NAME,
     FootstepManager,
+    GameplaySoundManager,
     SoundManager,
 )
 
@@ -381,54 +382,11 @@ class Player(ReverbObject):
             return
 
         self._next_remote_footstep_at = now + FOOTSTEP_REMOTE_INTERVAL_SECONDS
-        self._send_sound_to_audible_others(FOOTSTEP_SOUND_NAME)
+        GameplaySoundManager.play_sound_in_room(self, FOOTSTEP_SOUND_NAME)
 
     def _send_dash_sound_to_others(self):
         # Dash is charge-limited, so it only needs the optimized audible-player send path.
-        self._send_sound_to_audible_others(DASH_SOUND_NAME)
-
-    def _send_sound_to_everyone(self, sound_name: str):
-        # Global gameplay sounds intentionally reach every connected client.
-        if ReverbManager.REVERB_CONNECTION is None:
-            return
-
-        ReverbManager.REVERB_CONNECTION.send_to_all("play_sound_effect", sound_name)
-
-    def _send_sound_to_audible_others(self, sound_name: str, include_self: bool = False):
-        # Send gameplay sounds only to clients whose player can currently see this player's room.
-        if ReverbManager.REVERB_CONNECTION is None:
-            return
-
-        audible_memberships = self._get_audible_memberships(include_self)
-        if not audible_memberships:
-            return
-
-        for client_socket in list(ReverbManager.REVERB_CONNECTION.clients.values()):
-            try:
-                if client_socket.getpeername()[1] in audible_memberships:
-                    ReverbManager.REVERB_CONNECTION.send_to(client_socket, "play_sound_effect", sound_name)
-            except OSError:
-                continue
-
-    def _get_audible_memberships(self, include_self: bool = False) -> set[int]:
-        # Only notify players who can currently see this room, which avoids global sound spam.
-        own_membership = getattr(self, "belonging_membership", None)
-        own_room = tuple(self.current_room_key.value)
-        audible_memberships = set()
-        if include_self and own_membership is not None:
-            audible_memberships.add(own_membership)
-
-        for player in ReverbManager.get_all_ro_by_type(Player):
-            if player is self:
-                continue
-            if getattr(player, "belonging_membership", None) == own_membership:
-                continue
-            visible_rooms = [tuple(room) for room in player.visible_room_keys.value if room is not None]
-            if own_room in visible_rooms:
-                audible_memberships.add(player.belonging_membership)
-
-        return audible_memberships
-
+        GameplaySoundManager.play_sound_in_room(self, DASH_SOUND_NAME)
 
     def on_try_interact(self, keys: dict[int, bool]):
         """Check  for interact key pressed"""

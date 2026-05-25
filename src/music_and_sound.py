@@ -2,6 +2,7 @@ import os
 import random
 
 import pygame
+from pyreverb.reverb import ReverbManager
 
 from src.settings import SETTINGS
 
@@ -16,12 +17,15 @@ AMBIENCE_MIN_DELAY_MS = 120_000
 AMBIENCE_MAX_DELAY_MS = 300_000
 AMBIENCE_VOLUME_MULTIPLIER = 0.25
 RAIN_SOUND_NAME = "ambience/Rain.mp3"
+RAIN_LOOP_KEY = "gameplay_rain"
 RAIN_VOLUME_MULTIPLIER = 0.06
 FOOTSTEP_SOUND_NAME = "action/walk.mp3"
 FOOTSTEP_DELAY_AFTER_SOUND_MS = 100
 DASH_SOUND_NAME = "action/dash.mp3"
 REVIVE_SOUND_NAME = "action/revive.mp3"
 UI_BUTTON_SOUND_NAME = "action/button_ui.mp3"
+VAMPIRE_ATTACK_VOICE_SOUND_NAME = "voices/vampire_marwan.mp3"
+DANZO_DAMAGE_VOICE_SOUND_NAME = "voices/danzo_julien.mp3"
 
 
 class MusicManager:
@@ -97,6 +101,9 @@ class SoundManager:
     # Cache loaded Sound objects so repeated effects do not reload files every time.
     sounds: dict[str, pygame.mixer.Sound] = {}
     warned_sounds: set[str] = set()
+    loop_channels: dict[str, pygame.mixer.Channel] = {}
+    loop_volume_multipliers: dict[str, float] = {}
+    loop_sound_names: dict[str, str] = {}
 
     @classmethod
     def _ensure_mixer(cls) -> bool:
@@ -142,8 +149,14 @@ class SoundManager:
     @classmethod
     def apply_sound_effects_volume(cls):
         # Keep cached sound effects in sync with the Master and Sound Effects sliders.
-        for sound in cls.sounds.values():
+        looped_sound_names = set(cls.loop_sound_names.values())
+        for sound_name, sound in cls.sounds.items():
+            if sound_name in looped_sound_names:
+                continue
             sound.set_volume(SETTINGS.get_sound_effects_volume())
+        for loop_key, channel in cls.loop_channels.items():
+            multiplier = cls.loop_volume_multipliers.get(loop_key, 1.0)
+            channel.set_volume(SETTINGS.get_sound_effects_volume() * multiplier)
 
     @classmethod
     def play_sound_effect(cls, sound_name: str):
@@ -157,6 +170,177 @@ class SoundManager:
 
         sound.set_volume(SETTINGS.get_sound_effects_volume())
         sound.play()
+
+    @classmethod
+    def play_loop(cls, sound_name: str, loop_key: str | None = None,
+                  volume_multiplier: float = 1.0) -> pygame.mixer.Channel | None:
+        # Start a looped sound effect on its own channel so it can be stopped later.
+        if not cls._ensure_mixer():
+            return None
+
+        loop_key = loop_key or sound_name
+        cls.loop_volume_multipliers[loop_key] = volume_multiplier
+        cls.loop_sound_names[loop_key] = sound_name
+        channel = cls.loop_channels.get(loop_key)
+        if channel is not None and channel.get_busy():
+            channel.set_volume(SETTINGS.get_sound_effects_volume() * volume_multiplier)
+            return channel
+
+        sound = cls._load_sound(sound_name)
+        if sound is None:
+            return None
+
+        sound.set_volume(1.0)
+        channel = pygame.mixer.find_channel()
+        if channel is None:
+            cls._warn_once("no_free_channel", f"No free mixer channel for looped sound: {sound_name}")
+            return None
+
+        channel.set_volume(SETTINGS.get_sound_effects_volume() * volume_multiplier)
+        channel.play(sound, loops=-1)
+        cls.loop_channels[loop_key] = channel
+        return channel
+
+    @classmethod
+    def stop_loop(cls, loop_key: str):
+        channel = cls.loop_channels.pop(loop_key, None)
+        cls.loop_volume_multipliers.pop(loop_key, None)
+        cls.loop_sound_names.pop(loop_key, None)
+        if channel is not None:
+            channel.stop()
+
+    @classmethod
+    def stop_all_loops(cls):
+        for channel in cls.loop_channels.values():
+            channel.stop()
+        cls.loop_channels.clear()
+        cls.loop_volume_multipliers.clear()
+        cls.loop_sound_names.clear()
+
+
+class GameplaySoundManager:
+    @staticmethod
+    def play_sound_globally(sound_name: str | None):
+        # Server-side helper: every connected client receives this gameplay sound.
+        if sound_name is None or ReverbManager.REVERB_CONNECTION is None:
+            return
+
+        ReverbManager.REVERB_CONNECTION.send_to_all("play_sound_effect", sound_name)
+
+    @staticmethod
+    def play_loop_globally(sound_name: str | None, loop_key: str | None = None, volume_multiplier: float = 1.0):
+        if sound_name is None or ReverbManager.REVERB_CONNECTION is None:
+            return
+
+        ReverbManager.REVERB_CONNECTION.send_to_all(
+            "play_sound_loop",
+            sound_name,
+            loop_key or sound_name,
+            volume_multiplier
+        )
+
+    @staticmethod
+    def stop_loop_globally(loop_key: str):
+        if ReverbManager.REVERB_CONNECTION is None:
+            return
+
+        ReverbManager.REVERB_CONNECTION.send_to_all("stop_sound_loop", loop_key)
+
+    @staticmethod
+    def play_sound_for_player(player, sound_name: str | None):
+        # Server-side helper: only the owning client of this player receives this sound.
+        if sound_name is None or ReverbManager.REVERB_CONNECTION is None:
+            return
+
+        player_membership = getattr(player, "belonging_membership", None)
+        for client_socket in list(ReverbManager.REVERB_CONNECTION.clients.values()):
+            try:
+                if client_socket.getpeername()[1] == player_membership:
+                    ReverbManager.REVERB_CONNECTION.send_to(client_socket, "play_sound_effect", sound_name)
+                    return
+            except OSError:
+                continue
+
+    @staticmethod
+    def play_sound_in_room(source_player, sound_name: str | None, include_self: bool = False):
+        # Server-side helper: clients hear the sound only if they can currently see the source room.
+        if sound_name is None or ReverbManager.REVERB_CONNECTION is None:
+            return
+
+        audible_memberships = GameplaySoundManager._get_audible_memberships(source_player, include_self)
+        if not audible_memberships:
+            return
+
+        for client_socket in list(ReverbManager.REVERB_CONNECTION.clients.values()):
+            try:
+                if client_socket.getpeername()[1] in audible_memberships:
+                    ReverbManager.REVERB_CONNECTION.send_to(client_socket, "play_sound_effect", sound_name)
+            except OSError:
+                continue
+
+    @staticmethod
+    def play_loop_in_room(source_player, sound_name: str | None, loop_key: str | None = None,
+                          volume_multiplier: float = 1.0, include_self: bool = False):
+        if sound_name is None:
+            return
+
+        GameplaySoundManager._send_to_audible_memberships(
+            source_player,
+            "play_sound_loop",
+            [sound_name, loop_key or sound_name, volume_multiplier],
+            include_self
+        )
+
+    @staticmethod
+    def stop_loop_in_room(source_player, loop_key: str, include_self: bool = False):
+        GameplaySoundManager._send_to_audible_memberships(
+            source_player,
+            "stop_sound_loop",
+            [loop_key],
+            include_self
+        )
+
+    @staticmethod
+    def _send_to_audible_memberships(source_player, event_name: str, event_args: list, include_self: bool = False):
+        if ReverbManager.REVERB_CONNECTION is None:
+            return
+
+        audible_memberships = GameplaySoundManager._get_audible_memberships(source_player, include_self)
+        if not audible_memberships:
+            return
+
+        for client_socket in list(ReverbManager.REVERB_CONNECTION.clients.values()):
+            try:
+                if client_socket.getpeername()[1] in audible_memberships:
+                    ReverbManager.REVERB_CONNECTION.send_to(client_socket, event_name, *event_args)
+            except OSError:
+                continue
+
+    @staticmethod
+    def _get_audible_memberships(source_player, include_self: bool = False) -> set[int]:
+        own_membership = getattr(source_player, "belonging_membership", None)
+        current_room_key = getattr(source_player, "current_room_key", None)
+        if current_room_key is None:
+            return set()
+
+        own_room = tuple(current_room_key.value)
+        audible_memberships = set()
+        if include_self and own_membership is not None:
+            audible_memberships.add(own_membership)
+
+        for player in ReverbManager.REVERB_OBJECTS.values():
+            if player == "DESTROYED" or player is source_player:
+                continue
+            if getattr(player, "belonging_membership", None) == own_membership:
+                continue
+            visible_room_keys = getattr(player, "visible_room_keys", None)
+            if visible_room_keys is None:
+                continue
+            visible_rooms = [tuple(room) for room in visible_room_keys.value if room is not None]
+            if own_room in visible_rooms:
+                audible_memberships.add(player.belonging_membership)
+
+        return audible_memberships
 
 
 class AmbienceManager:
@@ -180,38 +364,21 @@ class AmbienceManager:
             cls.channel.stop()
         if cls.rain_channel is not None:
             cls.rain_channel.stop()
+        SoundManager.stop_loop(RAIN_LOOP_KEY)
         cls.next_play_at = 0
         cls.last_sound_name = None
         cls.rain_channel = None
 
     @classmethod
     def apply_volume(cls):
-        # Keep rain at a fixed low channel volume; do not multiply it twice through the Sound object.
+        # Keep rain at a fixed low channel volume relative to the sound-effects slider.
         if cls.rain_channel is not None:
-            rain_sound = SoundManager.sounds.get(RAIN_SOUND_NAME)
-            if rain_sound is not None:
-                rain_sound.set_volume(1.0)
-            cls.rain_channel.set_volume(RAIN_VOLUME_MULTIPLIER)
+            cls.rain_channel.set_volume(SETTINGS.get_sound_effects_volume() * RAIN_VOLUME_MULTIPLIER)
 
     @classmethod
     def start_rain(cls):
         # Rain is a continuous low-volume ambience bed during gameplay only.
-        if not SoundManager._ensure_mixer():
-            return
-
-        if cls.rain_channel is not None and cls.rain_channel.get_busy():
-            cls.apply_volume()
-            return
-
-        rain_sound = SoundManager._load_sound(RAIN_SOUND_NAME)
-        if rain_sound is None:
-            return
-
-        rain_sound.set_volume(1.0)
-        cls.rain_channel = pygame.mixer.find_channel()
-        if cls.rain_channel is not None:
-            cls.rain_channel.set_volume(RAIN_VOLUME_MULTIPLIER)
-            cls.rain_channel.play(rain_sound, loops=-1)
+        cls.rain_channel = SoundManager.play_loop(RAIN_SOUND_NAME, RAIN_LOOP_KEY, RAIN_VOLUME_MULTIPLIER)
 
     @classmethod
     def _load_sound_names(cls) -> list[str]:

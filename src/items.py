@@ -5,6 +5,7 @@ from pygame import Rect, Surface, Vector2
 from pyreverb.reverb import ReverbObject, ReverbManager, SyncVar
 
 from src.config import TILE_SIZES
+from src.music_and_sound import GameplaySoundManager
 
 
 DEFAULT_PICKUP_SOUND = "objects/Pick-up_object.mp3"
@@ -12,17 +13,7 @@ DEFAULT_PICKUP_SOUND = "objects/Pick-up_object.mp3"
 
 def send_sound_effect_to_player(player, sound_name: str | None) -> None:
     # Sound playback is client-side, so the server sends the effect only to the owner of this player.
-    if sound_name is None or ReverbManager.REVERB_CONNECTION is None:
-        return
-
-    player_membership = getattr(player, "belonging_membership", None)
-    for client_socket in list(ReverbManager.REVERB_CONNECTION.clients.values()):
-        try:
-            if client_socket.getpeername()[1] == player_membership:
-                ReverbManager.REVERB_CONNECTION.send_to(client_socket, "play_sound_effect", sound_name)
-                return
-        except OSError:
-            continue
+    GameplaySoundManager.play_sound_for_player(player, sound_name)
 
 
 # ItemFunctionality

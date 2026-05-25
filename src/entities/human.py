@@ -7,7 +7,7 @@ from src.config import *
 from src.utils.timer import Timer
 from src.entities.player import Player
 from src.settings import SETTINGS
-from src.music_and_sound import REVIVE_SOUND_NAME
+from src.music_and_sound import DANZO_DAMAGE_VOICE_SOUND_NAME, GameplaySoundManager, REVIVE_SOUND_NAME
 
 
 @ReverbManager.reverb_object_attribute
@@ -202,7 +202,7 @@ class Human(Player):
             self.resurrect_timer.reset_time()
             self._resurrect_target_id = nearby_phantom.uid
             # Revive is important enough that every player hears it, including the vampire.
-            self._send_sound_to_everyone(REVIVE_SOUND_NAME)
+            GameplaySoundManager.play_sound_globally(REVIVE_SOUND_NAME)
         else:
             print("No phantom nearby to resurrect")
 
@@ -234,6 +234,9 @@ class Human(Player):
         # INTERRUPT RES IF ATTACKED
         if self.is_resurrecting.value:
             self.is_resurrecting.value = False
+
+        if self.player_character == "danzo":
+            GameplaySoundManager.play_sound_in_room(self, DANZO_DAMAGE_VOICE_SOUND_NAME, include_self=True)
 
         if self.hp.value - damage <= 0:
             self._drop_phantom()
