@@ -35,8 +35,6 @@ class Settings:
         else:
             print("Settings file not found.\nCreating a new one...")
             with open(self.settings_path, "w") as f:
-                keys = {"up": "z", "right": "d", "down": "s", "left": "q",
-                        "interact": "e", "dash": "left shift", "resurrect": "r"}
                 keys = DEFAULT_KEY_BINDS.copy()
                 json.dump(
                     {"screen_size": (1920, 1080), "fullscreen": False,

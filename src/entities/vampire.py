@@ -3,12 +3,11 @@ from pygame import Vector2, Rect
 from pyreverb.reverb import *
 
 from src.config import *
-from src.utils.timer import Timer
 from src.entities.human import Human
 from src.entities.player import Player
 from src.settings import SETTINGS
 from src.utils.animation import Animation
-from src.entities.player import Player
+from src.utils.timer import Timer
 
 
 @ReverbManager.reverb_object_attribute

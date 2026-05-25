@@ -18,16 +18,14 @@ GHOST_SPEEDS = {
     "CHASE_MAX": 4,
 }
 
-CHASE_DURATION   = 5.0   # ghost stays in chase mode after losing sight
-SEARCH_DURATION  = 30.0  # ghost searches before returning to calm roam
-RESPAWN_DELAY    = 5.0   # ghost dispawn after touching a player
-
+CHASE_DURATION = 5.0  # ghost stays in chase mode after losing sight
+SEARCH_DURATION = 30.0  # ghost searches before returning to calm roam
+RESPAWN_DELAY = 5.0  # ghost dispawn after touching a player
 
 GHOST_VISION_RADIUS = 200  # how far the ghost can see
 GHOST_VISION_ANGLE = 60  # angle in degree the ghost can see
 GHOST_ROAM_RADIUS = 120  # Area around home for idle roaming
 GHOST_SEARCH_RADIUS = 100
-
 
 # ----- HUMAN SETTINGS -----
 HUMAN_SIZE = (26, 41)
@@ -60,3 +58,15 @@ VAMPIRE_DASH_RECHARGE = 6
 
 SETTINGS_PATH = "assets/setting/settings.json"
 HUMAN_CHARACTER_NAMES = ["annie", "danzo", "felix", "fiora", "vampire"]
+
+# ----- GAME MANAGER -----
+GAME_LENGHT = 5 * 60
+NUMBER_OF_ITEM = 10
+# DROP (not mandatory to be a sum = to 100, ex: two drops of 100% will be weighted evenly)
+HEAL_ITEM_DROP = 50
+DEBUG_ITEM_DROP = 100 # Put that to 0 normally, this is just to debug
+
+
+# ---- GAME OVER ----
+SUSPENSE_TIME = 2
+SHOW_WINNER_DURING = 5

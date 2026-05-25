@@ -1,9 +1,11 @@
 import os
+import random
 import socket
+import time
 
 import pygame
-from pygame import Vector2
 from colorama.ansi import Fore, Back, Style
+from pygame import Vector2
 from pyreverb.reverb import ReverbManager, ReverbSide
 from pyreverb.reverb_kernel import client_event_registry
 
@@ -12,13 +14,11 @@ from src.entities.ghost import Ghost
 from src.entities.human import Human
 from src.entities.player import Player
 from src.entities.vampire import Vampire
-from src.items import ITEM_MANAGER
-from src.entities.player import Player
 from src.game_state import GAME_STATE
+from src.items.items import ITEM_MANAGER
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
 from src.ui import UIButton, scale_surface_9_slice, UIText
-import src.items
 
 FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
 NOTICE_FONT_PATH = "assets/fonts/KiwiSoda.ttf"
@@ -27,6 +27,8 @@ PLAY_MENU_BACK_BUTTON_SIZE = (250, 100)
 PLAY_MENU_BACK_BUTTON_OFFSET = Vector2(650, 400)
 PENDING_REVERB_MEMBERSHIPS: dict[str, int] = {}
 PENDING_REVERB_CONNECTED_STATES: dict[str, bool] = {}
+
+game_over_result = "None"
 
 
 def print_game(msg):
@@ -115,7 +117,8 @@ class InGamePauseMenu:
         self.renderer = renderer
         self.options_ui_font_size = 44
         self.blank_button_image = pygame.image.load("assets/textures/play_menu_buttons/blank.bt.png").convert_alpha()
-        self.back_button_source_image = pygame.image.load("assets/textures/play_menu_buttons/back_bt.png").convert_alpha()
+        self.back_button_source_image = pygame.image.load(
+            "assets/textures/play_menu_buttons/back_bt.png").convert_alpha()
         self.view = self.VIEW_PAUSE
         self.lesson_for_key = False
         self.key_type_to_set = ""
@@ -478,6 +481,7 @@ class GameRenderer:
         self.clock = pygame.time.Clock()
         self.health_hud = HealthHUD()
         self.pause_menu = InGamePauseMenu(self)
+        self.item_slot_image: pygame.Surface = pygame.image.load("assets/textures/ui/item_slot.png").convert_alpha()
 
     @classmethod
     def add_bottom_notice(cls, message: str, duration_ms: int = 3500):
@@ -534,7 +538,8 @@ class GameRenderer:
 
             # DRAW PLAYER
             for p in ReverbManager.get_all_ro_by_type(Player):
-                if getattr(p, "is_connected", True) and p.current_room_key.value in local_player.visible_room_keys.value:
+                if getattr(p, "is_connected",
+                           True) and p.current_room_key.value in local_player.visible_room_keys.value:
                     self.camera.draw(self.screen, p.image, *p.rect.topleft)
 
                     # Draw attack image if it's a vampire attacking
@@ -564,6 +569,13 @@ class GameRenderer:
                 self.health_hud.update()
                 self.health_hud.draw(self.screen)
 
+            pos = (0, pygame.display.get_surface().get_height() - 60)
+            self.screen.blit(self.item_slot_image, pos)
+
+            # Draw the item held by the local_player if one is held
+            if local_player.held_item_image:
+                pos = (10, pygame.display.get_surface().get_height() - 50)
+                self.screen.blit(local_player.held_item_image, pos)
 
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
@@ -625,12 +637,92 @@ class GameRenderer:
             # print(f"Blit/sec: {self.camera.get_mean_blit_count()}") # Debug blit/sec
         self.running = False
 
-    def game_over(self):
+    def game_over(self, who_win: str):
         """
         This will make a player leave the game after losing
             and will show a game over the screen
         """
-        print_game("You are dead.")
+
+        self.screen.fill("black")
+        text = UIText(
+            "The winner is: ",
+            NOTICE_FONT_PATH,
+            40,
+            self.screen.get_rect().center - Vector2(0, 100),
+            color=(220, 230, 245),
+            align="center",
+            anchor="center"
+        )
+
+        text_winner = UIText(
+            who_win,
+            NOTICE_FONT_PATH,
+            50,
+            self.screen.get_rect().center + Vector2(0, 100),
+            color=(220, 230, 245),
+            align="center",
+            anchor="center"
+        )
+        text.draw(self.screen)
+        pygame.display.flip()
+        time.sleep(SUSPENSE_TIME)  # sleep to add suspense
+
+        vampire_victory_quotes = [
+            "The night belongs to him.",
+            "No soul escaped.",
+            "Darkness always wins.",
+            "He drank their hope.",
+            "The hunt never ends.",
+            "Fear fed the beast.",
+            "None survived the night.",
+            "Blood was the answer.",
+            "Shadows claimed them all.",
+            "He always finds you.",
+            "The monster still breathes.",
+            "Silence after the screams.",
+            "The night consumed them.",
+            "Their fate was sealed.",
+            "No light remained.",
+            "Marwan kill everyone.",
+            "Marwan is the scariest person on this planet."
+            "Marwan code very fast"
+        ]
+
+        human_victory_quotes = [
+            "Together they survived.",
+            "Dawn broke the curse.",
+            "Hope kept them alive.",
+            "They escaped the darkness.",
+            "United against fear.",
+            "The nightmare is over.",
+            "Light defeated the night.",
+            "They endured the horror.",
+            "Courage saved them.",
+            "No one was left behind.",
+            "They outlasted the beast.",
+            "The dawn set them free.",
+            "Fear could not divide them.",
+            "They survived the hunt.",
+            "Humanity still stands.",
+            "Nameless Squad win over Marwan!"
+        ]
+
+        match who_win:
+            case "vampire":
+                random_vampire_quote = random.choice(vampire_victory_quotes)
+                text_winner.set_text_and_color(f"Vampire\n{random_vampire_quote}", "red")
+            case "human":
+                random_human_quote = random.choice(human_victory_quotes)
+                text_winner.set_text_and_color(f"Human\n{random_human_quote}", "cyan")
+
+            case _:
+                text_winner.set_text_and_color(f"Noooo... Nobody win...\n"
+                                               f"The server is shy, he dont want to communicate the winner...",
+                                               "purple")
+
+        text_winner.draw(self.screen)
+        pygame.display.flip()
+        time.sleep(SHOW_WINNER_DURING)
 
     def intro_screen(self):
         """
@@ -639,6 +731,12 @@ class GameRenderer:
         """
         print_game("\n\n"
                    "##### Nameless Squad present #####\n\n")
+
+
+@client_event_registry.on_event("game_over_result")
+def on_game_over_result(clt: socket.socket, result: str):
+    global game_over_result
+    game_over_result = result
 
 
 @client_event_registry.on_event("server_close_the_game")
@@ -695,18 +793,19 @@ def on_player_reconnected_notice(clt: socket.socket, character_name: str):
     GameRenderer.add_bottom_notice(f"{character_name} has reconnected")
 
 
-def start_game():
+def start_game() -> tuple[str, str]:
     # Check if the game is in a good state to start
     # Check if the client exists
+
     if ReverbManager.REVERB_CONNECTION is None:
         print_game("No connection to the server!")
-        return
+        return "main_menu", "No connection to the server!"
 
     # Check if the client is connected
     if not ReverbManager.REVERB_CONNECTION.is_connected:
         print_game("Connection to the server is lost!\n"
                    "Please try again! Game closed")
-        return
+        return "main_menu", "Connection to the server is lost!"
 
     # Check if pygame is initialized
     if not pygame.get_init():
@@ -715,7 +814,7 @@ def start_game():
                    "Anyway, you can't play the game without pygame!\n"
                    "Close your eyes and think very hard that the game is running lol\n\n"
                    "Please try again! Game closed")
-        return
+        return "main_menu", "Pygame is not initialized!"
 
     # Start the game
     print_game(f"Starting the game...")
@@ -735,7 +834,8 @@ def start_game():
     print_game("Game started! Send game-ready event to the server...")
 
     game.main()
-    game.game_over()
+    global game_over_result
+    game.game_over(game_over_result)
 
     if ReverbManager.REVERB_CONNECTION:
         ReverbManager.REVERB_CONNECTION.disconnect()
@@ -750,6 +850,4 @@ def start_game():
     if GameRenderer.return_to_main_menu:
         if GameRenderer.main_menu_error:
             return "main_menu", GameRenderer.main_menu_error
-        return "main_menu"
-
-    pygame.quit()
+    return "main_menu", "The game is closed!"

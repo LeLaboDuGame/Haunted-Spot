@@ -2,6 +2,7 @@ import socket
 import sys
 import threading
 import time
+from typing import TYPE_CHECKING
 
 import pyreverb.reverb
 from colorama.ansi import Fore, Back, Style
@@ -11,11 +12,16 @@ from pyreverb.reverb_kernel import server_event_registry, Server
 from src.config import *
 from src.entities.human import Human
 from src.entities.vampire import Vampire
-from src.entities.ghost import Ghost
+from src.game_manager import GameManager
+from src.items.heal_item import HealItem
 from src.room import ROOM_MANAGER, load_room_manager
+
+if TYPE_CHECKING:
+    from src.entities.player import Player
 
 pyreverb.reverb.PATH_LOG = "./logs/"
 SERVER_SEND_LOCK = threading.RLock()
+from src.items.items import ROItem
 
 
 def print_server_game(msg):
@@ -50,6 +56,7 @@ class ServerParam:
     player_memberships: dict[str, int] = {}
     is_game_initialized = False
     is_closing_game = False
+    game_manager: GameManager = None
 
     number_client_ready = 0
 
@@ -307,7 +314,8 @@ def add_client_to_lobby(clt: socket.socket, is_host: bool):
         if existing_pseudo is not None:
             ReverbManager.REVERB_CONNECTION.send_to(clt, "give_default_pseudo", existing_pseudo)
             ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", lm.list_players_pseudo())
-            ReverbManager.REVERB_CONNECTION.send_to_all("update_player_characters", ServerParam.player_character_indices.copy())
+            ReverbManager.REVERB_CONNECTION.send_to_all("update_player_characters",
+                                                        ServerParam.player_character_indices.copy())
             return
         print_server_game(f"The pseudo {pseudo} is already taken!")
         ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "Could not join the lobby")
@@ -415,7 +423,8 @@ def on_client_disconnecting(clt: socket.socket, *args):
 
         if ServerParam.is_server_running:
             ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", lm.list_players_pseudo())
-            ReverbManager.REVERB_CONNECTION.send_to_all("update_player_characters", ServerParam.player_character_indices.copy())
+            ReverbManager.REVERB_CONNECTION.send_to_all("update_player_characters",
+                                                        ServerParam.player_character_indices.copy())
     elif ServerParam.is_server_running and ServerParam.is_the_game_start:
         if clt == ServerParam.host_client:
             close_game_for_host_disconnect()
@@ -460,7 +469,8 @@ def on_player_change_pseudo(clt: socket.socket, pseudo: str):
             if ServerParam.selected_vampire_pseudo == actual_pseudo:
                 ServerParam.selected_vampire_pseudo = pseudo
             ReverbManager.REVERB_CONNECTION.send_to_all("update_players_pseudo", lm.list_players_pseudo())
-            ReverbManager.REVERB_CONNECTION.send_to_all("update_player_characters", ServerParam.player_character_indices.copy())
+            ReverbManager.REVERB_CONNECTION.send_to_all("update_player_characters",
+                                                        ServerParam.player_character_indices.copy())
 
 
 @server_event_registry.on_event("set_character_selection")
@@ -525,6 +535,7 @@ def on_set_vampire_candidate(clt: socket.socket, pseudo: str):
         ServerParam.selected_vampire_pseudo or ""
     )
 
+
 @server_event_registry.on_event("start_game")
 def on_start_game(clt: socket.socket):
     """
@@ -556,8 +567,8 @@ def on_start_game(clt: socket.socket):
             # Host can start only when all connected players selected a character.
             connected_pseudos = lm.list_players_pseudo()
             all_selected = (
-                len(connected_pseudos) > 0
-                and all(pseudo in ServerParam.player_character_indices for pseudo in connected_pseudos)
+                    len(connected_pseudos) > 0
+                    and all(pseudo in ServerParam.player_character_indices for pseudo in connected_pseudos)
             )
             if not all_selected:
                 ReverbManager.REVERB_CONNECTION.send_to(clt, "room_error", "All players must select a character")
@@ -620,36 +631,15 @@ def on_game_start():
 
     load_room_manager(only_rect=True)  # Only load rect, as this is the server we don't care about images
 
-    ######### Testing Objects #########
-
-    from src.items import ROItem, HealItem
-    test_item = ROItem(
-        image_path="assets/textures/tiles/blue-wood.png",
-        pos_x=320,
-        pos_y=192,
-        room_key=(0, 0),
-        pickable=True,
-        functionality=HealItem(heal_amount=1),
-        belonging_membership=0,
-    )
-    ReverbManager.add_new_reverb_object(test_item)
-
-    ######### End Testing #########
-
-
     # Spawn a player for each client
     print_server_game("Spawning players...")
-    init_room = (0, 0)  # The initial room
-
-    first_room = ROOM_MANAGER.rooms.get(init_room)  # Setting the first room as 0 0, to check later
-    spawn_x = int(first_room.position.x) + int(
-        TILE_SIZES * 3.0) * 2  # Giving random positions 100 after the top left corner is fine, we'll
-    spawn_y = int(first_room.position.y) + int(TILE_SIZES * 3.0) * 2  # handle this later, I know how.
-
+    players: list["Player"] = []
     # Instantiate the player objects
     for pseudo in lm.list_players_pseudo():
+        room, _ = ROOM_MANAGER.get_random_room()
+        pos = ROOM_MANAGER.get_random_pos_in_room(room)
         belonging_membership = ServerParam.player_memberships[pseudo]
-        print_server_game(f"Instantiating player {pseudo} at {spawn_x} {spawn_y}")
+        print_server_game(f"Instantiating player {pseudo} at {pos}")
 
         is_vampire = (pseudo == ServerParam.selected_vampire_pseudo)
         print(f"DEBUG: pseudo={pseudo} | vampire={ServerParam.selected_vampire_pseudo}")
@@ -657,29 +647,43 @@ def on_game_start():
         if is_vampire:
             print_server_game(f"{pseudo} is the VAMPIRE 🧛")
             player_to_load = Vampire(
-                pos=[spawn_x, spawn_y],
-                current_room_key=init_room,
+                pos=list(pos),
+                current_room_key=room,
                 player_character_indice=ServerParam.player_character_indices[pseudo],
                 belonging_membership=belonging_membership
             )
         else:
             print_server_game(f"{pseudo} is not VAMPIRE!")
+
             player_to_load = Human(
-                pos=[spawn_x, spawn_y],
-                current_room_key=init_room,
+                pos=list(pos),
+                current_room_key=room,
                 player_character_indice=ServerParam.player_character_indices[pseudo],
                 belonging_membership=belonging_membership
             )
 
-        ghost_to_load = Ghost(pos=[spawn_x + 50, spawn_y], belonging_membership= 0)
-        # belonging membership should be server_id
-        ReverbManager.add_new_reverb_object(ghost_to_load)
-
+        players.append(player_to_load)
         ReverbManager.add_new_reverb_object(player_to_load)
         ServerParam.player_object_uids[pseudo] = player_to_load.uid
+
+    # Init the game_manager
+    ServerParam.game_manager = GameManager(players=players)
+
+    # Adding on_die functions
+    for human in players:
+        if isinstance(human, Human):
+            human.on_die.append(ServerParam.game_manager.on_human_die)
     print_server_game("Players spawned!")
-    print_server_game("Game init!")
+
+    # Starting the game_manager
+    ServerParam.game_manager.start()
+
+    # Tempo to avoid a server_sync before every object had been initialiazed
+    time.sleep(1)
     ServerParam.is_game_initialized = True
+    print_server_game("Game init!")
+
+
 
 
 if __name__ == "__main__":
@@ -697,14 +701,17 @@ if __name__ == "__main__":
 
         while ServerParam.is_server_running:
             time.sleep(1 / TICK_RATE)
-            if ServerParam.is_the_game_start:
+            if ServerParam.is_the_game_start: # Call that only one time
                 if not _already_called_on_game_start:
                     on_game_start()
                     _already_called_on_game_start = True
 
-
+                # Stop the server and so stop the game when the GameManager is shutdown
+                if not ServerParam.game_manager.is_running:
+                    break
             ReverbManager.server_sync()  # Sync the server with the clients
         serv.stop_server()
+        ServerParam.game_manager.stop()
     except BaseException as e:
         print_server_game(f"An error occurred on the server: \n\n{e}")
         raise e

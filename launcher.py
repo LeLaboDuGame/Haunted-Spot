@@ -703,7 +703,8 @@ class JoinMenu(Menu):
     def _sync_local_preview_state(self):
         # Ensure local player has a preview index even before final selection.
         local_pseudo = self.local_pseudo.strip()
-        if any(p.strip() == local_pseudo for p in self.players_pseudos) and local_pseudo not in self.local_character_preview_indices:
+        if any(p.strip() == local_pseudo for p in
+               self.players_pseudos) and local_pseudo not in self.local_character_preview_indices:
             self.local_character_preview_indices[local_pseudo] = self.player_character_indices.get(local_pseudo, 0)
 
     def _get_display_character_index(self, pseudo: str) -> int | None:
@@ -852,8 +853,8 @@ class JoinMenu(Menu):
 
             # Draw player pseudo below the frame (MOVED UP)
             player_pseudo_text = UIText(player_name, FONT_PATH, 30,
-                                         (slot_center.x, character_frame_rect.bottom - 39),
-                                         align="center", color="white", anchor="midtop")
+                                        (slot_center.x, character_frame_rect.bottom - 39),
+                                        align="center", color="white", anchor="midtop")
             player_pseudo_text.draw(surface)
 
     def on_player_character_arrow_btn(self, pseudo: str, direction: int):
@@ -870,7 +871,8 @@ class JoinMenu(Menu):
         p_strip = pseudo.strip()
         if not self._is_local_player(p_strip) or not self.client.is_connected:
             return
-        selected_index = self.local_character_preview_indices.get(p_strip, self.player_character_indices.get(p_strip, 0))
+        selected_index = self.local_character_preview_indices.get(p_strip,
+                                                                  self.player_character_indices.get(p_strip, 0))
         self.client.send("set_character_selection", selected_index)
 
     def on_unselect_character_btn(self, pseudo: str):
@@ -1038,7 +1040,8 @@ class HostMenu(Menu):
 
     def _sync_local_preview_state(self):
         local_pseudo = self.local_pseudo.strip()
-        if any(p.strip() == local_pseudo for p in self.players_pseudos) and local_pseudo not in self.local_character_preview_indices:
+        if any(p.strip() == local_pseudo for p in
+               self.players_pseudos) and local_pseudo not in self.local_character_preview_indices:
             self.local_character_preview_indices[local_pseudo] = self.player_character_indices.get(local_pseudo, 0)
 
     def _get_display_character_index(self, pseudo: str) -> int | None:
@@ -1167,9 +1170,9 @@ class HostMenu(Menu):
 
     def _is_start_game_allowed(self) -> bool:
         return (
-            self.client.is_connected
-            and self._all_players_selected_character()
-            and self._has_one_vampire_selected()
+                self.client.is_connected
+                and self._all_players_selected_character()
+                and self._has_one_vampire_selected()
         )
 
     def _show_start_requirement_message(self):
@@ -1258,8 +1261,8 @@ class HostMenu(Menu):
 
             # Draw player pseudo below the frame (MOVED UP)
             player_pseudo_text = UIText(player_name, FONT_PATH, 30,
-                                         (slot_center.x, character_frame_rect.bottom - 39),
-                                         align="center", color="white", anchor="midtop")
+                                        (slot_center.x, character_frame_rect.bottom - 39),
+                                        align="center", color="white", anchor="midtop")
             player_pseudo_text.draw(surface)
 
     def on_player_character_arrow_btn(self, pseudo: str, direction: int):
@@ -1276,7 +1279,8 @@ class HostMenu(Menu):
         p_strip = pseudo.strip()
         if not self._is_local_player(p_strip) or not self.client.is_connected:
             return
-        selected_index = self.local_character_preview_indices.get(p_strip, self.player_character_indices.get(p_strip, 0))
+        selected_index = self.local_character_preview_indices.get(p_strip,
+                                                                  self.player_character_indices.get(p_strip, 0))
         self.client.send("set_character_selection", selected_index)
 
     def on_unselect_character_btn(self, pseudo: str):
@@ -1463,7 +1467,8 @@ class OptionsMenu(Menu):
         self.screen_sizes = [[3840, 2160], [1920, 1080], [1280, 720], [1024, 768], [800, 600], [640, 480]]
         self.screen_size_index = self.screen_sizes.index(SETTINGS.screen_size)
 
-        self.screen_size_btn = UIButton((center_x, start_y - 150), (300, 60), "x".join(list(map(str, SETTINGS.screen_size))),
+        self.screen_size_btn = UIButton((center_x, start_y - 150), (300, 60),
+                                        "x".join(list(map(str, SETTINGS.screen_size))),
                                         FONT_PATH,
                                         self.options_ui_font_size, *self._build_option_button_style(300, 60),
                                         callback_pressed=self.on_screen_size_btn, text_align="center")
@@ -1476,10 +1481,11 @@ class OptionsMenu(Menu):
 
         # Key Bind Btns - 2 per line, centered as a block
         binds_y = start_y
-        col_offset = 180 # Distance from center for each column
+        col_offset = 180  # Distance from center for each column
 
         # Row 1: Up / Down
-        self.up_key_btn = UIButton((center_x - col_offset, binds_y), (250, 60), f"Up: {SETTINGS.key_binds['up'].upper()}",
+        self.up_key_btn = UIButton((center_x - col_offset, binds_y), (250, 60),
+                                   f"Up: {SETTINGS.key_binds['up'].upper()}",
                                    FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(250, 60),
                                    callback_pressed=self.on_key_set_btn,
                                    callback_args=["up"], text_align="center")
@@ -1506,15 +1512,16 @@ class OptionsMenu(Menu):
         # Row 3: Interact / Attack
         self.interact_key_btn = UIButton((center_x - col_offset, binds_y + 170), (280, 60),
                                          f"Interact: {SETTINGS.key_binds['interact'].upper()}",
-                                         FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(280, 60),
+                                         FONT_PATH, self.options_ui_font_size,
+                                         *self._build_option_button_style(280, 60),
                                          callback_pressed=self.on_key_set_btn,
                                          callback_args=["interact"], text_align="center")
 
         self.attack_key_btn = UIButton((center_x + col_offset, binds_y + 170), (280, 60),
-                                          f"Attack: {SETTINGS.key_binds['attack'].upper()}",
-                                          FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(280, 60),
-                                          callback_pressed=self.on_key_set_btn,
-                                          callback_args=["attack"], text_align="center")
+                                       f"Attack: {SETTINGS.key_binds['attack'].upper()}",
+                                       FONT_PATH, self.options_ui_font_size, *self._build_option_button_style(280, 60),
+                                       callback_pressed=self.on_key_set_btn,
+                                       callback_args=["attack"], text_align="center")
 
         # Row 4: Revive / Dash
         self.revive_key_btn = UIButton((center_x - col_offset, binds_y + 255), (280, 60),
@@ -1706,13 +1713,13 @@ class Launcher:
 
             self.menu_manager = None
             Launcher.print_launcher("Launching the game...")
-            game_result = start_game()
-            main_menu_error = ""
-            if isinstance(game_result, tuple):
-                game_result, main_menu_error = game_result
-            if game_result != "main_menu":
+            menu, main_menu_error = start_game()
+            if menu != "main_menu":
+                Launcher.print_launcher(
+                    "The game is closed and you are not trying to get back to the main menu.\n"
+                    "Closing the launcher!")
                 break
-
+            Launcher.print_launcher(f"Game closed, menu: {menu}, error: {main_menu_error}")
             self.pending_main_menu_error = main_menu_error
             Launcher.launch_the_game = False
             Launcher.is_launched = False

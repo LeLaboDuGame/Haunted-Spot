@@ -402,7 +402,7 @@ class RoomManager:
     def get_random_pos_in_room(
             self,
             room_key: tuple[int, int],
-            avoid_colliders: bool = False,
+            avoid_colliders: bool = True,
             fit_size: tuple[int, int] | None = None
     ) -> Vector2 | None:
         """

@@ -1,18 +1,19 @@
+from typing import Callable
+
 import pygame
 from pygame import Vector2
 from pyreverb.reverb import ReverbManager, SyncVar
 
 from src.config import *
-from src.utils.timer import Timer
 from src.entities.player import Player
 from src.settings import SETTINGS
+from src.utils.timer import Timer
 
 
 @ReverbManager.reverb_object_attribute
 class Human(Player):
 
-    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership=None,
-                 additional_sync_vars={}):
+    def __init__(self, pos, current_room_key, player_character_indice, belonging_membership=None):
         self.hp = SyncVar(2)
 
         # --- Invincibility ---
@@ -33,12 +34,14 @@ class Human(Player):
         self.is_resurrecting = SyncVar(False)
         self.resurrect_timer = Timer()
         self._res_key_held = False
+        self.on_die: list[Callable[[Human], None]] = []
 
         super().__init__(pos, current_room_key, player_character_indice,
                          additional_sync_vars={
                              "hp": self.hp,
                              "is_resurrecting": self.is_resurrecting,
-                             **additional_sync_vars,
+                             "is_carried": self.is_carried,
+                             "carrier_id": self.carrier_id
                          },
                          character_size=HUMAN_SIZE,
                          belonging_membership=belonging_membership)
@@ -75,7 +78,7 @@ class Human(Player):
             keys = pygame.key.get_pressed()
 
         # this works with key r
-        res_key = keys[pygame.key.key_code(SETTINGS.key_binds["resurrect"])]
+        res_key = keys[pygame.key.key_code(SETTINGS.key_binds["revive"])]
         if res_key:
             if not self._res_key_held:
                 self._res_key_held = True
@@ -219,8 +222,6 @@ class Human(Player):
         if self.is_resurrecting.value:
             self.is_resurrecting.value = False
 
-        if self.hp.value - damage <= 0:
-            self._drop_phantom()
 
         self.hp.value -= damage
         self._iframe_timer.reset_time()
@@ -230,6 +231,10 @@ class Human(Player):
         if attacker is not None:
             attacker.apply_slow()
 
+        if self.hp.value <= 0:
+            self._drop_phantom()
+            for f in self.on_die:
+                f(self)
         print(f"Human {self.player_character} took {damage} damage, hp={self.hp.value}")
 
     # ------------------------------------------------------------------
