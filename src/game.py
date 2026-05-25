@@ -20,6 +20,7 @@ from src.items.saltcellar_item import SaltROItem
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
 from src.ui import UIButton, scale_surface_9_slice, UIText
+from src.utils.timer import Timer
 
 FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
 NOTICE_FONT_PATH = "assets/fonts/KiwiSoda.ttf"
@@ -493,7 +494,13 @@ class GameRenderer:
             align="center",
             anchor="bottomleft"
         )
+        self.timer_text: UIText = UIText("", FONT_PATH, 40,
+                                         (pygame.display.get_surface().get_width() // 2, 0),
+                                         color="white",
+                                         align="center",
+                                         anchor="midtop")
 
+        self.game_timer: Timer = Timer()
 
     @classmethod
     def add_bottom_notice(cls, message: str, duration_ms: int = 3500):
@@ -592,6 +599,11 @@ class GameRenderer:
                 # Draw the item name text
                 self.item_name_text.set_text(local_player.held_item_name.value)
                 self.item_name_text.draw(self.screen)
+            time = self.game_timer.get_elapsed_time()
+            sec = int(time % 60)
+            min = int(time // 60)
+            self.timer_text.set_text(f"{min}:{sec}/{GAME_LENGHT // 60}:{GAME_LENGHT % 60}")
+            self.timer_text.draw(self.screen)
 
         elif len(ReverbManager.get_all_ro_by_type(Player)) != 0:
             print_game("DIDN'T FIND LOCAL PLAYER!")
@@ -601,8 +613,9 @@ class GameRenderer:
 
         self._draw_bottom_notices()
 
-        self.clock.tick(FPS)
         pygame.display.update()
+
+        self.clock.tick(FPS)
 
     def _draw_bottom_notices(self):
         now = pygame.time.get_ticks()
@@ -646,6 +659,7 @@ class GameRenderer:
         Game loop - Calling all functions to run the game
         """
         ReverbManager.REVERB_CONNECTION.send("game_ready")  # Send game-ready event to the server
+        self.game_timer.reset_time()
         while GameRenderer.running:
             self.events()
             self.update()
