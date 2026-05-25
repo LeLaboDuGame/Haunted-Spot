@@ -12,7 +12,6 @@ from src.items.items import ITEM_MANAGER
 from src.room import ROOM_MANAGER, DoorCollider
 from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
-from src.items import ITEM_MANAGER
 from src.music_and_sound import (
     DASH_SOUND_NAME,
     FOOTSTEP_DELAY_AFTER_SOUND_MS,

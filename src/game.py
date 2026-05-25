@@ -22,8 +22,10 @@ from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
 from src.ui import UIButton, scale_surface_9_slice, UIText, UISlider, Menu, MenuManager
 from src.utils.HUD import HealthHUD, GhostAlertHUD, DashHUD, GhostVisionHUD, BloodEffectHUD, IceEffectHUD
-import src.items
 from src.utils.timer import Timer
+from typing import TYPE_CHECKING
+from src.entities.player import Player
+
 
 FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
 NOTICE_FONT_PATH = "assets/fonts/KiwiSoda.ttf"
@@ -541,8 +543,11 @@ class GameRenderer:
         local_player: Player = None
         if local_player is None:
             for p in ReverbManager.get_all_ro_by_type(Player):
-                if p.is_owner():
-                    local_player = p
+                try:
+                    if p.is_alive and p.is_owner():
+                        local_player = p
+                except:
+                    pass
 
         if local_player:
             self.camera.follow(local_player.rect.x, local_player.rect.y)
@@ -615,11 +620,7 @@ class GameRenderer:
             min = int(time // 60)
             self.timer_text.set_text(f"{min}:{sec}/{GAME_LENGHT // 60}:{GAME_LENGHT % 60}")
             self.timer_text.draw(self.screen)
-            self.blood_effect_hud.update(local_player)  # checks for hp loss
-            self.blood_effect_hud.draw(self.screen)  # draws overlay if active
 
-            self.ice_effect_hud.update(local_player)
-            self.ice_effect_hud.draw(self.screen)
 
             # Draw the reveal of the ghost for the Vampire
             if isinstance(local_player, Vampire):

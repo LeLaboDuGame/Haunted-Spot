@@ -507,7 +507,6 @@ def on_game_start():
 
         players.append(player_to_load)
         ReverbManager.add_new_reverb_object(player_to_load)
-        ServerParam.player_object_uids[pseudo] = player_to_load.uid
 
     # Init the game_manager
     ServerParam.game_manager = GameManager(players=players)

@@ -9,9 +9,8 @@ from src.settings import SETTINGS
 
 # Keep the music path absolute so it still works even if the game is started
 # from a different working directory.
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MUSIC_PATH = os.path.join(PROJECT_ROOT, "assets", "music", "Music.mp3")
-SOUNDS_PATH = os.path.join(PROJECT_ROOT, "assets", "sounds")
+MUSIC_PATH = os.path.join("assets", "music", "Music.mp3")
+SOUNDS_PATH = os.path.join("assets", "sounds")
 AMBIENCE_EVENT_FOLDER = "ambience_event"
 AMBIENCE_MIN_DELAY_MS = 120_000
 AMBIENCE_MAX_DELAY_MS = 300_000

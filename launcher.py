@@ -1,7 +1,10 @@
+import os
 import platform
 import random
 import socket
 import subprocess
+# ----- ADD PATH -----
+import sys
 from warnings import warn
 
 import pygame.image
@@ -10,10 +13,22 @@ from pyreverb.reverb import ReverbManager, start_distant, stop_subprocess, clien
 from pyreverb.reverb_kernel import Client
 
 from src.game import start_game
-from src.music_and_sound import MusicManager, SoundManager
+from src.music_and_sound import MusicManager
 from src.settings import SETTINGS
 from src.ui import *
 from src.utils.animation import Video
+
+"""
+if getattr(sys, 'frozen', False):
+    # si exécuté en .exe (PyInstaller)
+    base_dir = os.path.dirname(sys.executable)
+else:
+    # si exécuté en .py
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+
+os.chdir(base_dir)
+"""
+# ---- END ADD PATH -----
 
 COLOR_STYLE_BTN = ("white", (0, 0, 0, 0), "grey", (0, 0, 0, 0), (50, 50, 50, 255), (0, 0, 0, 0))
 COLOR_STYLE_BTN_WITH_BG = ("white", "#000a28", "lightgrey", (62, 92, 118, 255), (100, 100, 100),
@@ -1319,7 +1334,14 @@ class HostMenu(Menu):
 
         # Start the server
         self.host_admin_key = str(random.randint(1000, 9999))
-        self.serv_process = start_distant("./src/server.py", self.host_admin_key)
+
+        IS_EXE = getattr(sys, "frozen", False)  # Check if this is the build version
+        if not IS_EXE:
+            self.serv_process = start_distant("./src/server.py", self.host_admin_key)
+        else:
+            base_dir = os.path.dirname(sys.executable)
+            self.serv_process = subprocess.Popen(["python", "./src/server.py", self.host_admin_key],
+                                                 creationflags=subprocess.CREATE_NEW_CONSOLE, cwd=base_dir)
 
         # threading.Thread(target=lambda : (time.sleep(0.5), self.client.connect()), daemon=True).start()
 
@@ -1487,7 +1509,7 @@ class OptionsMenu(Menu):
         # Key Bind Btns - 2 per line, centered as a tighter block.
         binds_y = start_y + 210
         row_gap = 62
-        col_offset = 180 # Distance from center for each column
+        col_offset = 180  # Distance from center for each column
 
         # Row 1: Up / Down
         self.up_key_btn = UIButton((center_x - col_offset, binds_y), (250, 60),
