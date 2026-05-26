@@ -1,0 +1,13 @@
+{
+  "size": 32,
+  "dir_path": "../assets/textures/tiles/garden",
+  "tiles": [
+    {"file": "rock3.png", "orient": 0},
+    {"file": "rock2.png", "orient": 0},
+    {"file": "rock1.png", "orient": 0},
+    {"file": "floor3.png", "orient": 0},
+    {"file": "floor2.png", "orient": 0},
+    {"file": "floor1.png", "orient": 0}
+
+  ]
+}
