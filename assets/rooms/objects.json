@@ -1,0 +1,28 @@
+{
+  "rooms": [
+    {
+      "room_x": 0,
+      "room_y": 0,
+      "objects": [
+        {
+          "builder": "build_non_interactable_item",
+          "tile_x": 0,
+          "tile_y": 0,
+          "texture": "assets/textures/items/debug_item.png"
+        }
+      ]
+    },
+    {
+      "room_x": 1,
+      "room_y": 0,
+      "objects": [
+        {
+          "builder": "build_non_interactable_item",
+          "tile_x": 1.5,
+          "tile_y": 1.5,
+          "texture": "assets/textures/items/heal_item.png"
+        }
+      ]
+    }
+  ]
+}

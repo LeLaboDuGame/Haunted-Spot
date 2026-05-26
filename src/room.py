@@ -6,10 +6,86 @@ import random
 import pygame
 from pygame import Rect, Surface
 from pygame.math import Vector2
+from pyreverb.reverb import ReverbManager
 
 from src.config import TILE_SIZES
 
+
+
+
 DOOR_THRESHOLD = 2  # how many tiles from the edge count as a door zone
+
+BUILDER_MAP = None
+
+def _get_builder_map() -> dict:
+    global BUILDER_MAP
+    # Sorry Adrien, there is a circular import if I don't do it like that
+    from src.items.heal_item import build_heal_item
+    from src.items.debug_item import build_debug_item
+    from src.items.saltcellar_item import build_saltcellar_item
+    from src.items.garlic_necklace_item import build_garlic_necklace_item
+    from src.items.statics.hide_item import build_hide_item
+    from src.items.statics.non_interactable_item import build_non_interactable_item
+    if BUILDER_MAP is None:
+        BUILDER_MAP = {
+            "build_heal_item": build_heal_item,
+            "build_debug_item": build_debug_item,
+            "build_saltcellar_item": build_saltcellar_item,
+            "build_garlic_necklace_item": build_garlic_necklace_item,
+            "build_hide_item": build_hide_item,
+            "build_non_interactable_item": build_non_interactable_item,
+            # Add new builders here as you create them
+        }
+    return BUILDER_MAP
+
+
+def load_objects_from_json(objects_file: str = "assets/rooms/objects.json"):
+    """
+    Spawn ROItems defined in a JSON file into the world.
+    Must be called server-side, after load_room_manager() and after ReverbManager is ready.
+    """
+
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../", objects_file)
+
+    if not os.path.exists(path):
+        print(f"[load_objects_from_json] No objects file found at {path}, skipping.")
+        return
+
+    with open(path, "r") as f:
+        content = json.load(f)
+
+    builder_map = _get_builder_map()
+
+    for room_entry in content["rooms"]:
+        room_key = (room_entry["room_x"], room_entry["room_y"])
+        room = ROOM_MANAGER.rooms.get(room_key)
+
+        if room is None:
+            print(f"[load_objects_from_json] Room {room_key} not found, skipping.")
+            continue
+
+        for obj in room_entry["objects"]:
+            builder_name = obj.get("builder")
+            if builder_name not in builder_map:
+                print(f"[load_objects_from_json] Unknown builder '{builder_name}', skipping.")
+                continue
+
+            world_x = int(room.position.x) + obj["tile_x"] * TILE_SIZES
+            world_y = int(room.position.y) + obj["tile_y"] * TILE_SIZES
+
+            item = builder_map[builder_name](
+                pos_x=world_x,
+                pos_y=world_y,
+                room_key=room_key,
+                **{k: v for k, v in obj.items() if k not in ("builder", "tile_x", "tile_y")}
+            )
+            ReverbManager.add_new_reverb_object(item)
+
+
+
+
+
+
 
 
 class Collider:
@@ -457,3 +533,4 @@ def load_room_manager(only_rect: bool = False):
             room = RoomManager.load_room_from_fdy(Vector2(offset_x, offset_y), file_name, scale=1.0, only_rect=only_rect)
             ROOM_MANAGER.add_room(room, rx, ry)
     ROOM_MANAGER.build()
+
