@@ -3,6 +3,7 @@ import platform
 import random
 import socket
 import subprocess
+import webbrowser
 # ----- ADD PATH -----
 import sys
 from warnings import warn
@@ -63,6 +64,7 @@ pygame.display.set_caption("Haunted Spot: Launcher")  # set the title
 pygame.display.set_icon(pygame.image.load("assets/textures/icons/launcher_logo.ico"))
 
 PORT = 25565
+WEBSITE_URL = "http://marin613.github.io/Haunted-Spot-Website/"
 
 
 def build_triangle_arrow_surface(size: tuple[int, int], direction: str, color=(235, 242, 250)) -> pygame.Surface:
@@ -181,6 +183,10 @@ class MainMenu(Menu):
         self.main_menu_video_rect = self.main_menu_video.image.get_rect()
 
         BTN_SIZE = (300, 75)
+        website_btn_pos = (
+            self.rect.right - BTN_SIZE[0] // 2 - 28,
+            self.rect.bottom - BTN_SIZE[1] // 2 - 24
+        )
 
         logo_path = "assets/textures/ui/haunted_spot_logo.png"  # It the thing above the buttons
         self.logo_image = pygame.image.load(logo_path)
@@ -217,6 +223,10 @@ class MainMenu(Menu):
             UIButton(anchor.next_low_pos(100), BTN_SIZE, "Quit", FONT_PATH, 60, *COLOR_STYLE_BTN,
                      callback_pressed=self.on_quit_btn, text_align="center")
         )
+        self.btn_groups.add(
+            UIButton(website_btn_pos, BTN_SIZE, "Website", FONT_PATH, 60, *COLOR_STYLE_BTN,
+                     callback_pressed=self.on_website_btn, text_align="center")
+        )
 
     def on_join_btn(self):
         self.manager.set_menu("play")
@@ -232,6 +242,9 @@ class MainMenu(Menu):
 
     def on_quit_btn(self):
         self.manager.set_menu("quit")
+
+    def on_website_btn(self):
+        webbrowser.open(WEBSITE_URL, new=2)
 
     def handle_event(self, event):
         if event.type == pygame.KEYDOWN:

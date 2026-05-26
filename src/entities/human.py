@@ -12,7 +12,7 @@ from src.utils.timer import Timer
 
 if TYPE_CHECKING:
     from src.entities.vampire import Vampire
-from src.music_and_sound import DANZO_DAMAGE_VOICE_SOUND_NAME, GameplaySoundManager, REVIVE_SOUND_NAME
+from src.music_and_sound import GameplaySoundManager, HUMAN_DAMAGE_VOICE_SOUND_NAMES, REVIVE_SOUND_NAME
 
 
 @ReverbManager.reverb_object_attribute
@@ -241,8 +241,9 @@ class Human(Player):
         if self.is_resurrecting.value:
             self.is_resurrecting.value = False
 
-        if self.player_character == "danzo":
-            GameplaySoundManager.play_sound_in_room(self, DANZO_DAMAGE_VOICE_SOUND_NAME, include_self=True)
+        damage_voice_sound_name = HUMAN_DAMAGE_VOICE_SOUND_NAMES.get(self.player_character)
+        if damage_voice_sound_name:
+            GameplaySoundManager.play_sound_in_room(self, damage_voice_sound_name, include_self=True)
 
         if self.hp.value - damage <= 0:
             self._drop_phantom()

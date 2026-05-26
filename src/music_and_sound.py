@@ -24,7 +24,19 @@ DASH_SOUND_NAME = "action/dash.mp3"
 REVIVE_SOUND_NAME = "action/revive.mp3"
 UI_BUTTON_SOUND_NAME = "action/button_ui.mp3"
 VAMPIRE_ATTACK_VOICE_SOUND_NAME = "voices/vampire_marwan.mp3"
+ANNIE_DAMAGE_VOICE_SOUND_NAME = "voices/annie_alice.mp3"
 DANZO_DAMAGE_VOICE_SOUND_NAME = "voices/danzo_julien.mp3"
+FELIX_DAMAGE_VOICE_SOUND_NAME = "voices/felix_adrien.mp3"
+FIORA_DAMAGE_VOICE_SOUND_NAME = "voices/fiora_sarah.mp3"
+GHOST_VOICE_SOUND_NAME = "voices/ghost_marin.mp3"
+HUMANS_VICTORY_SOUND_NAME = "voices/humans_victory.mp3"
+VAMPIRE_VICTORY_SOUND_NAME = "voices/vampire_victory.mp3"
+HUMAN_DAMAGE_VOICE_SOUND_NAMES = {
+    "annie": ANNIE_DAMAGE_VOICE_SOUND_NAME,
+    "danzo": DANZO_DAMAGE_VOICE_SOUND_NAME,
+    "felix": FELIX_DAMAGE_VOICE_SOUND_NAME,
+    "fiora": FIORA_DAMAGE_VOICE_SOUND_NAME,
+}
 
 
 class MusicManager:

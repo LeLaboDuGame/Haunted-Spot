@@ -15,7 +15,13 @@ from src.entities.human import Human
 
 from src.entities.vampire import Vampire
 from src.game_state import GAME_STATE
-from src.music_and_sound import AmbienceManager, MusicManager, SoundManager
+from src.music_and_sound import (
+    AmbienceManager,
+    HUMANS_VICTORY_SOUND_NAME,
+    MusicManager,
+    SoundManager,
+    VAMPIRE_VICTORY_SOUND_NAME,
+)
 from src.items.items import ITEM_MANAGER
 from src.items.saltcellar_item import SaltROItem
 from src.room import ROOM_MANAGER, Room, load_room_manager
@@ -762,13 +768,16 @@ class GameRenderer:
             "Nameless Squad win over Marwan!"
         ]
 
+        victory_sound_name = None
         match who_win:
             case "vampire":
                 random_vampire_quote = random.choice(vampire_victory_quotes)
                 text_winner.set_text_and_color(f"Vampire\n{random_vampire_quote}", "red")
+                victory_sound_name = VAMPIRE_VICTORY_SOUND_NAME
             case "human":
                 random_human_quote = random.choice(human_victory_quotes)
                 text_winner.set_text_and_color(f"Human\n{random_human_quote}", "cyan")
+                victory_sound_name = HUMANS_VICTORY_SOUND_NAME
 
             case _:
                 text_winner.set_text_and_color(f"Noooo... Nobody win...\n"
@@ -777,6 +786,8 @@ class GameRenderer:
 
         text_winner.draw(self.screen)
         pygame.display.flip()
+        if victory_sound_name:
+            SoundManager.play_sound_effect(victory_sound_name)
         time.sleep(SHOW_WINNER_DURING)
 
     def intro_screen(self):

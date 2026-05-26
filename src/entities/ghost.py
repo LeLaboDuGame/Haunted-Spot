@@ -1,4 +1,6 @@
 import math
+import random
+import time
 
 import pygame
 from pygame import Vector2
@@ -7,8 +9,12 @@ from pyreverb.reverb import *
 from src.config import *
 from src.utils.timer import Timer
 from src.entities.human import Human
+from src.music_and_sound import GameplaySoundManager, GHOST_VOICE_SOUND_NAME
 from src.utils.animation import Animator, Animation
 from src.room import ROOM_MANAGER
+
+GHOST_VOICE_MIN_DELAY = 5
+GHOST_VOICE_MAX_DELAY = 15
 
 
 @ReverbManager.reverb_object_attribute
@@ -67,6 +73,9 @@ class Ghost(ReverbObject):
 
         # Search mode timer
         self.search_timer = Timer()
+        self.voice_timer = Timer()
+        self.next_voice_delay = random.uniform(GHOST_VOICE_MIN_DELAY, GHOST_VOICE_MAX_DELAY)
+        self.voice_timer.reset_time()
 
         # =========================
         # COLLISION / ANIMATION
@@ -179,6 +188,7 @@ class Ghost(ReverbObject):
         RUNS AI update loop
         """
         while self.is_alive:
+            self._maybe_play_voice()
             player = self.find_visible_player()
             see_player = player is not None
 
@@ -245,6 +255,17 @@ class Ghost(ReverbObject):
                     self.roam(self.home_pos, GHOST_ROAM_RADIUS, GHOST_SPEEDS["ROAM"])
 
             time.sleep(1 / TICK_RATE)
+
+    def _maybe_play_voice(self):
+        if not self.is_active.value:
+            self.voice_timer.reset_time()
+            return
+        if self.voice_timer.get_elapsed_time() < self.next_voice_delay:
+            return
+
+        GameplaySoundManager.play_sound_in_room(self, GHOST_VOICE_SOUND_NAME)
+        self.voice_timer.reset_time()
+        self.next_voice_delay = random.uniform(GHOST_VOICE_MIN_DELAY, GHOST_VOICE_MAX_DELAY)
 
     # =========================
     # HELPERS (SERVER)
