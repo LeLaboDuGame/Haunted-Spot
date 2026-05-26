@@ -18,7 +18,7 @@ Remove-Item -Force "*.spec" -ErrorAction SilentlyContinue
 # =========================
 # BUILD LAUNCHER
 # =========================
-pyinstaller launcher.py `
+pyinstaller launcher.pyw `
 --onedir `
 --name $BUILD_NAME_LAUNCHER `
 --icon $ICON `
