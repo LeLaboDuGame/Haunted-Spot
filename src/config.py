@@ -59,13 +59,15 @@ VAMPIRE_DASH_DECAY = 0.92
 VAMPIRE_DASH_MIN_SPEED = 0.5
 VAMPIRE_DASH_RECHARGE = 5
 
+import os
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SETTINGS_PATH = os.path.join(_PROJECT_ROOT, "assets", "setting", "settings.json")
 # --- LAST STAND ---
 #Last stand appears only when there is 30 seconds remaining
 VAMPIRE_LAST_STAND_SPEED_MULT = 1.2
 VAMPIRE_LAST_STAND_ATTACK_MULT = 0.1
 HUMAN_LAST_STAND_SPEED_MULT = 1.2
 
-SETTINGS_PATH = "assets/setting/settings.json"
 HUMAN_CHARACTER_NAMES = ["annie", "danzo", "felix", "fiora", "vampire"]
 
 # ----- GAME MANAGER -----
