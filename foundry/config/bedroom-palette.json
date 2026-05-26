@@ -12,8 +12,8 @@
     {"file": "stripe.png", "orient": 0},
     {"file": "window1.png", "orient": 0},
     {"file": "window2.png", "orient": 0},
-    {"file": "void.png", "orient": 0}
-
-
+    {"file": "void.png", "orient": 0},
+    {"file": "boarder.png", "orient": 0},
+    {"file": "boarder2.png", "orient": 0}
   ]
 }
