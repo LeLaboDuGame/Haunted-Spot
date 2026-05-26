@@ -27,7 +27,7 @@ from src.items.saltcellar_item import SaltROItem
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
 from src.ui import UIButton, scale_surface_9_slice, UIText, UISlider, Menu, MenuManager
-from src.utils.HUD import HealthHUD, GhostAlertHUD, DashHUD, GhostVisionHUD, BloodEffectHUD, IceEffectHUD
+from src.utils.HUD import *
 from src.utils.timer import Timer
 from typing import TYPE_CHECKING
 from src.entities.player import Player
@@ -501,6 +501,11 @@ class GameRenderer:
         self.ghost_vision_hud = GhostVisionHUD()
         self.blood_effect_hud = BloodEffectHUD()
         self.ice_effect_hud = IceEffectHUD()
+        self.human_last_stand_hud = HumanLastStandEffectHUD()
+        self.vampire_last_stand_hud = VampireLastStandEffectHUD()
+
+        self.screen_shake_hud = ScreenShakeHUD()
+        self._last_stand_shake_triggered = False
 
 
     @classmethod
@@ -558,57 +563,74 @@ class GameRenderer:
         if local_player:
             self.camera.follow(local_player.rect.x, local_player.rect.y)
 
+            # --- World Rendering with Screen Shake support ---
+            self.screen_shake_hud.update()
+            ox, oy = self.screen_shake_hud.offset
+
+            # only create temporary surface if shaking is actually happening
+            if ox == 0 and oy == 0:
+                draw_surface = self.screen
+            else:
+                draw_surface = pygame.Surface(self.screen.get_size())
+                draw_surface.fill("black")
+
             # Draw visible rooms of the local player
-            for visible_room in local_player.visible_room_keys.value:
-                if visible_room:  # Check if the room is not None
-                    room: Room = ROOM_MANAGER.rooms.get(tuple(visible_room))
-                    self.camera.draw(self.screen, room.scaled_surface, *room.position)
+            visible_rooms = local_player.visible_room_keys.value
+            for room_key_list in visible_rooms:
+                if room_key_list:
+                    room_key = tuple(room_key_list)
+                    room = ROOM_MANAGER.rooms.get(room_key)
+                    if room:
+                        self.camera.draw(draw_surface, room.scaled_surface, *room.position)
+                        ITEM_MANAGER.draw_room_items(room_key, draw_surface, self.camera)
 
-                    ITEM_MANAGER.draw_room_items(tuple(visible_room), self.screen, self.camera)
-
-            # DRAW PLAYER
+            # DRAW PLAYERS (only those in visible rooms)
             for p in ReverbManager.get_all_ro_by_type(Player):
-                if  p.current_room_key.value in local_player.visible_room_keys.value:
-                    if p.is_visible.value: # Draw the player only if he is visible
-                        self.camera.draw(self.screen, p.image, *p.rect.topleft)
+                if p.current_room_key.value in visible_rooms:
+                    if p.is_visible.value:
+                        self.camera.draw(draw_surface, p.image, *p.rect.topleft)
 
-                    # Draw attack image if it's a vampire attacking
+                    # Special handling for Vampire attack visual
                     if isinstance(p, Vampire) and p.attack_image is not None:
                         attack_x = p.rect.centerx - p.attack_image.get_width() // 2
                         attack_y = p.rect.centery - p.attack_image.get_height() // 2
-                        self.camera.draw(self.screen, p.attack_image, attack_x, attack_y)
+                        self.camera.draw(draw_surface, p.attack_image, attack_x, attack_y)
 
-                #if hasattr(p, "debug_draw"):
-                #    p.debug_draw(self.screen, self.camera)
-
+            # DRAW GHOSTS
             for g in ReverbManager.get_all_ro_by_type(Ghost):
                 if not g.is_active.value:
                     continue
 
-                # ==========================================
-                # ROOM FILTER — only draw if ghost is in
-                # a room visible to the local player
-                # ==========================================
-                if tuple(g.current_room_key.value) not in [tuple(r) for r in local_player.visible_room_keys.value]:
-                    continue
+                if tuple(g.current_room_key.value) in [tuple(r) for r in visible_rooms]:
+                    g.client_update()
+                    self.camera.draw(draw_surface, g.image, *g.rect.topleft)
 
-                g.client_update()
-                # Draw ghost sprite
-                self.camera.draw(self.screen, g.image, *g.rect.topleft)
+            # --- Last Stand Triggering ---
+            if local_player.last_stand_starting.value:
+                if not self._last_stand_shake_triggered:
+                    self.screen_shake_hud.trigger(duration=2.0, intensity=12)
+                    self._last_stand_shake_triggered = True
+            else:
+                self._last_stand_shake_triggered = False
 
-                # Debug overlay (optional)
-                # g.debug_draw(self.screen, self.camera)
+            # Blit world to screen if we used a temporary surface for shaking
+            if ox != 0 or oy != 0:
+                self.screen.blit(draw_surface, (ox, oy))
 
             # --- Draw the HUD ---
-            # Draw the Health HUD for all Humans
+            # Draw the HUD for all Humans
             if isinstance(local_player, Human):
-                    self.health_hud.update()
-                    self.health_hud.draw(self.screen)
-                    self.blood_effect_hud.update(local_player)  # checks for hp loss
-                    self.blood_effect_hud.draw(self.screen)  # draws overlay if active
+                self.health_hud.update()
+                self.health_hud.draw(self.screen)
 
-                    self.ice_effect_hud.update(local_player)
-                    self.ice_effect_hud.draw(self.screen)
+                self.blood_effect_hud.update(local_player)  # checks for hp loss
+                self.blood_effect_hud.draw(self.screen)  # draws overlay if active
+
+                self.ice_effect_hud.update(local_player)
+                self.ice_effect_hud.draw(self.screen)
+
+                self.human_last_stand_hud.update(local_player)
+                self.human_last_stand_hud.draw(self.screen)
 
             pos = (0, pygame.display.get_surface().get_height() - 60)
             self.screen.blit(self.item_slot_image, pos)
@@ -627,10 +649,13 @@ class GameRenderer:
             self.timer_text.set_text(f"{min}:{sec}/{GAME_LENGTH // 60}:{GAME_LENGTH % 60}")
             self.timer_text.draw(self.screen)
 
-
-            # Draw the reveal of the ghost for the Vampire
-            if isinstance(local_player, Vampire):
+            # Draw the reveal of the ghost for the Vampire or last stand is activated
+            if isinstance(local_player, Vampire) or local_player.last_stand_reveal_active.value:
                 self.ghost_alert_hud.draw(self.screen, local_player, self.camera)
+
+            if isinstance(local_player, Vampire):
+                self.vampire_last_stand_hud.update(local_player)
+                self.vampire_last_stand_hud.draw(self.screen)
 
             self.dash_hud.draw(self.screen, local_player, self.camera)
             self.ghost_vision_hud.draw(self.screen, self.camera, local_player)

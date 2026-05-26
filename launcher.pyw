@@ -318,6 +318,7 @@ class CreditMenu(Menu):
                             "- Marwan Yousef for his charisma and to have inspire the Vampire character.\n"
                             "Always there for the support and thank you the help during the development of the game.\n"
                             "(Adrien: \"Thank you for the time that you spent with me debugging the code\")\n"
+                            "(Julien: The best vampire IRL or in game)\n"
                             "- Naomi Ivanissevich Machado Zhao for the amazing job on the art.\n"
                             "(Adrien: \"OMG THAT IS SO GOOD !!!!!!!!! Thank you for your life advice ;)\")\n"
                             "- Marin Parent for his help on the web design and the web programming.\n"
@@ -329,6 +330,8 @@ class CreditMenu(Menu):
                             "(Adrien: \"Nice musics! (and good midlaner (not when you engage with 10hp))\")\n"
                             "- Adrien Dumontet for PyReverb and for successfully completing the game programming\n"
                             "(Julien : Nice work ! but if you whiff again like your nami i'll come bury you alive)\n"
+                            "- Gabriel Thia for the attack of the vampire and some objects\n"
+                            
                             "\n"
                             "# Networks and Links:\n\n"
                             "Adrien Dumontet (Labo):\n"

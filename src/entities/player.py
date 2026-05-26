@@ -86,12 +86,24 @@ class Player(ReverbObject):
         self._dash_key_held = False
         self._dash_recharge_timers: list[Timer] = []
 
+        # --- LAST STAND ---
+        self.game_start_time = SyncVar(0.0)
+        self.last_stand_starting = SyncVar(False)
+        self.last_stand_start_time = SyncVar(0.0)
+        self.last_stand_active = SyncVar(False)
+        self.last_stand_reveal_active = SyncVar(False)
+
         super().__init__(init_args=[pos, current_room_key, player_character_indice],
                          sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
                                     "visible_room_keys": self.visible_room_keys,
                                     "held_item_image_path": self.held_item_image_path,
                                     "held_item_name": self.held_item_name,
                                     "is_visible": self.is_visible,
+                                    "game_start_time": self.game_start_time,
+                                    "last_stand_starting": self.last_stand_starting,
+                                    "last_stand_start_time": self.last_stand_start_time,
+                                    "last_stand_active": self.last_stand_active,
+                                    "last_stand_reveal_active": self.last_stand_reveal_active,
                                     **additional_sync_vars},
                          belonging_membership=belonging_membership)
 
@@ -134,6 +146,12 @@ class Player(ReverbObject):
         self.load_move_animation()
         self._update_client()
 
+    def last_stand(self):
+        """Client API to initiate Last Stand sequence on the server."""
+        if self.last_stand_active.value or self.last_stand_starting.value:
+            return
+        self.compute_server(self._activate_last_stand)
+
     def update_client(self):
         """
         Override the update_client function to update the player on the client
@@ -174,6 +192,19 @@ class Player(ReverbObject):
             if self.is_dashing:
                 self.update_dash()
             self.update_dash_recharge()
+
+            if self.last_stand_starting.value:
+                elapsed = time.time() - self.last_stand_start_time.value
+                if elapsed >= 2.0:
+                    self.compute_server(self._finish_last_stand)
+
+                if elapsed >= 2.0:
+                    if self.last_stand_reveal_active.value:
+                        self.compute_server(self._deactivate_last_stand_reveal)
+
+            # LAST STAND activated after 4min and 30 sec
+            if self.game_start_time.value > 0 and time.time() - self.game_start_time.value >= 60*4 +30:
+                self.last_stand()
 
             self.update_client()
             time.sleep(1 / FPS)
@@ -261,6 +292,27 @@ class Player(ReverbObject):
                 self.current_room_key.value = key
                 return
 
+    def _activate_last_stand(self):
+        if self.last_stand_active.value or self.last_stand_starting.value:
+            return
+
+        # ==========================================
+        # PHASE 1 — signal all clients to shake
+        # and lock vampire movement for 2 seconds
+        # ==========================================
+        self.last_stand_starting.value = True
+        self.last_stand_start_time.value = time.time()
+        self.last_stand_reveal_active.value = True
+
+    def _deactivate_last_stand_reveal(self):
+        self.last_stand_reveal_active.value = False
+
+    def _finish_last_stand(self):
+        if self.last_stand_active.value:
+            return
+        self.last_stand_starting.value = False
+        self.last_stand_active.value = True
+
     def on_movement(self, changed_pos: tuple[int, int]):
         """
         - Call only on the 'Server' side
@@ -293,6 +345,10 @@ class Player(ReverbObject):
 
     def check_if_dash_key_pressed(self, keys: dict[int, bool] = None):
         if not self.is_owner():
+            return
+
+        # Disable dash for vampire during last stand
+        if self.player_character == "vampire" and self.last_stand_active.value:
             return
 
         held = keys[pygame.key.key_code(SETTINGS.key_binds["dash"])]

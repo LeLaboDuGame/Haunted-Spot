@@ -103,7 +103,11 @@ class Vampire(Player):
 
     def attack(self):
         """Start an attack: reset state, lock movement, begin animation."""
-        if self.attack_cooldown_timer.get_elapsed_time() < VAMPIRE_ATTACK_DELAY:
+        delay = VAMPIRE_ATTACK_DELAY
+        if self.last_stand_active.value:
+            delay *= VAMPIRE_LAST_STAND_ATTACK_MULT
+
+        if self.attack_cooldown_timer.get_elapsed_time() < delay:
             return
 
         # print("ATTACK TRIGGERED, cooldown will be:", self.attack_delay)
@@ -197,23 +201,31 @@ class Vampire(Player):
     # ------------------------------------------------------------------
 
     def on_movement(self, changed_pos: tuple[int, int]):
-        """Lock facing direction while attacking, allow movement only."""
-
+        """
+        Handle vampire movement, applying speed multipliers for Last Stand and Slow effects.
+        Locks facing direction while attacking or dashing.
+        """
         v = Vector2(*changed_pos)
 
+        # Apply Last Stand speed boost
+        if self.last_stand_active.value:
+            v *= VAMPIRE_LAST_STAND_SPEED_MULT
+
+        # Apply slow effect if active
         if self._slow_active:
             if self._slow_timer.get_elapsed_time() < VAMPIRE_SLOW_TIME:
                 v *= VAMPIRE_SLOW_MULT
             else:
                 self._slow_active = False
 
+        # If attacking or dashing, we handle collisions manually to maintain state
         if self.attacking or self.is_dashing:
             self.block_collisions(Vector2(self.pos.value), v)
             self.update_rect()
             self.check_current_room()
             self.check_visible_room()
         else:
-            from src.entities.player import Player
+            # Otherwise, use the standard player movement logic
             Player.on_movement(self, tuple(v))
 
     # ------------------------------------------------------------------
