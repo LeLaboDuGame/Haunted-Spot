@@ -59,7 +59,9 @@ VAMPIRE_DASH_DECAY = 0.92
 VAMPIRE_DASH_MIN_SPEED = 0.5
 VAMPIRE_DASH_RECHARGE = 5
 
-SETTINGS_PATH = "assets/setting/settings.json"
+import os
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SETTINGS_PATH = os.path.join(_PROJECT_ROOT, "assets", "setting", "settings.json")
 HUMAN_CHARACTER_NAMES = ["annie", "danzo", "felix", "fiora", "vampire"]
 
 # ----- GAME MANAGER -----
