@@ -1,3 +1,5 @@
+import time
+
 import pygame
 from pygame import Vector2, Rect
 from pyreverb.reverb import *
@@ -7,6 +9,8 @@ from src.entities.human import Human
 from src.entities.player import Player
 from src.settings import SETTINGS
 from src.utils.animation import Animation
+from src.utils.timer import Timer
+from src.music_and_sound import GameplaySoundManager, SoundManager, VAMPIRE_ATTACK_VOICE_SOUND_NAME
 
 
 @ReverbManager.reverb_object_attribute
@@ -17,15 +21,11 @@ class Vampire(Player):
     """
 
     def __init__(self, pos, current_room_key, player_character_indice, belonging_membership: int = None):
-        super().__init__(pos, current_room_key, player_character_indice, character_size=VAMPIRE_SIZE,
-                         belonging_membership=belonging_membership)
 
-        # --- Attack state ---
+        # --- Attack ---
         self.attacking = False
-        self.attack_timer = 0
-
-        self.attack_cooldown = 0
-        self.attack_delay = VAMPIRE_ATTACK_DELAY
+        self.attack_cooldown_timer = Timer()
+        self.attack_cooldown_timer.reset_time()
         self.attack_rect: Rect = None
         self.attack_image: pygame.Surface = None
 
@@ -47,6 +47,13 @@ class Vampire(Player):
         self._attack_done = False
         self.attack_anim: Animation = None
 
+        # --- Slow ---
+        self._slow_timer = Timer()
+        self._slow_active = False
+
+        super().__init__(pos, current_room_key, player_character_indice, character_size=VAMPIRE_SIZE,
+                         belonging_membership=belonging_membership)
+
     # ------------------------------------------------------------------
     # INIT
     # ------------------------------------------------------------------
@@ -61,7 +68,7 @@ class Vampire(Player):
 
         # Load bite animation frames
         attack_path = "assets/textures/characters/vampire/bite/attack"
-        self.attack_anim = Animation(*[f"{attack_path}-{i}.png" for i in range(1, 7)], resize_factor=10)
+        self.attack_anim = Animation(*[f"{attack_path}-{i}.png" for i in range(1, 7)], resize_factor=2)
 
         super().on_init_from_client()
 
@@ -74,6 +81,8 @@ class Vampire(Player):
         Trigger attack once per key press (no hold repeat).
         :param keys: The keys to trigger
         """
+        if not self.is_owner():
+            return
         if keys[pygame.key.key_code(SETTINGS.key_binds["attack"])]:
             if not self._attack_key_held:
                 self._attack_key_held = True
@@ -82,17 +91,24 @@ class Vampire(Player):
             self._attack_key_held = False
 
     # ------------------------------------------------------------------
+    # SERVER — Slow
+    # ------------------------------------------------------------------
+    def apply_slow(self):
+        self._slow_active = True
+        self._slow_timer.reset_time()
+
+    # ------------------------------------------------------------------
     # CLIENT — Attack trigger
     # ------------------------------------------------------------------
 
     def attack(self):
         """Start an attack: reset state, lock movement, begin animation."""
-        if self.attack_cooldown > 0:
+        if self.attack_cooldown_timer.get_elapsed_time() < VAMPIRE_ATTACK_DELAY:
             return
 
         # print("ATTACK TRIGGERED, cooldown will be:", self.attack_delay)
 
-        self.attack_cooldown = self.attack_delay
+        self.attack_cooldown_timer.reset_time()
 
         # Reset animation cleanly before replaying
         self.attack_anim.stop()
@@ -104,10 +120,14 @@ class Vampire(Player):
         # Reset attack state
         self._lunge_fired = False
         self._attack_done = False
-
         self.attack_rect = None
         self.attack_image = None
         self.attacking = True
+        SoundManager.play_sound_effect(VAMPIRE_ATTACK_VOICE_SOUND_NAME)
+        self.compute_server(self._send_attack_voice_to_room)
+
+    def _send_attack_voice_to_room(self):
+        GameplaySoundManager.play_sound_in_room(self, VAMPIRE_ATTACK_VOICE_SOUND_NAME)
 
     # ------------------------------------------------------------------
     # CLIENT — Attack update (called every tick while attacking)
@@ -162,15 +182,15 @@ class Vampire(Player):
 
     def server_attack(self):
         """Check the hitbox against all humans and apply damage on collision."""
-        attack_rect = self.get_attack_rect()
+        self.attack_rect = self.get_attack_rect()
         # print("SERVER ATTACK - humans:", len(self.humans_list))
         for human in self.humans_list:
 
             # print("  human rect:", human.rect, "attack rect:", attack_rect, "collide:",
             #       attack_rect.colliderect(human.rect))
 
-            if attack_rect.colliderect(human.rect):
-                human.take_damage(1)
+            if self.attack_rect.colliderect(human.rect):
+                human.take_damage(1, attacker=self)
 
     # ------------------------------------------------------------------
     # SERVER — Movement override (locks facing while attacking)
@@ -179,13 +199,22 @@ class Vampire(Player):
     def on_movement(self, changed_pos: tuple[int, int]):
         """Lock facing direction while attacking, allow movement only."""
 
-        if self.attacking:
-            self.block_collisions(Vector2(self.pos.value), Vector2(*changed_pos))
+        v = Vector2(*changed_pos)
+
+        if self._slow_active:
+            if self._slow_timer.get_elapsed_time() < VAMPIRE_SLOW_TIME:
+                v *= VAMPIRE_SLOW_MULT
+            else:
+                self._slow_active = False
+
+        if self.attacking or self.is_dashing:
+            self.block_collisions(Vector2(self.pos.value), v)
             self.update_rect()
             self.check_current_room()
             self.check_visible_room()
         else:
-            super().on_movement(changed_pos)
+            from src.entities.player import Player
+            Player.on_movement(self, tuple(v))
 
     # ------------------------------------------------------------------
     # SHARED — Helpers
@@ -202,36 +231,21 @@ class Vampire(Player):
 
     def get_attack_rect(self) -> pygame.Rect:
         """
-        Compute the attack hitbox in front of the vampire.
-        Starts at the vampire's center and extends in the facing direction.
+        Compute the attack in center of the vampire.
         """
-        dx, dy = self._facing_to_vector()
-        cx, cy = self.rect.centerx, self.rect.centery
-
-        if dx == 1:  # right
-            x = self.rect.centerx
-        elif dx == -1:  # left
-            x = self.rect.centerx - ATTACK_WIDTH
-        else:  # vertical attack, center horizontally
-            x = cx - ATTACK_WIDTH // 2
-
-        if dy == 1:  # down
-            y = self.rect.centery
-        elif dy == -1:  # up
-            y = self.rect.centery - ATTACK_HEIGHT
-        else:  # horizontal attack, center vertically
-            y = cy - ATTACK_HEIGHT // 2
-
-        return pygame.Rect(x, y, ATTACK_WIDTH, ATTACK_HEIGHT)
+        return pygame.Rect(
+            self.rect.centerx - ATTACK_WIDTH // 2,
+            self.rect.centery - ATTACK_HEIGHT // 2,
+            ATTACK_WIDTH,
+            ATTACK_HEIGHT
+        )
 
     # ------------------------------------------------------------------
     # CLIENT — Player update hook (called every tick by parent loop)
     # ------------------------------------------------------------------
 
     def update_client(self):
-        if self.attack_cooldown > 0:
-            self.attack_cooldown -= 1
-
+        # Attack cooldown is now Timer-based, nothing to tick
         if self.attacking:
             self.update_attack()
 
@@ -241,5 +255,11 @@ class Vampire(Player):
 
     def debug_draw(self, screen, camera):
         """Draw the attack hitbox in red for debugging."""
-        if self.attack_rect is not None:
-            camera.draw_rect(screen, (255, 0, 0), self.attack_rect)
+        super().debug_draw(screen, camera)
+        if self.attacking:
+            attack_rect = self.get_attack_rect()
+            surf = pygame.Surface((attack_rect.width, attack_rect.height), pygame.SRCALPHA)
+            surf.fill((255, 0, 0, 80))
+            screen.blit(surf, camera.world_to_screen(attack_rect.x, attack_rect.y))
+
+        # Dash charges are now drawn by Player.debug_draw

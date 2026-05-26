@@ -1,12 +1,34 @@
+from typing import TYPE_CHECKING
+
+import time
+
 import pygame
 from pygame import Vector2
 from pyreverb.reverb import *
 
 from src.config import *
+from src.game_state import GAME_STATE
+from src.items.items import ITEM_MANAGER
 from src.room import ROOM_MANAGER, DoorCollider
 from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
-from src.items import ITEM_MANAGER
+from src.music_and_sound import (
+    DASH_SOUND_NAME,
+    FOOTSTEP_DELAY_AFTER_SOUND_MS,
+    FOOTSTEP_SOUND_NAME,
+    FootstepManager,
+    GameplaySoundManager,
+    SoundManager,
+)
+
+
+FOOTSTEP_SOUND_LENGTH_SECONDS = 0.36
+FOOTSTEP_REMOTE_INTERVAL_SECONDS = FOOTSTEP_SOUND_LENGTH_SECONDS + FOOTSTEP_DELAY_AFTER_SOUND_MS / 1000
+from src.utils.timer import Timer
+
+if TYPE_CHECKING:
+    # import ItemFunctionality
+    from src.items.items import ItemFunctionality
 
 
 @ReverbManager.reverb_object_attribute
@@ -16,13 +38,16 @@ class Player(ReverbObject):
     """
 
     def __init__(self, pos, current_room_key: type[int, int], player_character_indice: int,
-                 character_size: tuple[int, int], belonging_membership: int = None, additional_sync_vars: dict[str, SyncVar] = {}):
+                 character_size: tuple[int, int], belonging_membership: int = None,
+                 additional_sync_vars: dict[str, SyncVar] = None):
         """
         :param pos: The initial position of the player
         :param current_room_key: The room where the player actually is
         :param player_character_indice: The character of the player
         :param additional_sync_vars: The sync variables of the player in addition to the default ones
         """
+        if additional_sync_vars is None:
+            additional_sync_vars = {}
         self.character_size = character_size
         self.pos = SyncVar(pos)
         self.current_room_key = SyncVar(current_room_key if current_room_key is not None else (0, 0))
@@ -32,6 +57,7 @@ class Player(ReverbObject):
         self.animator = None
         self.facing = "front"
         self.is_moving = False
+        self.allow_movement = True
 
         # Load animations into the animator
         self.image = pygame.Surface(self.character_size)
@@ -39,15 +65,47 @@ class Player(ReverbObject):
         self.rect.x = self.pos.value[0]
         self.rect.y = self.pos.value[1]
         self.old_pos = Vector2(self.pos.value)
-        self.on_check_key: list[Callable] = [self.movements, self.on_try_interact] # Client side only !
-        self.held_item = None # Setting the held object to None
+        self.on_check_key: list[Callable] = [self.movements, self.on_try_interact]  # Client side only !
+        self.held_item: "ItemFunctionality" = None  # Setting the held object to None
+        self.held_item_image_path = SyncVar("")
+        self.held_item_name = SyncVar("")
+        self.held_item_image: pygame.Surface | None = None
+        self._interact_was_pressed = False  # New boolean only to get OnKeyDown easily for the interaction button
+        self.is_visible = SyncVar(True)
+        self._next_remote_footstep_at = 0
 
-        self._interact_was_pressed = False # New boolean only to get OnKeyDown easily for the interaction button
+
+        # --- Dash shared state ---
+        if self.player_character == "vampire":
+            self.dash_charges = VAMPIRE_DASH_CHARGES
+        else:
+            self.dash_charges = HUMAN_DASH_CHARGES
+
+        self.dash_velocity = Vector2(0, 0)
+        self.is_dashing = False
+        self._dash_key_held = False
+        self._dash_recharge_timers: list[Timer] = []
 
         super().__init__(init_args=[pos, current_room_key, player_character_indice],
                          sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
-                                    "visible_room_keys": self.visible_room_keys, **additional_sync_vars},
+                                    "visible_room_keys": self.visible_room_keys,
+                                    "held_item_image_path": self.held_item_image_path,
+                                    "held_item_name": self.held_item_name,
+                                    "is_visible": self.is_visible,
+                                    **additional_sync_vars},
                          belonging_membership=belonging_membership)
+
+    def on_held_item_image_path_sync_var_changed(self, new):
+        try:
+            if new != "":
+                # Load and scale the image to be exactly 40x40 pixel
+                self.held_item_image = pygame.transform.scale(pygame.image.load(new), (40, 40)).convert_alpha()
+            else:
+                self.held_item_image = None
+        except FileNotFoundError:
+            warn(f"The image_path: {new} is not a valid path!")
+
+
     def load_move_animation(self):
         """
         Load the move animation for the player.
@@ -72,6 +130,7 @@ class Player(ReverbObject):
         self.rect.y = self.pos.value[1]
 
     def on_init_from_client(self):
+        self.on_check_key.append(self.check_if_dash_key_pressed)
         self.load_move_animation()
         self._update_client()
 
@@ -84,9 +143,12 @@ class Player(ReverbObject):
         """
         This will update the player on the client (position, sprite, etc...)
         """
+        old = self.held_item_image_path.value
         while self.is_alive:
             self._on_check_key()
-
+            if old != self.held_item_image_path.value:
+                old = self.held_item_image_path.value
+                self.on_held_item_image_path_sync_var_changed(self.held_item_image_path.value)
             # Facing
             changed_pos = Vector2(self.pos.value) - self.old_pos
             if changed_pos.x != 0:
@@ -107,6 +169,12 @@ class Player(ReverbObject):
 
             self.update_rect()  # update the player's rect'
             self.old_pos = Vector2(self.pos.value)  # update the old position
+
+            # Update dash and dash recharge
+            if self.is_dashing:
+                self.update_dash()
+            self.update_dash_recharge()
+
             self.update_client()
             time.sleep(1 / FPS)
 
@@ -172,12 +240,24 @@ class Player(ReverbObject):
         return is_in_door
 
     def check_current_room(self):
-        for key, room in ROOM_MANAGER.rooms.items():
-            # Check if the player is in the room
+        current_key = tuple(self.current_room_key.value)
+        current_room = ROOM_MANAGER.rooms.get(current_key)
+        if current_room and self.rect.colliderect(current_room.room_rect):
+            return
 
-            # Get room rect at position room.position
-            room_rect = room.room_rect
-            if self.rect.colliderect(room_rect):
+        for visible_key in self.visible_room_keys.value:
+            if visible_key is None:
+                continue
+            key = tuple(visible_key)
+            if key == current_key:
+                continue
+            room = ROOM_MANAGER.rooms.get(key)
+            if room and self.rect.colliderect(room.room_rect):
+                self.current_room_key.value = key
+                return
+
+        for key, room in ROOM_MANAGER.rooms.items():
+            if self.rect.colliderect(room.room_rect):
                 self.current_room_key.value = key
                 return
 
@@ -189,17 +269,107 @@ class Player(ReverbObject):
         :param changed_pos: A tuple of the coordinates to add or remove to the player to make it move
                             depending on its input.
         """
+        # Check if movement are allowed
+        if not self.allow_movement:
+            return
 
+        start_pos = Vector2(self.pos.value)
         self.block_collisions(Vector2(self.pos.value), Vector2(*changed_pos))
         self.update_rect()
 
         self.check_current_room()
         self.check_visible_room()
+        if not self.is_dashing and Vector2(self.pos.value).distance_squared_to(start_pos) > 0:
+            self._send_footstep_sound_to_others()
 
     def _on_check_key(self):
         keys = pygame.key.get_pressed()
+        if GAME_STATE.paused:
+            self._interact_was_pressed = keys[pygame.key.key_code(SETTINGS.key_binds["interact"])]
+            return
+
         for func in self.on_check_key:
             func(keys)
+
+    def check_if_dash_key_pressed(self, keys: dict[int, bool] = None):
+        if not self.is_owner():
+            return
+
+        held = keys[pygame.key.key_code(SETTINGS.key_binds["dash"])]
+        if held:
+            if not self._dash_key_held:
+                self._dash_key_held = True
+                self.dash()
+        else:
+            self._dash_key_held = False
+
+    def dash(self):
+        if self.dash_charges <= 0:
+            return
+
+        # Determine constants based on character type
+        if self.player_character == "vampire":
+            dash_speed = VAMPIRE_DASH_SPEED
+        else:
+            dash_speed = HUMAN_DASH_SPEED
+
+        self.dash_charges -= 1
+        t = Timer()
+        t.reset_time()
+        self._dash_recharge_timers.append(t)
+
+        dx, dy = self._facing_to_vector()
+        self.dash_velocity = Vector2(dx, dy) * dash_speed
+        self.is_dashing = True
+        # Dash feedback is immediate for the owner, while the server forwards it only to nearby visible players.
+        SoundManager.play_sound_effect(DASH_SOUND_NAME)
+        self.compute_server(self._send_dash_sound_to_others)
+
+    def _facing_to_vector(self) -> tuple[int, int]:
+        return {
+            "right": (1, 0),
+            "left": (-1, 0),
+            "front": (0, 1),
+            "back": (0, -1),
+        }.get(self.facing, (0, 1))
+
+    def update_dash(self):
+        """
+            Applies and decays the dash velocity each frame.
+            Called every frame while a dash may be active.
+        """
+        if self.player_character == "vampire":
+            min_speed = VAMPIRE_DASH_MIN_SPEED
+            decay = VAMPIRE_DASH_DECAY
+        else:
+            min_speed = HUMAN_DASH_MIN_SPEED
+            decay = HUMAN_DASH_DECAY
+
+        if self.dash_velocity.length() > min_speed:
+            self.compute_server(self.on_movement, tuple(self.dash_velocity))
+            self.dash_velocity *= decay
+        else:
+            self.dash_velocity = Vector2(0, 0)
+            self.is_dashing = False
+
+    def update_dash_recharge(self):
+        """
+            Checks all active recharge timers and restores a charge for each that has expired.
+            Each dash charge recharges independently, so multi-charge classes refill one at a time.
+            Called every frame.
+        """
+        if self.player_character == "vampire":
+            recharge_time = VAMPIRE_DASH_RECHARGE
+            max_charges = VAMPIRE_DASH_CHARGES
+        else:
+            recharge_time = HUMAN_DASH_RECHARGE
+            max_charges = HUMAN_DASH_CHARGES
+
+        recharged = [t for t in self._dash_recharge_timers
+                     if t.get_elapsed_time() >= recharge_time]
+        for t in recharged:
+            self._dash_recharge_timers.remove(t)
+            self.dash_charges = min(self.dash_charges + 1, max_charges)  # Never exceed the cap
 
     def movements(self, keys: dict[int, bool] = None):
         """
@@ -207,7 +377,7 @@ class Player(ReverbObject):
         Only run if it is the owner of the player
         """
         # Check if the player is the owner and if pygame is initialized
-        if self.is_owner() and pygame.get_init():
+        if pygame.get_init() and self.is_alive and self.is_owner():
             changed_pos = Vector2(0, 0)
             if keys[pygame.key.key_code(SETTINGS.key_binds["left"])]:
                 changed_pos.x -= PLAYER_SPEED
@@ -218,6 +388,9 @@ class Player(ReverbObject):
             if keys[pygame.key.key_code(SETTINGS.key_binds["down"])]:
                 changed_pos.y += PLAYER_SPEED
 
+            # The owner hears their own footsteps immediately; the server sends footsteps to other clients.
+            FootstepManager.update_walking(changed_pos != Vector2(0, 0))
+
             if changed_pos != Vector2(0, 0):  # if movement detected
                 self.compute_server(self.on_movement, tuple(changed_pos))
 
@@ -227,8 +400,11 @@ class Player(ReverbObject):
 
         # Use the held item
         if self.held_item is not None:
-            self.held_item.on_use(self)
-            self.held_item = None  # Disappear after usage
+            if self.held_item.on_use(self):  # Check if the usage of the object is allowed
+                self.held_item = None  # Disappear after usage
+                self.held_item_image_path.value = ""
+                self.held_item_name.value = ""
+
             return
 
         # Interact with or pick up a nearby ROItem
@@ -236,13 +412,64 @@ class Player(ReverbObject):
         if nearby_item is not None:
             nearby_item.on_interacted(self)
 
+    def _send_footstep_sound_to_others(self):
+        # Other nearby/visible clients hear this player's footsteps; the owner already plays them locally.
+        now = time.monotonic()
+        if now < self._next_remote_footstep_at:
+            return
+
+        self._next_remote_footstep_at = now + FOOTSTEP_REMOTE_INTERVAL_SECONDS
+        GameplaySoundManager.play_sound_in_room(self, FOOTSTEP_SOUND_NAME)
+
+    def _send_dash_sound_to_others(self):
+        # Dash is charge-limited, so it only needs the optimized audible-player send path.
+        GameplaySoundManager.play_sound_in_room(self, DASH_SOUND_NAME)
 
     def on_try_interact(self, keys: dict[int, bool]):
         """Check  for interact key pressed"""
+        if not self.is_owner():
+            return
         interact_pressed = keys[pygame.key.key_code(SETTINGS.key_binds["interact"])]
         if interact_pressed and not self._interact_was_pressed:
             self.compute_server(self.server_interaction)
         self._interact_was_pressed = interact_pressed
 
+    def debug_draw(self, screen, camera):
+        """Draw dash charges on top of the player."""
+        if self.player_character == "vampire":
+            max_charges = VAMPIRE_DASH_CHARGES
+            recharge_time = VAMPIRE_DASH_RECHARGE
+        else:
+            max_charges = HUMAN_DASH_CHARGES
+            recharge_time = HUMAN_DASH_RECHARGE
 
+        for i in range(max_charges):
+            r = pygame.Rect(self.rect.x + i * 12, self.rect.y - 10, 8, 8)
 
+            if i < self.dash_charges:
+                colour = (0, 220, 255, 120)
+                surf = pygame.Surface((8, 8), pygame.SRCALPHA)
+                surf.fill(colour)
+                screen.blit(surf, camera.world_to_screen(r.x, r.y))
+            else:
+                # Calculate progress for the charge currently recharging
+                charge_index = i - self.dash_charges
+                if 0 <= charge_index < len(self._dash_recharge_timers):
+                    timer = self._dash_recharge_timers[charge_index]
+                    progress = min(1.0, timer.get_elapsed_time() / recharge_time)
+
+                    # Background
+                    bg_surf = pygame.Surface((8, 8), pygame.SRCALPHA)
+                    bg_surf.fill((40, 60, 80, 120))
+                    screen.blit(bg_surf, camera.world_to_screen(r.x, r.y))
+
+                    # Fill
+                    fill_h = int(8 * progress)
+                    if fill_h > 0:
+                        fill_surf = pygame.Surface((8, fill_h), pygame.SRCALPHA)
+                        fill_surf.fill((0, 220, 255, 120))
+                        screen.blit(fill_surf, camera.world_to_screen(r.x, r.y + (8 - fill_h)))
+                else:
+                    bg_surf = pygame.Surface((8, 8), pygame.SRCALPHA)
+                    bg_surf.fill((40, 60, 80, 120))
+                    screen.blit(bg_surf, camera.world_to_screen(r.x, r.y))
