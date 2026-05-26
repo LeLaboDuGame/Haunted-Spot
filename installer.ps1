@@ -10,7 +10,7 @@ else
 {
     Write-Host "Python is not installed."
     Write-Host "Installing python..."
-    winget install -e --id Python.Python.3
+    winget install --id Python.Python.3.13 --exact --version 3.13.7
 }
 
 Write-Host "Check if pip is installed..."
@@ -27,7 +27,7 @@ else
 
 Write-Host "Installing requirement..."
 Write-Host "Creating virtual environment..."
-python -m venv venv
+python -m venv .venv
 
 Write-Host "Activating virtual environment..."
 # Correct PowerShell activation script

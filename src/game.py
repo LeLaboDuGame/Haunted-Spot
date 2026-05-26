@@ -1,9 +1,11 @@
 import os
+import random
 import socket
+import time
 
 import pygame
-from pygame import Vector2
 from colorama.ansi import Fore, Back, Style
+from pygame import Vector2
 from pyreverb.reverb import ReverbManager, ReverbSide
 from pyreverb.reverb_kernel import client_event_registry
 
@@ -12,22 +14,26 @@ from src.entities.ghost import Ghost
 from src.entities.human import Human
 
 from src.entities.vampire import Vampire
-from src.items import ITEM_MANAGER
-from src.entities.player import Player
 from src.game_state import GAME_STATE
+from src.music_and_sound import AmbienceManager, MusicManager, SoundManager
+from src.items.items import ITEM_MANAGER
+from src.items.saltcellar_item import SaltROItem
 from src.room import ROOM_MANAGER, Room, load_room_manager
 from src.settings import SETTINGS
-from src.ui import UIButton, scale_surface_9_slice, UIText
-
+from src.ui import UIButton, scale_surface_9_slice, UIText, UISlider, Menu, MenuManager
 from src.utils.HUD import HealthHUD, GhostAlertHUD, DashHUD, GhostVisionHUD, BloodEffectHUD, IceEffectHUD
+from src.utils.timer import Timer
+from typing import TYPE_CHECKING
+from src.entities.player import Player
+
 
 FONT_PATH = "assets/fonts/AmaticSC-Regular.ttf"
 NOTICE_FONT_PATH = "assets/fonts/KiwiSoda.ttf"
 PLAY_MENU_IMAGE_BTN_STYLE = ("white", (0, 0, 0, 0), "white", (0, 0, 0, 0), "white", (0, 0, 0, 0))
 PLAY_MENU_BACK_BUTTON_SIZE = (250, 100)
 PLAY_MENU_BACK_BUTTON_OFFSET = Vector2(650, 400)
-PENDING_REVERB_MEMBERSHIPS: dict[str, int] = {}
-PENDING_REVERB_CONNECTED_STATES: dict[str, bool] = {}
+
+game_over_result = "None"
 
 
 def print_game(msg):
@@ -47,29 +53,7 @@ def clear_local_reverb_objects():
         if ro != "DESTROYED":
             ro.is_alive = False
     ReverbManager.REVERB_OBJECTS.clear()
-    PENDING_REVERB_MEMBERSHIPS.clear()
-    PENDING_REVERB_CONNECTED_STATES.clear()
     GameRenderer.bottom_notices.clear()
-
-
-def apply_pending_reverb_memberships():
-    for uid, belonging_membership in list(PENDING_REVERB_MEMBERSHIPS.items()):
-        try:
-            ro = ReverbManager.get_reverb_object(uid)
-        except Exception:
-            continue
-        ro.belonging_membership = belonging_membership
-        PENDING_REVERB_MEMBERSHIPS.pop(uid, None)
-
-
-def apply_pending_reverb_connected_states():
-    for uid, is_connected in list(PENDING_REVERB_CONNECTED_STATES.items()):
-        try:
-            ro = ReverbManager.get_reverb_object(uid)
-        except Exception:
-            continue
-        ro.is_connected = is_connected
-        PENDING_REVERB_CONNECTED_STATES.pop(uid, None)
 
 
 class Camera:
@@ -107,29 +91,254 @@ class Camera:
         return self.blit_count / (current_time - self.init_time)
 
 
+class InGamePauseRootMenu(Menu):
+    def __init__(self, manager: MenuManager, pause_menu):
+        super().__init__(manager)
+        self.pause_menu = pause_menu
+        rect = self.pause_menu.rect
+        center_x = rect.centerx
+        start_y = rect.centery - 40
+        pause_button_size = (350, 60)
+
+        self.title_text = UIText("Pause", FONT_PATH, 50, (center_x, rect.centery - 210),
+                                 anchor="center", align="center")
+        self.btn_groups = pygame.sprite.Group(
+            self.pause_menu.make_text_button((center_x, start_y - 70), pause_button_size,
+                                             "Back to Game", self.pause_menu.close_pause),
+            self.pause_menu.make_text_button((center_x, start_y + 15), pause_button_size,
+                                             "Options", self.pause_menu.open_options),
+            self.pause_menu.make_text_button((center_x, start_y + 100), pause_button_size,
+                                             "Disconnect", self.pause_menu.open_disconnect_confirmation)
+        )
+
+    def handle_event(self, event):
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            self.pause_menu.close_pause()
+            return
+        self.btn_groups.update(event)
+
+    def draw(self, screen: pygame.Surface):
+        self.title_text.draw(screen)
+        self.btn_groups.draw(screen)
+
+
+class InGameOptionsMenu(Menu):
+    def __init__(self, manager: MenuManager, pause_menu):
+        super().__init__(manager)
+        self.pause_menu = pause_menu
+        self.lesson_for_key = False
+        self.key_type_to_set = ""
+        self.key_bind_buttons: dict[str, UIButton] = {}
+        self.btn_groups = pygame.sprite.Group()
+        self._build_buttons()
+
+    def _build_buttons(self):
+        rect = self.pause_menu.rect
+        center_x = rect.centerx
+        options_start_y = rect.centery - 220
+        col_offset = 180
+        row_gap = 62
+
+        self.music_and_sound_btn = self.pause_menu.make_text_button(
+            (center_x, options_start_y), (380, 60),
+            "Music and Sounds", self.pause_menu.open_audio_options
+        )
+        self.screen_size_btn = self.pause_menu.make_text_button(
+            (center_x, options_start_y + 70), (300, 60),
+            self.pause_menu.get_screen_size_label(), self.on_screen_size_btn
+        )
+        self.fullscreen_btn = self.pause_menu.make_text_button(
+            (center_x, options_start_y + 140), (350, 60),
+            self.pause_menu.get_fullscreen_label(), self.on_fullscreen_btn
+        )
+        self.key_bind_buttons = {
+            "up": self.pause_menu.make_text_button((center_x - col_offset, options_start_y + 210), (250, 60),
+                                                   self.pause_menu.get_key_label("up"), self.on_key_set_btn, ["up"]),
+            "down": self.pause_menu.make_text_button((center_x + col_offset, options_start_y + 210), (250, 60),
+                                                     self.pause_menu.get_key_label("down"), self.on_key_set_btn,
+                                                     ["down"]),
+            "left": self.pause_menu.make_text_button(
+                (center_x - col_offset, options_start_y + 210 + row_gap), (250, 60),
+                self.pause_menu.get_key_label("left"), self.on_key_set_btn, ["left"]
+            ),
+            "right": self.pause_menu.make_text_button(
+                (center_x + col_offset, options_start_y + 210 + row_gap), (250, 60),
+                self.pause_menu.get_key_label("right"), self.on_key_set_btn, ["right"]
+            ),
+            "interact": self.pause_menu.make_text_button(
+                (center_x - col_offset, options_start_y + 210 + row_gap * 2), (280, 60),
+                self.pause_menu.get_key_label("interact"), self.on_key_set_btn, ["interact"]
+            ),
+            "attack": self.pause_menu.make_text_button(
+                (center_x + col_offset, options_start_y + 210 + row_gap * 2), (280, 60),
+                self.pause_menu.get_key_label("attack"), self.on_key_set_btn, ["attack"]
+            ),
+            "revive": self.pause_menu.make_text_button(
+                (center_x - col_offset, options_start_y + 210 + row_gap * 3), (280, 60),
+                self.pause_menu.get_key_label("revive"), self.on_key_set_btn, ["revive"]
+            ),
+            "dash": self.pause_menu.make_text_button(
+                (center_x + col_offset, options_start_y + 210 + row_gap * 3), (280, 60),
+                self.pause_menu.get_key_label("dash"), self.on_key_set_btn, ["dash"]
+            ),
+        }
+        self.options_back_btn = self.pause_menu.build_back_button(self.pause_menu.rect, self.manager.quit_menu)
+        self.btn_groups.add(
+            self.music_and_sound_btn, self.screen_size_btn, self.fullscreen_btn,
+            *self.key_bind_buttons.values(), self.options_back_btn
+        )
+
+    def on_opening(self):
+        self.lesson_for_key = False
+        self.screen_size_btn.text.set_text(self.pause_menu.get_screen_size_label())
+        self.fullscreen_btn.text.set_text(self.pause_menu.get_fullscreen_label())
+        for key_type, button in self.key_bind_buttons.items():
+            button.text.set_text(self.pause_menu.get_key_label(key_type))
+
+    def on_quitting(self):
+        self.lesson_for_key = False
+        SETTINGS.save_settings()
+
+    def on_screen_size_btn(self):
+        self.pause_menu.screen_size_index = (self.pause_menu.screen_size_index + 1) % len(self.pause_menu.screen_sizes)
+        SETTINGS.screen_size = self.pause_menu.screen_sizes[self.pause_menu.screen_size_index]
+        self.screen_size_btn.text.set_text(self.pause_menu.get_screen_size_label())
+
+    def on_key_set_btn(self, key_type):
+        self.key_type_to_set = key_type
+        self.lesson_for_key = True
+
+    def on_fullscreen_btn(self):
+        SETTINGS.fullscreen = not SETTINGS.fullscreen
+        self.fullscreen_btn.text.set_text(self.pause_menu.get_fullscreen_label())
+
+    def handle_event(self, event):
+        if self.lesson_for_key and event.type == pygame.KEYDOWN:
+            key_name = pygame.key.name(event.key)
+            SETTINGS.key_binds[self.key_type_to_set] = key_name
+            key_label = self.pause_menu.get_key_label(self.key_type_to_set)
+            self.key_bind_buttons[self.key_type_to_set].text.set_text(key_label)
+            self.lesson_for_key = False
+            return
+
+        super().handle_event(event)
+        self.btn_groups.update(event)
+
+    def draw(self, screen: pygame.Surface):
+        self.btn_groups.draw(screen)
+
+
+class InGameAudioMenu(Menu):
+    def __init__(self, manager: MenuManager, pause_menu):
+        super().__init__(manager)
+        self.pause_menu = pause_menu
+        rect = self.pause_menu.rect
+        center_x = rect.centerx
+
+        self.slider_groups = pygame.sprite.Group(
+            UISlider((center_x, rect.centery - 120), (560, 90), "Master Volume",
+                     SETTINGS.volume_settings["master"], FONT_PATH, 36,
+                     self.on_volume_slider_changed, ["master"]),
+            UISlider((center_x, rect.centery), (560, 90), "Sound Effects",
+                     SETTINGS.volume_settings["sound_effects"], FONT_PATH, 36,
+                     self.on_volume_slider_changed, ["sound_effects"]),
+            UISlider((center_x, rect.centery + 120), (560, 90), "Music",
+                     SETTINGS.volume_settings["music"], FONT_PATH, 36,
+                     self.on_volume_slider_changed, ["music"])
+        )
+        self.btn_groups = pygame.sprite.Group(
+            self.pause_menu.build_back_button(rect, self.manager.quit_menu)
+        )
+
+    def on_quitting(self):
+        SETTINGS.save_settings()
+
+    def on_volume_slider_changed(self, value: float, volume_type: str):
+        SETTINGS.set_volume(volume_type, value)
+        MusicManager.apply_music_volume()
+        SoundManager.apply_sound_effects_volume()
+        AmbienceManager.apply_volume()
+
+    def handle_event(self, event):
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            self.manager.quit_menu()
+            return
+        self.slider_groups.update(event)
+        self.btn_groups.update(event)
+
+    def draw(self, screen: pygame.Surface):
+        self.slider_groups.draw(screen)
+        self.btn_groups.draw(screen)
+
+
+class InGameDisconnectConfirmationMenu(Menu):
+    def __init__(self, manager: MenuManager, pause_menu):
+        super().__init__(manager)
+        self.pause_menu = pause_menu
+        rect = self.pause_menu.rect
+        center_x = rect.centerx
+        start_y = rect.centery - 40
+
+        confirm_lines = [
+            "Exiting the game will end the session for all players.",
+            "Are you sure you want to continue ?"
+        ]
+        self.confirm_text_lines = [
+            UIText(line, FONT_PATH, 38, (center_x, rect.centery - 155 + i * 58),
+                   anchor="center", align="center")
+            for i, line in enumerate(confirm_lines)
+        ]
+        confirm_button_size = (160, 60)
+        self.btn_groups = pygame.sprite.Group(
+            self.pause_menu.make_text_button((center_x - 95, start_y + 130), confirm_button_size,
+                                             "Yes", self.pause_menu.disconnect),
+            self.pause_menu.make_text_button((center_x + 95, start_y + 130), confirm_button_size,
+                                             "No", self.manager.quit_menu)
+        )
+
+    def handle_event(self, event):
+        super().handle_event(event)
+        self.btn_groups.update(event)
+
+    def draw(self, screen: pygame.Surface):
+        for line_text in self.confirm_text_lines:
+            line_text.draw(screen)
+        self.btn_groups.draw(screen)
+
+
 class InGamePauseMenu:
-    VIEW_PAUSE = "pause"
-    VIEW_OPTIONS = "options"
-    VIEW_HOST_DISCONNECT_CONFIRMATION = "host_disconnect_confirmation"
+    MENU_PAUSE = "pause"
+    MENU_OPTIONS = "options"
+    MENU_AUDIO = "audio"
+    MENU_DISCONNECT_CONFIRMATION = "disconnect_confirmation"
 
     def __init__(self, renderer):
         self.renderer = renderer
+        self.rect = renderer.screen.get_rect()
         self.options_ui_font_size = 44
         self.blank_button_image = pygame.image.load("assets/textures/play_menu_buttons/blank.bt.png").convert_alpha()
-        self.back_button_source_image = pygame.image.load("assets/textures/play_menu_buttons/back_bt.png").convert_alpha()
-        self.view = self.VIEW_PAUSE
-        self.lesson_for_key = False
-        self.key_type_to_set = ""
+        self.back_button_source_image = pygame.image.load(
+            "assets/textures/play_menu_buttons/back_bt.png").convert_alpha()
         self.screen_sizes = [[3840, 2160], [1920, 1080], [1280, 720], [1024, 768], [800, 600], [640, 480]]
         self.screen_size_index = self._get_screen_size_index()
         self._button_style_cache: dict[tuple[int, int], tuple] = {}
-        self.main_btn_groups = pygame.sprite.Group()
-        self.options_btn_groups = pygame.sprite.Group()
-        self.confirm_btn_groups = pygame.sprite.Group()
-        self.pause_title_text: UIText = None
-        self.confirm_text_lines: list[UIText] = []
-        self.key_bind_buttons: dict[str, UIButton] = {}
-        self._build_buttons()
+        self.menu_manager = MenuManager()
+        self._build_menus()
+
+    def _build_menus(self):
+        self.menu_manager.add_menu(self.MENU_PAUSE, InGamePauseRootMenu(self.menu_manager, self))
+        self.menu_manager.add_menu(self.MENU_OPTIONS, InGameOptionsMenu(self.menu_manager, self))
+        self.menu_manager.add_menu(self.MENU_AUDIO, InGameAudioMenu(self.menu_manager, self))
+        self.menu_manager.add_menu(
+            self.MENU_DISCONNECT_CONFIRMATION,
+            InGameDisconnectConfirmationMenu(self.menu_manager, self)
+        )
+        self.menu_manager.set_default(self.MENU_PAUSE)
+        self._set_menu_stack(self.MENU_PAUSE)
+
+    def _set_menu_stack(self, name: str):
+        self.menu_manager.open_menus = [name]
+        self.menu_manager.set_menu(name, append=False)
 
     def _get_screen_size_index(self):
         try:
@@ -137,7 +346,16 @@ class InGamePauseMenu:
         except ValueError:
             return 0
 
-    def _build_option_button_style(self, width: int, height: int):
+    def get_screen_size_label(self):
+        return "x".join(map(str, SETTINGS.screen_size))
+
+    def get_fullscreen_label(self):
+        return f"Fullscreen: {'Yes' if SETTINGS.fullscreen else 'No'}"
+
+    def get_key_label(self, key_type: str):
+        return f"{key_type.capitalize()}: {SETTINGS.key_binds[key_type].upper()}"
+
+    def build_option_button_style(self, width: int, height: int):
         cache_key = (width, height)
         if cache_key in self._button_style_cache:
             return self._button_style_cache[cache_key]
@@ -151,17 +369,16 @@ class InGamePauseMenu:
         self._button_style_cache[cache_key] = style
         return style
 
-    def _make_text_button(self, pos, size, label: str, callback, callback_args=None):
-        # Reuses cached 9-slice styles so every button with the same size shares prepared surfaces.
+    def make_text_button(self, pos, size, label: str, callback, callback_args=None):
         return UIButton(
             pos, size, label, FONT_PATH, self.options_ui_font_size,
-            *self._build_option_button_style(*size),
+            *self.build_option_button_style(*size),
             callback_pressed=callback,
             callback_args=callback_args,
             text_align="center"
         )
 
-    def _build_back_button(self, rect: pygame.Rect, callback_pressed):
+    def build_back_button(self, rect: pygame.Rect, callback_pressed):
         size = PLAY_MENU_BACK_BUTTON_SIZE
         image = pygame.transform.smoothscale(self.back_button_source_image, size).convert_alpha()
         half_width = size[0] // 2
@@ -180,186 +397,39 @@ class InGamePauseMenu:
             *PLAY_MENU_IMAGE_BTN_STYLE
         )
 
-    def _build_buttons(self):
-        rect = self.renderer.screen.get_rect()
-        center_x = rect.centerx
-        start_y = rect.centery - 40
-
-        self.main_btn_groups.empty()
-        self.options_btn_groups.empty()
-
-        # The pause menu is split into separate views so only the active button group receives input.
-        self.pause_title_text = UIText("Pause", FONT_PATH, 50, (center_x, rect.centery - 210),
-                                       anchor="center", align="center")
-
-        # Hosts get a confirmation step because leaving the session closes the game for everyone.
-        confirm_lines = [
-            "Exiting the game will end the session for all players.",
-            "Are you sure you want to continue ?"
-        ]
-        self.confirm_text_lines = []
-        confirm_font_sizes = [38, 38]
-        for i, line in enumerate(confirm_lines):
-            self.confirm_text_lines.append(
-                UIText(line, FONT_PATH, confirm_font_sizes[i], (center_x, rect.centery - 155 + i * 58),
-                       anchor="center", align="center")
-            )
-
-        pause_button_size = (350, 60)
-        self.main_btn_groups.add(
-            self._make_text_button((center_x, start_y - 70), pause_button_size, "Back to Game", self.back_to_game),
-            self._make_text_button((center_x, start_y + 15), pause_button_size, "Options", self.open_options),
-            # Host disconnection closes the whole session; clients can leave immediately.
-            self._make_text_button(
-                (center_x, start_y + 100),
-                pause_button_size,
-                "Disconnect",
-                self.open_host_disconnect_confirmation if ReverbManager.IS_HOST else self.disconnect
-            )
-        )
-
-        confirm_button_size = (160, 60)
-        self.confirm_btn_groups.empty()
-        self.confirm_btn_groups.add(
-            self._make_text_button((center_x - 95, start_y + 130), confirm_button_size, "Yes", self.disconnect),
-            self._make_text_button((center_x + 95, start_y + 130), confirm_button_size, "No", self.cancel_disconnect)
-        )
-
-        options_start_y = rect.centery - 45
-        col_offset = 180
-        self.screen_size_btn = self._make_text_button(
-            (center_x, options_start_y - 150), (300, 60),
-            "x".join(list(map(str, SETTINGS.screen_size))), self.on_screen_size_btn
-        )
-        self.fullscreen_btn = self._make_text_button(
-            (center_x, options_start_y - 70), (350, 60),
-            f"Fullscreen: {'Yes' if SETTINGS.fullscreen else 'No'}", self.on_fullscreen_btn
-        )
-        self.key_bind_buttons = {
-            "up": self._make_text_button((center_x - col_offset, options_start_y), (250, 60),
-                                         f"Up: {SETTINGS.key_binds['up'].upper()}",
-                                         self.on_key_set_btn, ["up"]),
-            "down": self._make_text_button((center_x + col_offset, options_start_y), (250, 60),
-                                           f"Down: {SETTINGS.key_binds['down'].upper()}",
-                                           self.on_key_set_btn, ["down"]),
-            "left": self._make_text_button((center_x - col_offset, options_start_y + 85), (250, 60),
-                                           f"Left: {SETTINGS.key_binds['left'].upper()}",
-                                           self.on_key_set_btn, ["left"]),
-            "right": self._make_text_button((center_x + col_offset, options_start_y + 85), (250, 60),
-                                            f"Right: {SETTINGS.key_binds['right'].upper()}",
-                                            self.on_key_set_btn, ["right"]),
-            "interact": self._make_text_button((center_x - col_offset, options_start_y + 170), (280, 60),
-                                               f"Interact: {SETTINGS.key_binds['interact'].upper()}",
-                                               self.on_key_set_btn, ["interact"]),
-            "attack": self._make_text_button((center_x + col_offset, options_start_y + 170), (280, 60),
-                                             f"Attack: {SETTINGS.key_binds['attack'].upper()}",
-                                             self.on_key_set_btn, ["attack"]),
-            "revive": self._make_text_button((center_x - col_offset, options_start_y + 255), (280, 60),
-                                             f"Revive: {SETTINGS.key_binds['revive'].upper()}",
-                                             self.on_key_set_btn, ["revive"]),
-            "dash": self._make_text_button((center_x + col_offset, options_start_y + 255), (280, 60),
-                                           f"Dash: {SETTINGS.key_binds['dash'].upper()}",
-                                           self.on_key_set_btn, ["dash"]),
-        }
-        self.up_key_btn = self.key_bind_buttons["up"]
-        self.down_key_btn = self.key_bind_buttons["down"]
-        self.left_key_btn = self.key_bind_buttons["left"]
-        self.right_key_btn = self.key_bind_buttons["right"]
-        self.interact_key_btn = self.key_bind_buttons["interact"]
-        self.attack_key_btn = self.key_bind_buttons["attack"]
-        self.revive_key_btn = self.key_bind_buttons["revive"]
-        self.dash_key_btn = self.key_bind_buttons["dash"]
-        self.options_back_btn = self._build_back_button(self.renderer.screen.get_rect(), self.open_pause)
-
-        self.options_btn_groups.add(
-            self.screen_size_btn, self.fullscreen_btn, self.up_key_btn, self.down_key_btn,
-            self.left_key_btn, self.right_key_btn, self.interact_key_btn, self.attack_key_btn,
-            self.revive_key_btn, self.dash_key_btn, self.options_back_btn
-        )
-
-    def _save_options_if_needed(self):
-        if self.view == self.VIEW_OPTIONS:
-            SETTINGS.save_settings()
-
     def enter_pause(self):
-        self.view = self.VIEW_PAUSE
-        self.lesson_for_key = False
-
-    def back_to_game(self):
-        # Persist option changes before returning from the options view to gameplay.
-        self.close_pause()
+        self._set_menu_stack(self.MENU_PAUSE)
 
     def close_pause(self):
-        self._save_options_if_needed()
-        self.view = self.VIEW_PAUSE
-        self.lesson_for_key = False
+        current_menu = self.menu_manager.current_menu
+        if current_menu and self.menu_manager.current_name in (self.MENU_OPTIONS, self.MENU_AUDIO):
+            current_menu.on_quitting()
+        self._set_menu_stack(self.MENU_PAUSE)
         GAME_STATE.paused = False
 
     def disconnect(self):
-        # Leaving the pause menu always unpauses locally before the renderer shuts down.
         GAME_STATE.paused = False
-        if ReverbManager.IS_HOST and ReverbManager.REVERB_CONNECTION:
-            # The server decides how to notify other players when the host ends the session.
-            ReverbManager.REVERB_CONNECTION.send("host_close_the_game")
-            GameRenderer.host_closed_session = True
-            GameRenderer.return_to_main_menu = False
-        else:
-            # Non-host players can return to the launcher; their server-side character stays reconnectable.
-            GameRenderer.return_to_main_menu = True
+        if ReverbManager.REVERB_CONNECTION:
+            # Any player can request a full session close; the server notifies every connected client.
+            ReverbManager.REVERB_CONNECTION.send("close_the_game")
+        GameRenderer.session_closed = True
+        GameRenderer.return_to_main_menu = True
         GameRenderer.running = False
 
-    def open_host_disconnect_confirmation(self):
-        # Switch to the host-only confirmation view instead of disconnecting immediately.
-        self.view = self.VIEW_HOST_DISCONNECT_CONFIRMATION
-
-    def cancel_disconnect(self):
-        self.view = self.VIEW_PAUSE
-
-    def open_pause(self):
-        self._save_options_if_needed()
-        self.view = self.VIEW_PAUSE
-        self.lesson_for_key = False
-
     def open_options(self):
-        self.view = self.VIEW_OPTIONS
-        self.lesson_for_key = False
+        self.menu_manager.set_menu(self.MENU_OPTIONS)
 
-    def on_screen_size_btn(self):
-        self.screen_size_index = (self.screen_size_index + 1) % len(self.screen_sizes)
-        SETTINGS.screen_size = self.screen_sizes[self.screen_size_index]
-        self.screen_size_btn.text.set_text("x".join(map(str, SETTINGS.screen_size)))
+    def open_audio_options(self):
+        self.menu_manager.set_menu(self.MENU_AUDIO)
 
-    def on_key_set_btn(self, key_type):
-        self.key_type_to_set = key_type
-        self.lesson_for_key = True
-
-    def on_fullscreen_btn(self):
-        SETTINGS.fullscreen = not SETTINGS.fullscreen
-        self.fullscreen_btn.text.set_text(f"Fullscreen: {'Yes' if SETTINGS.fullscreen else 'No'}")
+    def open_disconnect_confirmation(self):
+        self.menu_manager.set_menu(self.MENU_DISCONNECT_CONFIRMATION)
 
     def handle_event(self, event):
-        # Route input according to the current pause subview.
-        if self.view == self.VIEW_OPTIONS:
-            if self.lesson_for_key and event.type == pygame.KEYDOWN:
-                # The next key press replaces the selected binding, then normal menu input resumes.
-                key_name = pygame.key.name(event.key)
-                SETTINGS.key_binds[self.key_type_to_set] = key_name
-                self._refresh_key_button(self.key_type_to_set, key_name)
-                self.lesson_for_key = False
-                return
+        self.menu_manager.handle_event(event)
 
-        self._active_button_group().update(event)
-
-    def _active_button_group(self):
-        if self.view == self.VIEW_OPTIONS:
-            return self.options_btn_groups
-        if self.view == self.VIEW_HOST_DISCONNECT_CONFIRMATION:
-            return self.confirm_btn_groups
-        return self.main_btn_groups
-
-    def _refresh_key_button(self, key_type, key_name):
-        if key_type in self.key_bind_buttons:
-            self.key_bind_buttons[key_type].text.set_text(f"{key_type.capitalize()}: {key_name.upper()}")
+    def update(self):
+        self.menu_manager.update()
 
     def _draw_background(self, surface: pygame.Surface):
         width, height = surface.get_size()
@@ -375,24 +445,8 @@ class InGamePauseMenu:
 
     def draw(self, surface: pygame.Surface):
         self._draw_background(surface)
+        self.menu_manager.draw(surface)
 
-        # Draw only the active pause subview to keep click targets and visuals aligned.
-        if self.view == self.VIEW_OPTIONS:
-            self.options_btn_groups.draw(surface)
-        elif self.view == self.VIEW_HOST_DISCONNECT_CONFIRMATION:
-            self._draw_host_disconnect_confirmation(surface)
-            self.confirm_btn_groups.draw(surface)
-        else:
-            self._draw_pause_title(surface)
-            self.main_btn_groups.draw(surface)
-
-    def _draw_pause_title(self, surface: pygame.Surface):
-        if self.pause_title_text:
-            self.pause_title_text.draw(surface)
-
-    def _draw_host_disconnect_confirmation(self, surface: pygame.Surface):
-        for line_text in self.confirm_text_lines:
-            line_text.draw(surface)
 
 class GameRenderer:
     """
@@ -401,7 +455,7 @@ class GameRenderer:
     running = True
     return_to_main_menu = False
     main_menu_error = ""
-    host_closed_session = False
+    session_closed = False
     bottom_notices = []
 
     def __init__(self):
@@ -417,6 +471,25 @@ class GameRenderer:
 
         # --- HUD for game ---
         self.health_hud = HealthHUD()
+        self.pause_menu = InGamePauseMenu(self)
+        self.item_slot_image: pygame.Surface = pygame.image.load("assets/textures/ui/item_slot.png").convert_alpha()
+
+        self.item_name_text: UIText = UIText(
+            "",
+            NOTICE_FONT_PATH,
+            20,
+            (5, pygame.display.get_surface().get_height() - 60),
+            color="white",
+            align="center",
+            anchor="bottomleft"
+        )
+        self.timer_text: UIText = UIText("", FONT_PATH, 40,
+                                         (pygame.display.get_surface().get_width() // 2, 0),
+                                         color="white",
+                                         align="center",
+                                         anchor="midtop")
+
+        self.game_timer: Timer = Timer()
         self.ghost_alert_hud = GhostAlertHUD()
         self.dash_hud = DashHUD()
         self.ghost_vision_hud = GhostVisionHUD()
@@ -439,10 +512,15 @@ class GameRenderer:
         """
         for events in pygame.event.get():
             if events.type == pygame.QUIT:
+                if ReverbManager.REVERB_CONNECTION:
+                    # Closing the game window during gameplay is treated like Disconnect.
+                    ReverbManager.REVERB_CONNECTION.send("close_the_game")
+                GameRenderer.session_closed = True
+                GameRenderer.return_to_main_menu = True
                 GameRenderer.running = False
             elif events.type == pygame.KEYDOWN and events.key == pygame.K_ESCAPE:
                 if GAME_STATE.paused:
-                    self.pause_menu.close_pause()
+                    self.pause_menu.handle_event(events)
                 else:
                     self.pause_menu.enter_pause()
                     GAME_STATE.paused = True
@@ -454,17 +532,22 @@ class GameRenderer:
         This will update the game by calling the update function
             of each sprite in the game.
         """
+        # Gameplay has no background music; ambience events play randomly one at a time.
+        AmbienceManager.update()
+        if GAME_STATE.paused:
+            self.pause_menu.update()
         # TilesManager.ALL_SPRITES_GROUP.update()
 
     def draw(self):
         self.screen.fill("black")
-        apply_pending_reverb_memberships()
-        apply_pending_reverb_connected_states()
         local_player: Player = None
         if local_player is None:
             for p in ReverbManager.get_all_ro_by_type(Player):
-                if p.is_owner() and getattr(p, "is_connected", True):
-                    local_player = p
+                try:
+                    if p.is_alive and p.is_owner():
+                        local_player = p
+                except:
+                    pass
 
         if local_player:
             self.camera.follow(local_player.rect.x, local_player.rect.y)
@@ -479,8 +562,9 @@ class GameRenderer:
 
             # DRAW PLAYER
             for p in ReverbManager.get_all_ro_by_type(Player):
-                if getattr(p, "is_connected", True) and p.current_room_key.value in local_player.visible_room_keys.value:
-                    self.camera.draw(self.screen, p.image, *p.rect.topleft)
+                if  p.current_room_key.value in local_player.visible_room_keys.value:
+                    if p.is_visible.value: # Draw the player only if he is visible
+                        self.camera.draw(self.screen, p.image, *p.rect.topleft)
 
                     # Draw attack image if it's a vampire attacking
                     if isinstance(p, Vampire) and p.attack_image is not None:
@@ -507,19 +591,36 @@ class GameRenderer:
                 self.camera.draw(self.screen, g.image, *g.rect.topleft)
 
                 # Debug overlay (optional)
-                g.debug_draw(self.screen, self.camera)
+                # g.debug_draw(self.screen, self.camera)
 
             # --- Draw the HUD ---
             # Draw the Health HUD for all Humans
             if isinstance(local_player, Human):
                     self.health_hud.update()
                     self.health_hud.draw(self.screen)
-
                     self.blood_effect_hud.update(local_player)  # checks for hp loss
                     self.blood_effect_hud.draw(self.screen)  # draws overlay if active
 
                     self.ice_effect_hud.update(local_player)
                     self.ice_effect_hud.draw(self.screen)
+
+            pos = (0, pygame.display.get_surface().get_height() - 60)
+            self.screen.blit(self.item_slot_image, pos)
+
+            # Draw the item held by the local_player if one is held
+            if local_player.held_item_image:
+                pos = (10, pygame.display.get_surface().get_height() - 50)
+                self.screen.blit(local_player.held_item_image, pos)
+
+                # Draw the item name text
+                self.item_name_text.set_text(local_player.held_item_name.value)
+                self.item_name_text.draw(self.screen)
+            time = self.game_timer.get_elapsed_time()
+            sec = int(time % 60)
+            min = int(time // 60)
+            self.timer_text.set_text(f"{min}:{sec}/{GAME_LENGTH // 60}:{GAME_LENGTH % 60}")
+            self.timer_text.draw(self.screen)
+
 
             # Draw the reveal of the ghost for the Vampire
             if isinstance(local_player, Vampire):
@@ -537,8 +638,9 @@ class GameRenderer:
 
         self._draw_bottom_notices()
 
-        self.clock.tick(FPS)
         pygame.display.update()
+
+        self.clock.tick(FPS)
 
     def _draw_bottom_notices(self):
         now = pygame.time.get_ticks()
@@ -582,6 +684,7 @@ class GameRenderer:
         Game loop - Calling all functions to run the game
         """
         ReverbManager.REVERB_CONNECTION.send("game_ready")  # Send game-ready event to the server
+        self.game_timer.reset_time()
         while GameRenderer.running:
             self.events()
             self.update()
@@ -589,12 +692,92 @@ class GameRenderer:
             # print(f"Blit/sec: {self.camera.get_mean_blit_count()}") # Debug blit/sec
         self.running = False
 
-    def game_over(self):
+    def game_over(self, who_win: str):
         """
         This will make a player leave the game after losing
             and will show a game over the screen
         """
-        print_game("You are dead.")
+
+        self.screen.fill("black")
+        text = UIText(
+            "The winner is: ",
+            NOTICE_FONT_PATH,
+            40,
+            self.screen.get_rect().center - Vector2(0, 100),
+            color=(220, 230, 245),
+            align="center",
+            anchor="center"
+        )
+
+        text_winner = UIText(
+            who_win,
+            NOTICE_FONT_PATH,
+            50,
+            self.screen.get_rect().center + Vector2(0, 100),
+            color=(220, 230, 245),
+            align="center",
+            anchor="center"
+        )
+        text.draw(self.screen)
+        pygame.display.flip()
+        time.sleep(SUSPENSE_TIME)  # sleep to add suspense
+
+        vampire_victory_quotes = [
+            "The night belongs to him.",
+            "No soul escaped.",
+            "Darkness always wins.",
+            "He drank their hope.",
+            "The hunt never ends.",
+            "Fear fed the beast.",
+            "None survived the night.",
+            "Blood was the answer.",
+            "Shadows claimed them all.",
+            "He always finds you.",
+            "The monster still breathes.",
+            "Silence after the screams.",
+            "The night consumed them.",
+            "Their fate was sealed.",
+            "No light remained.",
+            "Marwan kill everyone.",
+            "Marwan is the scariest person on this planet."
+            "Marwan code very fast"
+        ]
+
+        human_victory_quotes = [
+            "Together they survived.",
+            "Dawn broke the curse.",
+            "Hope kept them alive.",
+            "They escaped the darkness.",
+            "United against fear.",
+            "The nightmare is over.",
+            "Light defeated the night.",
+            "They endured the horror.",
+            "Courage saved them.",
+            "No one was left behind.",
+            "They outlasted the beast.",
+            "The dawn set them free.",
+            "Fear could not divide them.",
+            "They survived the hunt.",
+            "Humanity still stands.",
+            "Nameless Squad win over Marwan!"
+        ]
+
+        match who_win:
+            case "vampire":
+                random_vampire_quote = random.choice(vampire_victory_quotes)
+                text_winner.set_text_and_color(f"Vampire\n{random_vampire_quote}", "red")
+            case "human":
+                random_human_quote = random.choice(human_victory_quotes)
+                text_winner.set_text_and_color(f"Human\n{random_human_quote}", "cyan")
+
+            case _:
+                text_winner.set_text_and_color(f"Noooo... Nobody win...\n"
+                                               f"The server is shy, he dont want to communicate the winner...",
+                                               "purple")
+
+        text_winner.draw(self.screen)
+        pygame.display.flip()
+        time.sleep(SHOW_WINNER_DURING)
 
     def intro_screen(self):
         """
@@ -605,11 +788,18 @@ class GameRenderer:
                    "##### Nameless Squad present #####\n\n")
 
 
+@client_event_registry.on_event("game_over_result")
+def on_game_over_result(clt: socket.socket, result: str):
+    global game_over_result
+    game_over_result = result
+    print_game(f"Received game_over_result: {result}\n")
+
+
 @client_event_registry.on_event("server_close_the_game")
 def on_server_close_the_game(clt: socket.socket):
     print_game("Server close the game!")
-    GameRenderer.host_closed_session = True
-    GameRenderer.return_to_main_menu = False
+    GameRenderer.session_closed = True
+    GameRenderer.return_to_main_menu = True
     GameRenderer.main_menu_error = ""
     GameRenderer.running = False
 
@@ -617,60 +807,46 @@ def on_server_close_the_game(clt: socket.socket):
 @client_event_registry.on_event("disconnection")
 def on_disconnection(clt: socket.socket):
     print_game("You are disconnected from the server! Closing the game...")
-    if GameRenderer.host_closed_session:
-        GameRenderer.return_to_main_menu = False
+    if GameRenderer.session_closed:
+        GameRenderer.return_to_main_menu = True
         GameRenderer.main_menu_error = ""
     elif not ReverbManager.IS_HOST and not GameRenderer.return_to_main_menu:
         GameRenderer.return_to_main_menu = True
-        # Return to the launcher silently when the host closes the session.
+        # Return to the launcher silently when the connection drops before a server close packet arrives.
         GameRenderer.main_menu_error = ""
     GameRenderer.running = False
 
 
-@client_event_registry.on_event("update_reverb_object_membership")
-def on_update_reverb_object_membership(clt: socket.socket, uid: str, belonging_membership: int):
-    PENDING_REVERB_MEMBERSHIPS[uid] = belonging_membership
-    try:
-        ro = ReverbManager.get_reverb_object(uid)
-    except Exception:
-        return
-    ro.belonging_membership = belonging_membership
-    PENDING_REVERB_MEMBERSHIPS.pop(uid, None)
+@client_event_registry.on_event("play_sound_effect")
+def on_play_sound_effect(clt: socket.socket, sound_name: str):
+    # Server-authorized gameplay events trigger local sound effects by filename.
+    SoundManager.play_sound_effect(sound_name)
 
 
-@client_event_registry.on_event("update_reverb_object_connected")
-def on_update_reverb_object_connected(clt: socket.socket, uid: str, is_connected: bool):
-    PENDING_REVERB_CONNECTED_STATES[uid] = bool(is_connected)
-    try:
-        ro = ReverbManager.get_reverb_object(uid)
-    except Exception:
-        return
-    ro.is_connected = bool(is_connected)
-    PENDING_REVERB_CONNECTED_STATES.pop(uid, None)
+@client_event_registry.on_event("play_sound_loop")
+def on_play_sound_loop(clt: socket.socket, sound_name: str, loop_key: str = None, volume_multiplier: float = 1.0):
+    # Server-authorized looped sounds can be started and stopped by a stable key.
+    SoundManager.play_loop(sound_name, loop_key, volume_multiplier)
 
 
-@client_event_registry.on_event("player_disconnected_notice")
-def on_player_disconnected_notice(clt: socket.socket, character_name: str):
-    GameRenderer.add_bottom_notice(f"{character_name} has disconnected")
+@client_event_registry.on_event("stop_sound_loop")
+def on_stop_sound_loop(clt: socket.socket, loop_key: str):
+    SoundManager.stop_loop(loop_key)
 
 
-@client_event_registry.on_event("player_reconnected_notice")
-def on_player_reconnected_notice(clt: socket.socket, character_name: str):
-    GameRenderer.add_bottom_notice(f"{character_name} has reconnected")
-
-
-def start_game():
+def start_game() -> tuple[str, str]:
     # Check if the game is in a good state to start
     # Check if the client exists
+    ReverbManager.add_type_if_dont_exit(SaltROItem)
     if ReverbManager.REVERB_CONNECTION is None:
         print_game("No connection to the server!")
-        return
+        return "main_menu", "No connection to the server!"
 
     # Check if the client is connected
     if not ReverbManager.REVERB_CONNECTION.is_connected:
         print_game("Connection to the server is lost!\n"
                    "Please try again! Game closed")
-        return
+        return "main_menu", "Connection to the server is lost!"
 
     # Check if pygame is initialized
     if not pygame.get_init():
@@ -679,13 +855,13 @@ def start_game():
                    "Anyway, you can't play the game without pygame!\n"
                    "Close your eyes and think very hard that the game is running lol\n\n"
                    "Please try again! Game closed")
-        return
+        return "main_menu", "Pygame is not initialized!"
 
     # Start the game
     print_game(f"Starting the game...")
     print_game(f"You are a {'Host' if ReverbManager.IS_HOST else 'Client'}")
 
-    # Reconnect can receive packets while the launcher is still open; start from a clean client registry.
+    # Start from a clean client registry so previous local sessions cannot leak old Reverb objects.
     clear_local_reverb_objects()
 
     game = GameRenderer()
@@ -693,13 +869,16 @@ def start_game():
     GameRenderer.running = True
     GameRenderer.return_to_main_menu = False
     GameRenderer.main_menu_error = ""
-    GameRenderer.host_closed_session = False
+    GameRenderer.session_closed = False
     GameRenderer.bottom_notices.clear()
     GAME_STATE.paused = False
     print_game("Game started! Send game-ready event to the server...")
+    AmbienceManager.reset()
 
     game.main()
-    game.game_over()
+    global game_over_result
+    game.game_over(game_over_result)
+    AmbienceManager.stop()
 
     if ReverbManager.REVERB_CONNECTION:
         ReverbManager.REVERB_CONNECTION.disconnect()
@@ -714,6 +893,4 @@ def start_game():
     if GameRenderer.return_to_main_menu:
         if GameRenderer.main_menu_error:
             return "main_menu", GameRenderer.main_menu_error
-        return "main_menu"
-
-    pygame.quit()
+    return "main_menu", "The game is closed!"

@@ -1,12 +1,18 @@
+from typing import Callable, TYPE_CHECKING
+
 import time
 import pygame
 from pygame import Vector2
 from pyreverb.reverb import ReverbManager, SyncVar
 
 from src.config import *
-from src.utils.timer import Timer
 from src.entities.player import Player
 from src.settings import SETTINGS
+from src.utils.timer import Timer
+
+if TYPE_CHECKING:
+    from src.entities.vampire import Vampire
+from src.music_and_sound import DANZO_DAMAGE_VOICE_SOUND_NAME, GameplaySoundManager, REVIVE_SOUND_NAME
 
 
 @ReverbManager.reverb_object_attribute
@@ -38,6 +44,8 @@ class Human(Player):
         self.is_resurrecting = SyncVar(False)
         self.resurrect_timer = Timer()
         self._res_key_held = False
+        self.on_die: list[Callable[[Human], None]] = []
+        self.on_damage: list[Callable[[Human, Human | "Vampire" | None, int], None]] = []
 
         # --- Ghost reveal ---
         self.ghost_touched = SyncVar(False)
@@ -47,11 +55,10 @@ class Human(Player):
                          additional_sync_vars={
                              "hp": self.hp,
                              "is_resurrecting": self.is_resurrecting,
-                             "ghost_touched": self.ghost_touched,
-                             "ghost_touch_time": self.ghost_touch_time,
                              "is_carried": self.is_carried,
                              "carrier_id": self.carrier_id,
-                             **additional_sync_vars
+                             "ghost_touched": self.ghost_touched,
+                             "ghost_touch_time": self.ghost_touch_time,
                          },
                          character_size=HUMAN_SIZE,
                          belonging_membership=belonging_membership)
@@ -87,7 +94,7 @@ class Human(Player):
         if keys is None:
             keys = pygame.key.get_pressed()
 
-        # this works with key r
+        # Use the same revive binding exposed in the options menu and settings file.
         res_key = keys[pygame.key.key_code(SETTINGS.key_binds["revive"])]
         if res_key:
             if not self._res_key_held:
@@ -200,6 +207,8 @@ class Human(Player):
             self.is_resurrecting.value = True
             self.resurrect_timer.reset_time()
             self._resurrect_target_id = nearby_phantom.uid
+            # Revive is important enough that every player hears it, including the vampire.
+            GameplaySoundManager.play_sound_globally(REVIVE_SOUND_NAME)
         else:
             print("No phantom nearby to resurrect")
 
@@ -232,6 +241,9 @@ class Human(Player):
         if self.is_resurrecting.value:
             self.is_resurrecting.value = False
 
+        if self.player_character == "danzo":
+            GameplaySoundManager.play_sound_in_room(self, DANZO_DAMAGE_VOICE_SOUND_NAME, include_self=True)
+
         if self.hp.value - damage <= 0:
             self._drop_phantom()
 
@@ -241,6 +253,14 @@ class Human(Player):
 
         if attacker is not None:
             attacker.apply_slow()
+
+        for f in self.on_damage:
+            f(self, attacker, damage)
+
+        if self.hp.value <= 0:
+            self._drop_phantom()
+            for f in self.on_die:
+                f(self)
 
         print(f"Human {self.player_character} took {damage} damage, hp={self.hp.value}")
 

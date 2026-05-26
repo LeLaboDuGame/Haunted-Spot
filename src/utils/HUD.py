@@ -69,7 +69,7 @@ class GhostAlertHUD:
         # angle in pygame.draw.arc is in radians.
         # It draws from start_angle to stop_angle counter-clockwise.
         # Our 'angle' from atan2(-dy, dx) is standard math angle (0 is right, positive is up).
-        
+
         for i in range(self.LAYERS):
             t = i / self.LAYERS
             radius_offset = int(t * 12)
@@ -112,7 +112,7 @@ class GhostVisionHUD:
         for i in range(steps + 1):
             t = i / steps
             angle = -angle_rad / 2 + t * angle_rad
-            # In pygame, 0 is right, positive is clockwise. 
+            # In pygame, 0 is right, positive is clockwise.
             # rotate() uses degrees and is counter-clockwise.
             # We'll work with Vector2.rotate which is handy.
             v = Vector2(1, 0).rotate(math.degrees(angle))
@@ -201,7 +201,7 @@ class DashHUD:
     def __init__(self):
         self._ready_surf = pygame.Surface((self.SQUARE_SIZE, self.SQUARE_SIZE), pygame.SRCALPHA)
         self._ready_surf.fill((0, 220, 255, 120))
-        
+
         self._glow_surf = pygame.Surface((self.SQUARE_SIZE, self.SQUARE_SIZE), pygame.SRCALPHA)
         self._glow_surf.fill((0, 220, 255, 50))
 
@@ -230,7 +230,7 @@ class DashHUD:
         g = self.SQUARE_GAP
 
         sx0, sy = camera.world_to_screen(player.rect.x, player.rect.y - 10)
-        
+
         for i in range(max_charges):
             sx = sx0 + i * (s + g)
 
@@ -341,7 +341,7 @@ class PerformanceHUD:
             self._current_fps = sum(self._fps_buffer) / len(self._fps_buffer)
 
         fps_text = f"FPS: {int(self._current_fps)}"
-        
+
         # Color logic: Green for good, Yellow for ok, Red for lag
         if self._current_fps >= FPS * 0.9:
             color = (0, 255, 0)
@@ -356,11 +356,12 @@ class PerformanceHUD:
         # Render background for readability
         surf = self._font.render(fps_text + lag_label, True, color)
         bg_rect = surf.get_rect(topright=(screen.get_width() - 10, 10))
-        
+
         # Draw a small shadow/outline for better visibility on any background
         shadow = self._font.render(fps_text + lag_label, True, (0, 0, 0))
         screen.blit(shadow, (bg_rect.x + 1, bg_rect.y + 1))
         screen.blit(surf, bg_rect)
+
 
 class ScreenEffectHUD:
     """

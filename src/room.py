@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import random
 
 import pygame
 from pygame import Rect, Surface
@@ -390,6 +391,55 @@ class RoomManager:
         self.place_rooms_grid()
         self._link_door_colliders()
 
+    def get_random_room(self) -> tuple[tuple[int, int], Room]:
+        """
+        Get a random room.
+        :return: A tuple of (room_key, room)
+        """
+        key = random.choice(list(self.rooms.keys()))
+        return key, self.rooms[key]
+
+    def get_random_pos_in_room(
+            self,
+            room_key: tuple[int, int],
+            avoid_colliders: bool = True,
+            fit_size: tuple[int, int] | None = None
+    ) -> Vector2 | None:
+        """
+        Get a random world position inside a room.
+        :param room_key: The key of the room to get a position in
+        :param avoid_colliders: If True, the position will be on a non-collider field
+        :param fit_size: If provided as (width, height), the position will fit a rectangle of that size without
+                            overlapping any collider. Implies avoid_colliders.
+        :return: A world position Vector2, or None if no valid position was found after many attempts
+        """
+        room = self.rooms.get(room_key)
+        if room is None:
+            return None
+
+        check_colliders = avoid_colliders or fit_size is not None
+        w, h = fit_size if fit_size else (TILE_SIZES, TILE_SIZES)
+
+        room_x = int(room.position.x)
+        room_y = int(room.position.y)
+        room_w = room.grid_width * TILE_SIZES
+        room_h = room.grid_height * TILE_SIZES
+
+        max_attempts = 200 # You can adapt this if it's not good, it's the time we try to get a random position
+        for _ in range(max_attempts):
+            x = random.randint(room_x, room_x + room_w - w)
+            y = random.randint(room_y, room_y + room_h - h)
+
+            if check_colliders:
+                candidate_rect = Rect(x, y, w, h)
+                wall_colliders = room.get_colliders_rect(1)
+                if any(candidate_rect.colliderect(c) for c in wall_colliders):
+                    continue
+
+            return Vector2(x, y)
+
+        return None  # Could not find a valid position after max_attempts times
+
 
 ROOM_MANAGER: RoomManager = RoomManager()
 
@@ -398,7 +448,7 @@ def load_room_manager(only_rect: bool = False):
     global ROOM_MANAGER
 
     print("Loading rooms...")
-    rooms_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../assets/rooms/")
+    rooms_dir = os.path.join("./assets/rooms/")
     for file_name in os.listdir(rooms_dir):
         if file_name.endswith(".fdy"):
             name = file_name.replace(".fdy", "")
