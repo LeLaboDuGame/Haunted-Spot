@@ -1,12 +1,15 @@
 import math
 import time
 import pygame
+import random
 from pygame import Vector2
 from src.config import *
 
 from pyreverb.reverb import ReverbManager
 from src.entities.human import Human
 from src.entities.ghost import Ghost
+from src.entities.player import Player
+from src.entities.vampire import Vampire
 
 
 class GhostAlertHUD:
@@ -20,7 +23,7 @@ class GhostAlertHUD:
     THICKNESS  = 2
     ARC_ANGLE  = math.radians(28)   # size of visible arc
     MAX_ALPHA  = 100
-    LAYERS     = 2
+    LAYERS     = 1
     def __init__(self):
         self._size = self.RADIUS * 2 + 40
         self._surf = pygame.Surface((self._size, self._size), pygame.SRCALPHA)
@@ -29,6 +32,38 @@ class GhostAlertHUD:
 
         vamp_screen = camera.world_to_screen(*local_player.rect.center)
         now = time.time()
+
+        # Last Stand reveal: show everyone
+        reveal_all = local_player.last_stand_reveal_active.value
+
+        if reveal_all:
+            # If we are revealing all, we want to show all other players to the local player
+
+            for player in ReverbManager.get_all_ro_by_type(Player):
+                if player == local_player:
+                    continue
+
+                # Don't show phantoms/dead players
+                if hasattr(player, "is_dead") and player.is_dead:
+                    continue
+
+                human_screen = camera.world_to_screen(*player.rect.center)
+                dx = human_screen[0] - vamp_screen[0]
+                dy = human_screen[1] - vamp_screen[1]
+
+                if dx == 0 and dy == 0:
+                    continue
+
+                angle = math.atan2(-dy, dx)
+
+                # Different colors for Human and Vampire
+                if isinstance(player, Vampire):
+                    color = (255, 0, 0) # Red for Vampire
+                else:
+                    color = (0, 140, 255) # Blue for Humans
+
+                self._draw_arc(screen, vamp_screen, angle, self.MAX_ALPHA, color)
+            return
 
         for human in ReverbManager.get_all_ro_by_type(Human):
 
@@ -59,7 +94,7 @@ class GhostAlertHUD:
                 alpha
             )
 
-    def _draw_arc(self, screen, center, angle, alpha):
+    def _draw_arc(self, screen, center, angle, alpha, color=(0, 140, 255)):
         self._surf.fill((0, 0, 0, 0))  # clear
         size = self._size
 
@@ -74,14 +109,15 @@ class GhostAlertHUD:
             t = i / self.LAYERS
             radius_offset = int(t * 12)
             glow_alpha = int(alpha * (1.0 - t) * 0.5)
-            color = (0, 140, 255, glow_alpha)
+            # Use provided color with alpha
+            draw_color = (color[0], color[1], color[2], glow_alpha)
 
             r = self.RADIUS + radius_offset
             glow_rect = pygame.Rect(cx - r, cy - r, r * 2, r * 2)
 
             pygame.draw.arc(
                 self._surf,
-                color,
+                draw_color,
                 glow_rect,
                 angle - self.ARC_ANGLE / 2,
                 angle + self.ARC_ANGLE / 2,
@@ -215,6 +251,8 @@ class DashHUD:
 
     def draw(self, screen: pygame.Surface, player, camera):
         if player.player_character == "vampire":
+            if player.last_stand_active.value:
+                return
             max_charges   = VAMPIRE_DASH_CHARGES
             recharge_time = VAMPIRE_DASH_RECHARGE
         else:
@@ -365,52 +403,60 @@ class PerformanceHUD:
 
 class ScreenEffectHUD:
     """
-    Displays a fullscreen overlay effect that fades out over DURATION seconds.
-    Reusable for any screen effect (blood, ice, etc.).
-
-    Usage:
-        hud = ScreenEffectHUD("assets/textures/ui/screen_effect/blood_effect_screen.png")
-        hud.update_blood(local_player)   # auto-trigger on HP loss
-        hud.update_ice(local_player)     # auto-trigger on ghost touch
-        hud.draw(screen)
+    Displays a fullscreen overlay effect that can either fade out or remain persistent.
+    Reusable for various status effects like damage (blood), slow (ice), or Last Stand.
     """
 
-    DURATION = 2.0
+    DURATION = 2.0  # Default fade duration in seconds
 
-    def __init__(self, image_path: str):
+    def __init__(self, image_path: str, persistent: bool = False):
         self._image_path = image_path
         self._image: pygame.Surface = None
         self._trigger_time: float = 0.0
         self._active: bool = False
+        self._persistent = persistent
 
     def _load(self, screen_size: tuple):
-        if self._image is not None:
+        """Lazy-load and scale the effect image to match the screen size."""
+        if self._image is not None and self._image.get_size() == screen_size:
             return
         try:
             raw = pygame.image.load(self._image_path).convert_alpha()
             self._image = pygame.transform.scale(raw, screen_size)
         except FileNotFoundError:
-            print(f"[ScreenEffectHUD] Missing image: {self._image_path}")
+            print(f"[ScreenEffectHUD] Missing image asset: {self._image_path}")
+            # Fallback to an empty surface to prevent crashes
             self._image = pygame.Surface(screen_size, pygame.SRCALPHA)
 
     def trigger(self):
+        """Activate the effect. If not persistent, it will start fading."""
         self._active = True
         self._trigger_time = time.time()
 
+    def stop(self):
+        """Force-stop the effect."""
+        self._active = False
+
     def draw(self, screen: pygame.Surface):
+        """Update alpha and draw the effect to the screen if active."""
         if not self._active:
             return
 
         self._load(screen.get_size())
 
-        elapsed = time.time() - self._trigger_time
-        t = max(0.0, 1.0 - elapsed / self.DURATION)
+        if self._persistent:
+            alpha = 255
+        else:
+            elapsed = time.time() - self._trigger_time
+            # Calculate linear fade-out based on DURATION
+            t = max(0.0, 1.0 - elapsed / self.DURATION)
 
-        if t <= 0:
-            self._active = False
-            return
+            if t <= 0:
+                self._active = False
+                return
+            alpha = int(255 * t)
 
-        self._image.set_alpha(int(255 * t))
+        self._image.set_alpha(alpha)
         screen.blit(self._image, (0, 0))
 
 
@@ -444,3 +490,80 @@ class IceEffectHUD(ScreenEffectHUD):
         if current and not self._last_ghost_touched:
             self.trigger()
         self._last_ghost_touched = current
+
+
+class HumanLastStandEffectHUD(ScreenEffectHUD):
+    """Persistent overlay for Human Last Stand."""
+
+    IMAGE_PATH = "assets/textures/ui/screen_effect/human_last_stand.png"
+
+    def __init__(self):
+        super().__init__(self.IMAGE_PATH, persistent=True)
+
+    def update(self, local_player):
+        if local_player.last_stand_active.value:
+            if not self._active:
+                self.trigger()
+        else:
+            self.stop()
+
+
+class VampireLastStandEffectHUD(ScreenEffectHUD):
+    """Persistent overlay for Vampire Last Stand."""
+
+    IMAGE_PATH = "assets/textures/ui/screen_effect/vampire_last_stand.png"
+
+    def __init__(self):
+        super().__init__(self.IMAGE_PATH, persistent=True)
+
+    def update(self, local_player):
+        if local_player.last_stand_active.value:
+            if not self._active:
+                self.trigger()
+        else:
+            self.stop()
+
+class ScreenShakeHUD:
+    """
+    Applies a screen shake effect by offsetting the blit position.
+    Triggered externally via trigger().
+    """
+
+    def __init__(self):
+        self._active = False
+        self._trigger_time = 0.0
+        self._duration = 2.0
+        self._intensity = 10  # max pixel offset
+        self.offset = (0, 0)  # current frame offset to apply
+
+    def trigger(self, duration=2.0, intensity=10):
+        self._active = True
+        self._trigger_time = time.time()
+        self._duration = duration
+        self._intensity = intensity
+
+    def update(self):
+        """
+        Call every frame. Updates self.offset which
+        the camera should apply when blitting.
+        """
+        if not self._active:
+            self.offset = (0, 0)
+            return
+
+        elapsed = time.time() - self._trigger_time
+        t = max(0.0, 1.0 - elapsed / self._duration)
+
+        if t <= 0:
+            self._active = False
+            self.offset = (0, 0)
+            return
+
+        # ==========================================
+        # SHAKE — random offset scaled by fade
+        # ==========================================
+        magnitude = int(self._intensity * t)
+        self.offset = (
+            random.randint(-magnitude, magnitude),
+            random.randint(-magnitude, magnitude)
+        )

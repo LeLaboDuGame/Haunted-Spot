@@ -59,6 +59,12 @@ VAMPIRE_DASH_DECAY = 0.92
 VAMPIRE_DASH_MIN_SPEED = 0.5
 VAMPIRE_DASH_RECHARGE = 5
 
+# --- LAST STAND ---
+#Last stand appears only when there is 30 seconds remaining
+VAMPIRE_LAST_STAND_SPEED_MULT = 1.2
+VAMPIRE_LAST_STAND_ATTACK_MULT = 0.1
+HUMAN_LAST_STAND_SPEED_MULT = 1.2
+
 SETTINGS_PATH = "assets/setting/settings.json"
 HUMAN_CHARACTER_NAMES = ["annie", "danzo", "felix", "fiora", "vampire"]
 

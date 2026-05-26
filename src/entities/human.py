@@ -291,9 +291,14 @@ class Human(Player):
         # Speed boost after being attacked
         if self._boost_timer.get_elapsed_time() < HUMAN_SPEED_BOOST_TIME and not self.is_dashing:
             boosted = Vector2(*changed_pos) * HUMAN_SPEED_BOOST_MULT
+            if self.last_stand_active.value:
+                boosted *= HUMAN_LAST_STAND_SPEED_MULT
             super().on_movement(tuple(boosted))
         else:
-            super().on_movement(changed_pos)
+            final_pos = Vector2(*changed_pos)
+            if self.last_stand_active.value:
+                final_pos *= HUMAN_LAST_STAND_SPEED_MULT
+            super().on_movement(tuple(final_pos))
 
     def _tick_timers(self):
         """Server-side timer tick."""

@@ -519,6 +519,11 @@ def on_game_start():
     # Starting the game_manager
     ServerParam.game_manager.start()
 
+    # Sync start time to all players
+    start_time = time.time()
+    for p in players:
+        p.game_start_time.value = start_time
+
     # Tempo to avoid a server_sync before every object had been initialiazed
     time.sleep(1)
     ServerParam.is_game_initialized = True
