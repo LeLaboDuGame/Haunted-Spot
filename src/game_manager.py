@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Callable, Any
 from colorama.ansi import Fore, Back, Style
 from pyreverb.reverb import ReverbManager
 
-from src.config import NUMBER_OF_ITEM, HEAL_ITEM_DROP, GAME_LENGHT, DEBUG_ITEM_DROP, SALTCELLAR_ITEM_DROP, \
+from src.config import NUMBER_OF_ITEM, HEAL_ITEM_DROP, GAME_LENGTH, DEBUG_ITEM_DROP, SALTCELLAR_ITEM_DROP, \
     GARLIC_NECKLACE_ITEM_DROP
 from src.entities.ghost import Ghost
 from src.entities.human import Human
@@ -69,7 +69,7 @@ class GameManager:
         """
 
         while self.is_running:
-            if self.timer.get_elapsed_time() >= GAME_LENGHT:
+            if self.timer.get_elapsed_time() >= GAME_LENGTH:
                 # send a packet to say that Humans win the game!
                 ReverbManager.REVERB_CONNECTION.send_to_all("game_over_result", "human")
                 self.stop()

@@ -448,7 +448,7 @@ def load_room_manager(only_rect: bool = False):
     global ROOM_MANAGER
 
     print("Loading rooms...")
-    rooms_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../assets/rooms/")
+    rooms_dir = os.path.join("./assets/rooms/")
     for file_name in os.listdir(rooms_dir):
         if file_name.endswith(".fdy"):
             name = file_name.replace(".fdy", "")

@@ -1337,10 +1337,11 @@ class HostMenu(Menu):
 
         IS_EXE = getattr(sys, "frozen", False)  # Check if this is the build version
         if not IS_EXE:
+            print(sys.executable)
             self.serv_process = start_distant("./src/server.py", self.host_admin_key)
         else:
             base_dir = os.path.dirname(sys.executable)
-            self.serv_process = subprocess.Popen(["python", "./src/server.py", self.host_admin_key],
+            self.serv_process = subprocess.Popen([".venv/Scripts/python.exe", "-m", "src.server", self.host_admin_key],
                                                  creationflags=subprocess.CREATE_NEW_CONSOLE, cwd=base_dir)
 
         # threading.Thread(target=lambda : (time.sleep(0.5), self.client.connect()), daemon=True).start()

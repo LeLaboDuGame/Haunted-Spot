@@ -618,7 +618,7 @@ class GameRenderer:
             time = self.game_timer.get_elapsed_time()
             sec = int(time % 60)
             min = int(time // 60)
-            self.timer_text.set_text(f"{min}:{sec}/{GAME_LENGHT // 60}:{GAME_LENGHT % 60}")
+            self.timer_text.set_text(f"{min}:{sec}/{GAME_LENGTH // 60}:{GAME_LENGTH % 60}")
             self.timer_text.draw(self.screen)
 
 
@@ -792,6 +792,7 @@ class GameRenderer:
 def on_game_over_result(clt: socket.socket, result: str):
     global game_over_result
     game_over_result = result
+    print_game(f"Received game_over_result: {result}\n")
 
 
 @client_event_registry.on_event("server_close_the_game")

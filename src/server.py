@@ -13,7 +13,6 @@ from src.config import *
 from src.entities.human import Human
 from src.entities.vampire import Vampire
 from src.game_manager import GameManager
-from src.items.heal_item import HealItemFunctionality
 from src.items.statics.hide_item import build_hide_item
 from src.room import ROOM_MANAGER, load_room_manager
 
@@ -543,13 +542,13 @@ if __name__ == "__main__":
 
         while ServerParam.is_server_running:
             time.sleep(1 / TICK_RATE)
-            if ServerParam.is_the_game_start: # Call that only one time
+            if ServerParam.is_the_game_start:  # Call that only one time
                 if not _already_called_on_game_start:
                     on_game_start()
                     _already_called_on_game_start = True
 
                 # Stop the server and so stop the game when the GameManager is shutdown
-                if not ServerParam.game_manager.is_running:
+                if ServerParam.game_manager and not ServerParam.game_manager.is_running:
                     break
             ReverbManager.server_sync()  # Sync the server with the clients
         serv.stop_server()

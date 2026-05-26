@@ -63,7 +63,7 @@ SETTINGS_PATH = "assets/setting/settings.json"
 HUMAN_CHARACTER_NAMES = ["annie", "danzo", "felix", "fiora", "vampire"]
 
 # ----- GAME MANAGER -----
-GAME_LENGHT = 5 * 60
+GAME_LENGTH = 5 * 60
 
 # ---- ITEMS -----
 NUMBER_OF_ITEM = 10

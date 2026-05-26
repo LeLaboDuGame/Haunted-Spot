@@ -7,7 +7,7 @@ from pyreverb.reverb import ReverbManager
 from src.settings import SETTINGS
 
 
-# Keep the music path absolute so it still works even if the game is started
+# Keep the music path absolute so it still works  even if the game is started
 # from a different working directory.
 MUSIC_PATH = os.path.join("assets", "music", "Music.mp3")
 SOUNDS_PATH = os.path.join("assets", "sounds")
