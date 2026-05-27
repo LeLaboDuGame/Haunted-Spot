@@ -1,5 +1,5 @@
 {
-  "size": 32,
+  "size": 64,
   "dir_path": "../assets/textures/tiles/kitchen",
   "tiles": [
     {"file": "F0 copy 3.png", "orient": 0},

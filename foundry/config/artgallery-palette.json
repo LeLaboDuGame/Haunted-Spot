@@ -1,5 +1,5 @@
 {
-  "size": 32,
+  "size": 64,
   "dir_path": "../assets/textures/tiles/new",
   "tiles": [
     {"file": "night-wood-planks.png", "orient": 90},

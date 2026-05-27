@@ -71,7 +71,7 @@ HUMAN_LAST_STAND_SPEED_MULT = 1.2
 HUMAN_CHARACTER_NAMES = ["annie", "danzo", "felix", "fiora", "vampire"]
 
 # ----- GAME MANAGER -----
-GAME_LENGTH = 30
+GAME_LENGTH = 5 * 60
 
 # ---- ITEMS -----
 NUMBER_OF_ITEM = 10

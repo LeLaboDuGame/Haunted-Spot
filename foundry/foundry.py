@@ -247,11 +247,16 @@ class Foundry:
 
         if name.endswith(".fdy"):
             name = name.replace(".fdy", "")
-
+        os.makedirs(self.saving_folder, exist_ok=True)
         image_bytes = pygame.image.tobytes(image, "RGBA")
+        for label in self.labels:
+            label["x"] = int(label["x"])
+            label["y"] = int(label["y"])
+
         json.dump(
             {
                 "image": base64.b64encode(image_bytes).decode("utf8"),
+                "image_size": [image.get_width(), image.get_height()],  # ← cette ligne
                 "grid": grid,
                 "labels": self.labels,
             },
@@ -268,23 +273,37 @@ class Foundry:
         self.file_name = file_room_list[id_room]
         print("Loading the room...")
         content = json.load(open(f"{self.saving_folder}/{self.file_name}"))
+
         self.grid = np.array(content["grid"])
-        self.grid_size = self.grid.shape
-        self.tiles_surface = pygame.image.fromstring(base64.b64decode(content["image"]),
-                                                     (self.grid_size[1] * self.tile_size,
-                                                      self.grid_size[0] * self.tile_size),
-                                                     "RGBA")
-        # Load labels (backwards-compatible: old files won't have the key)
+
+        if "image_size" in content:
+            img_w, img_h = content["image_size"]
+        else:
+            img_w = self.grid.shape[0] * self.tile_size
+            img_h = self.grid.shape[1] * self.tile_size
+
+        self.grid_size = (img_w // self.tile_size, img_h // self.tile_size)
+
+        self.tiles_surface = pygame.image.fromstring(
+            base64.b64decode(content["image"]),
+            (img_w, img_h),
+            "RGBA"
+        )
+
         self.labels = content.get("labels", [])
 
-        # Load colliders
-        for y in range(len(self.grid)):
-            for x in range(len(self.grid[y])):
-                pygame.draw.circle(self.layer_surface, Foundry.COLOR_ID[self.grid[y][x]],
-                                   (Vector2(x, y) * self.tile_size + Vector2(1, 1) * self.tile_size // 2),
-                                   self.tile_size // 4)
+        surf_size = (img_w, img_h)
+        self.grid_surface = pygame.Surface(surf_size, pygame.SRCALPHA)
+        self.layer_surface = pygame.Surface(surf_size, pygame.SRCALPHA)
 
-
+        for y in range(self.grid.shape[0]):  # shape[0] = H
+            for x in range(self.grid.shape[1]):  # shape[1] = W
+                pygame.draw.circle(
+                    self.layer_surface,
+                    Foundry.COLOR_ID[self.grid[y, x]],  # ← grid[y, x]
+                    (Vector2(x, y) * self.tile_size + Vector2(1, 1) * self.tile_size // 2),
+                    self.tile_size // 4
+                )
     def _find_nearest_label_index(self, surface_pos: Vector2) -> int | None:
         """
         Return the index of the closest label within LABEL_DELETE_DISTANCE of
@@ -360,6 +379,8 @@ class Foundry:
             if event.key == pygame.K_m:
                 self.save(self.file_name, self.grid.tolist(), self.tiles_surface)
                 print("Save finished!")
+            if event.key == pygame.K_r:
+                self.side_menu.on_toggle_rotate()
 
         if event.type == pygame.MOUSEWHEEL:
             if self.mods_status["ctrl"]:
@@ -439,13 +460,13 @@ class Foundry:
         self.fdconfig = FoundryConfig(f"{self.fdconfigs_path}/{fdconfig_name}")
 
         self.tile_size = self.fdconfig.size
-        self.grid_surface  = pygame.Surface(Vector2(self.grid_size) * self.tile_size, pygame.SRCALPHA)
-        self.tiles_surface = pygame.Surface(Vector2(self.grid_size) * self.tile_size, pygame.SRCALPHA)
-        self.layer_surface = pygame.Surface(Vector2(self.grid_size) * self.tile_size, pygame.SRCALPHA)
 
         self.file_name = ""
 
         if choice == 1:
+            self.grid_surface = pygame.Surface(Vector2(self.grid_size) * self.tile_size, pygame.SRCALPHA)
+            self.tiles_surface = pygame.Surface(Vector2(self.grid_size) * self.tile_size, pygame.SRCALPHA)
+            self.layer_surface = pygame.Surface(Vector2(self.grid_size) * self.tile_size, pygame.SRCALPHA)
             self.file_name = input("Enter the name >>> ")
 
         if choice == 2:
@@ -514,7 +535,7 @@ class Foundry:
 
 
 if __name__ == "__main__":
-    foundry = Foundry(grid_size=(12, 12), screen_size=(1280, 720),
+    foundry = Foundry(grid_size=(12, 8), screen_size=(1280, 720),
                       fdconfigs_path=f"{WORKING_DIR}/config/",
                       resources_path=f"{WORKING_DIR}/../resources",
                       saving_folder=f"{WORKING_DIR}/../assets/rooms/")
