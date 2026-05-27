@@ -271,8 +271,8 @@ class Foundry:
         self.grid = np.array(content["grid"])
         self.grid_size = self.grid.shape
         self.tiles_surface = pygame.image.fromstring(base64.b64decode(content["image"]),
-                                                     (self.grid_size[0] * self.tile_size,
-                                                      self.grid_size[1] * self.tile_size),
+                                                     (self.grid_size[1] * self.tile_size,
+                                                      self.grid_size[0] * self.tile_size),
                                                      "RGBA")
         # Load labels (backwards-compatible: old files won't have the key)
         self.labels = content.get("labels", [])

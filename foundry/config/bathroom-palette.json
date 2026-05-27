@@ -7,7 +7,10 @@
     {"file": "bt1.png", "orient": 0},
     {"file": "bt2.png", "orient": 0},
     {"file": "bt-window1.png", "orient": 0},
-    {"file": "bt-window2.png", "orient": 0}
+    {"file": "bt-window2.png", "orient": 0},
+    {"file": "void.png", "orient": 0},
+    {"file": "boarder.png", "orient": 0},
+    {"file": "boarder2.png", "orient": 0}
 
   ]
 }
