@@ -514,7 +514,7 @@ class Foundry:
 
 
 if __name__ == "__main__":
-    foundry = Foundry(grid_size=(10, 10), screen_size=(1280, 720),
+    foundry = Foundry(grid_size=(12, 12), screen_size=(1280, 720),
                       fdconfigs_path=f"{WORKING_DIR}/config/",
                       resources_path=f"{WORKING_DIR}/../resources",
                       saving_folder=f"{WORKING_DIR}/../assets/rooms/")
