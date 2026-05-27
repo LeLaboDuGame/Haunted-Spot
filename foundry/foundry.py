@@ -439,7 +439,7 @@ class Foundry:
         TEXT_FONT = None
         TITLE_TEXT_FONT = None
         pygame.display.set_caption("Foundry")
-        pygame.display.set_icon(pygame.image.load(f"./resources/Icon.png"))
+        pygame.display.set_icon(pygame.image.load(f"foundry/resources/Icon.png"))
         self.is_launched = True
 
         self._label_font = pygame.font.SysFont(None, LABEL_FONT_SIZE)

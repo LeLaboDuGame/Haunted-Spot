@@ -1,5 +1,5 @@
 {
-  "dir_path": "../assets/textures/tiles",
+  "dir_path": "./assets/textures/tiles",
   "size": 16,
   "tiles": [
     {

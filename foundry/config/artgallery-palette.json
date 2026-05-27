@@ -1,6 +1,6 @@
 {
   "size": 64,
-  "dir_path": "../assets/textures/tiles/new",
+  "dir_path": "./assets/textures/tiles/new",
   "tiles": [
     {"file": "night-wood-planks.png", "orient": 90},
     {"file": "crazy-stone.png", "orient": 0},

@@ -1,6 +1,6 @@
 {
   "size": 64,
-  "dir_path": "../assets/textures/tiles/bedrooms",
+  "dir_path": "./assets/textures/tiles/bedrooms",
   "tiles": [
     {"file": "aaa.png", "orient": 0},
     {"file": "aaa-middle.png", "orient": 0},

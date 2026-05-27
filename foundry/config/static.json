@@ -1,5 +1,5 @@
 {
-  "dir_path": "../assets/textures/items/static",
+  "dir_path": "./assets/textures/items/static",
   "size": 64,
   "tiles": [
     {"file": "bath.png", "orient": 0},

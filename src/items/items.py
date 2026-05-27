@@ -113,6 +113,7 @@ class ROItem(ReverbObject):
             pickable: bool = True,
             functionality: ItemFunctionality | None = None,
             interaction_radius: int = TILE_SIZES / 2,
+            scale: float = 1.0,
             belonging_membership: int = 0,
     ):
         """
@@ -126,6 +127,7 @@ class ROItem(ReverbObject):
         :param interaction_radius:  Distance in pixels within which a player can interact with this item.
         :param belonging_membership: PyReverb membership (None = server-owned).
         """
+        self.scale = scale
         self.image_path = image_path
         self.pos_x = pos_x
         self.pos_y = pos_y
@@ -143,7 +145,7 @@ class ROItem(ReverbObject):
         self.is_on_ground = SyncVar(True)
 
         super().__init__(
-            init_args=[image_path, pos_x, pos_y, list(room_key), pickable, None, interaction_radius],
+            init_args=[image_path, pos_x, pos_y, list(room_key), pickable, None, interaction_radius, scale],
             sync_vars={"is_on_ground": self.is_on_ground},
             belonging_membership=belonging_membership,
         )
@@ -173,6 +175,7 @@ class ROItem(ReverbObject):
     def _load_image(self) -> None:
         try:
             self.image = pygame.image.load(self.image_path).convert_alpha()
+            self.image = pygame.transform.scale(self.image, (TILE_SIZES, TILE_SIZES)).convert_alpha()
         except Exception as e:
             warn(f"[ROItem] Could not load image '{self.image_path}': {e}")
             self.image = pygame.Surface((TILE_SIZES, TILE_SIZES), pygame.SRCALPHA)

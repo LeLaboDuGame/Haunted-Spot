@@ -1,6 +1,6 @@
 {
   "size": 64,
-  "dir_path": "../assets/textures/tiles/bathroom",
+  "dir_path": "./assets/textures/tiles/bathroom",
   "tiles": [
     {"file": "bathroom-floor.png", "orient": 0},
     {"file": "bathroom-wall.png", "orient": 0},

@@ -74,4 +74,4 @@ class HideItemFunctionality(ItemFunctionality):
 def build_hide_item(texture: str, pos_x: int, pos_y: int, room_key: tuple[int, int]) -> ROItem:
     return ROItem(texture, pos_x=pos_x, pos_y=pos_y, room_key=room_key,
                   functionality=HideItemFunctionality(),
-                  interaction_radius=INTERACTION_RADIUS)
+                  interaction_radius=INTERACTION_RADIUS, scale=2)

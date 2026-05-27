@@ -1,6 +1,6 @@
 {
   "size": 64,
-  "dir_path": "../assets/textures/tiles/garden",
+  "dir_path": "./assets/textures/tiles/garden",
   "tiles": [
     {"file": "rock3.png", "orient": 0},
     {"file": "rock2.png", "orient": 0},

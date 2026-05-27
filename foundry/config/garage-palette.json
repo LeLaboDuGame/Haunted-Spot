@@ -1,6 +1,6 @@
 {
   "size": 64,
-  "dir_path": "../assets/textures/tiles/garage",
+  "dir_path": "./assets/textures/tiles/garage",
   "tiles": [
     {"file": "tile000.png", "orient": 0},
     {"file": "tile001.png", "orient": 0},
