@@ -37,6 +37,9 @@
     {"file": "tile032.png", "orient": 0},
     {"file": "tile033.png", "orient": 0},
     {"file": "tile034.png", "orient": 0},
-    {"file": "tile035.png", "orient": 0}
+    {"file": "tile035.png", "orient": 0},
+    {"file": "void.png", "orient": 0},
+    {"file": "boarder.png", "orient": 0},
+    {"file": "boarder2.png", "orient": 0}
   ]
 }

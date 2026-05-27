@@ -7,7 +7,10 @@
     {"file": "rock1.png", "orient": 0},
     {"file": "floor3.png", "orient": 0},
     {"file": "floor2.png", "orient": 0},
-    {"file": "floor1.png", "orient": 0}
+    {"file": "floor1.png", "orient": 0},
+    {"file": "void.png", "orient": 0},
+    {"file": "boarder.png", "orient": 0},
+    {"file": "boarder2.png", "orient": 0}
 
   ]
 }

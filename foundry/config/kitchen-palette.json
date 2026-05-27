@@ -10,7 +10,9 @@
     {"file": "F0 copy 9.png", "orient": 0},
     {"file": "F0 copy 10.png", "orient": 0},
     {"file": "kitchen-wall.png", "orient": 0},
-    {"file": "void.png", "orient": 0}
+    {"file": "void.png", "orient": 0},
+    {"file": "boarder.png", "orient": 0},
+    {"file": "boarder2.png", "orient": 0}
 
 
   ]
