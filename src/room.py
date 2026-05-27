@@ -6,7 +6,7 @@ import random
 import pygame
 from pygame import Rect, Surface
 from pygame.math import Vector2
-
+from pyreverb.reverb import ReverbManager, ReverbSide
 from src.config import TILE_SIZES
 
 DOOR_THRESHOLD = 2  # how many tiles from the edge count as a door zone
@@ -120,7 +120,8 @@ class Room:
             colliders: list[Collider],
             scale_by: float = 1.0,
             grid_width: int = 0,
-            grid_height: int = 0
+            grid_height: int = 0,
+            labels: list[str] = [],
     ):
         """
         Room constructor.
@@ -140,8 +141,14 @@ class Room:
 
         # Base (unscaled) data
         self.base_surface = surface
+        # Load labels
+        self.labels = labels
+        if ReverbManager.REVERB_SIDE == ReverbSide.CLIENT:
+            self.load_labels(surface)
+
         self.base_colliders = colliders
         self.room_rect: Rect = None
+
 
         # Runtime attributes
         self.scale_by = scale_by
@@ -151,6 +158,24 @@ class Room:
 
         # Apply initial scale
         self._apply_scale()
+
+    def load_labels(self, surface: pygame.Surface):
+        """
+        Load labels images
+        """
+
+        # STATIC ITEM PATH
+        STATIC_ITEM_PATH = "assets/textures/items/static/"
+
+        for label in self.labels:
+            if "|" not in label["name"]:
+                # Load the image
+                image = pygame.image.load(STATIC_ITEM_PATH + label["name"]).convert_alpha()
+                image = pygame.transform.scale_by(image, 2)
+
+                # Draw image on surface
+                surface.blit(image, (label["x"], label["y"]))
+
 
     def _apply_scale(self):
         """
@@ -329,7 +354,8 @@ class RoomManager:
             colliders=colliders,
             scale_by=scale,
             grid_width=len(grid[0]),
-            grid_height=len(grid)
+            grid_height=len(grid),
+            labels=content["labels"]
         )
 
     def add_room(self, actual_room: Room, room_x: int, room_y: int):

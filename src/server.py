@@ -467,11 +467,14 @@ def on_game_start():
 
     load_room_manager(only_rect=True)  # Only load rect, as this is the server we don't care about images
 
+    # Instantiate labels
 
     # Spawn a test of static object
-    pos = ROOM_MANAGER.get_random_pos_in_room((0, 0))
-    pillar_ro = build_hide_item("assets/textures/items/pillar.png", pos.x, pos.y, (0, 0))
-    ReverbManager.add_new_reverb_object(pillar_ro)
+    for i in range(NUMBER_OF_HIDDEN):
+        room, _ = ROOM_MANAGER.get_random_room()
+        pos = ROOM_MANAGER.get_random_pos_in_room(room)
+        hidden_ro = build_hide_item("assets/textures/items/static/closedcoffin.png", pos.x, pos.y, room)
+        ReverbManager.add_new_reverb_object(hidden_ro)
 
     # Spawn a player for each client
     print_server_game("Spawning players...")
