@@ -10,3 +10,12 @@
 -2_2_-22_-27 garden : 22* 8
 0_3_0_-26 garage : 16*14 ( connects the garden and the hall for second floor)
 
+
+---------------- SECOND FLOOR -------------------------
+0_0_0_0 Big room for stair 16*12
+-1_0_-16_4 first hallway 16*6
+first bedroom  10*8 : -2_0_-26_4
+second hallway  6*14 : -1_-1_16_10
+second bedroom 10*12 : -2_-1_-26_12
+secret passage connecting first and second bedroom 4*10: -3_0_-30_6
+Third hallway 12*6 :
