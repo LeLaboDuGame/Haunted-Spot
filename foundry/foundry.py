@@ -104,7 +104,7 @@ class SideMenu:
 
     def on_toggle_layer(self):
         self.show_layer = not self.show_layer
-        self.toggle_layer_btn.content = f"Show Layer ({'Yes' if self.fill else 'No'})"
+        self.toggle_layer_btn.content = f"Show Layer ({'Yes' if self.show_layer else 'No'})"
 
     def on_toggle_grid(self):
         self.show_grid = not self.show_grid
@@ -298,9 +298,11 @@ class Foundry:
 
         for y in range(self.grid.shape[0]):  # shape[0] = H
             for x in range(self.grid.shape[1]):  # shape[1] = W
+                if self.grid[y, x] == 0:
+                    continue
                 pygame.draw.circle(
                     self.layer_surface,
-                    Foundry.COLOR_ID[self.grid[y, x]],  # ← grid[y, x]
+                    Foundry.COLOR_ID[self.grid[y, x]],
                     (Vector2(x, y) * self.tile_size + Vector2(1, 1) * self.tile_size // 2),
                     self.tile_size // 4
                 )
@@ -427,10 +429,10 @@ class Foundry:
     def draw_grid(self, surface: pygame.Surface):
         for x in range(self.grid_size[0]):
             pygame.draw.line(surface, "white", (x * self.tile_size, 0),
-                             (x * self.tile_size, self.grid_size[0] * self.tile_size))
-            for y in range(self.grid_size[1]):
-                pygame.draw.line(surface, "white", (0, y * self.tile_size),
-                                 (self.grid_size[1] * self.tile_size, y * self.tile_size))
+                             (x * self.tile_size, self.grid_size[1] * self.tile_size))
+        for y in range(self.grid_size[1]):
+            pygame.draw.line(surface, "white", (0, y * self.tile_size),
+                             (self.grid_size[0] * self.tile_size, y * self.tile_size))
 
 
     def start(self):
@@ -535,7 +537,7 @@ class Foundry:
 
 
 if __name__ == "__main__":
-    foundry = Foundry(grid_size=(12, 8), screen_size=(1280, 720),
+    foundry = Foundry(grid_size=(16, 12), screen_size=(1280, 720),
                       fdconfigs_path=f"{WORKING_DIR}/config/",
                       resources_path=f"{WORKING_DIR}/../resources",
                       saving_folder=f"{WORKING_DIR}/../assets/rooms/")
