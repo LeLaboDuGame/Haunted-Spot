@@ -1,0 +1,16 @@
+{
+  "size": 64,
+  "dir_path": "./assets/textures/tiles/bathroom",
+  "tiles": [
+    {"file": "bathroom-floor.png", "orient": 0},
+    {"file": "bathroom-wall.png", "orient": 0},
+    {"file": "bt1.png", "orient": 0},
+    {"file": "bt2.png", "orient": 0},
+    {"file": "bt-window1.png", "orient": 0},
+    {"file": "bt-window2.png", "orient": 0},
+    {"file": "void.png", "orient": 0},
+    {"file": "boarder.png", "orient": 0},
+    {"file": "boarder2.png", "orient": 0}
+
+  ]
+}

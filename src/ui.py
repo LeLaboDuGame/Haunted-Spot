@@ -4,6 +4,98 @@ import time
 import pygame
 from pygame import Vector2, SRCALPHA
 
+from src.music_and_sound import SoundManager, UI_BUTTON_SOUND_NAME
+
+
+def play_ui_button_sound():
+    # UI sounds are local feedback, so they play directly on the client that clicked.
+    SoundManager.play_sound_effect(UI_BUTTON_SOUND_NAME)
+
+
+def get_text_from_clipboard() -> str:
+    # Read from Pygame first because the game already owns the active window.
+    try:
+        import pygame.scrap
+
+        if not pygame.scrap.get_init():
+            pygame.scrap.init()
+        clipboard_data = pygame.scrap.get(pygame.SCRAP_TEXT)
+        if clipboard_data:
+            return clipboard_data.decode("utf-8", errors="ignore").replace("\x00", "")
+    except (pygame.error, OSError):
+        pass
+
+    try:
+        import tkinter
+
+        root = tkinter.Tk()
+        root.withdraw()
+        try:
+            return root.clipboard_get()
+        finally:
+            root.destroy()
+    except Exception:
+        return ""
+
+
+def scale_surface_9_slice(surface: pygame.Surface, size: tuple[int, int] | Vector2,
+                          corner_size: int | None = None) -> pygame.Surface:
+    target_width, target_height = map(int, Vector2(size))
+    source_width, source_height = surface.get_size()
+
+    if target_width <= 0 or target_height <= 0:
+        return pygame.Surface((0, 0), SRCALPHA)
+
+    if corner_size is None:
+        corner_size = max(1, min(target_width, target_height) // 4)
+
+    dest_corner = min(corner_size, target_width // 2, target_height // 2)
+    src_corner = min(max(1, min(source_width, source_height) // 4), source_width // 2, source_height // 2)
+
+    if dest_corner <= 0 or src_corner <= 0:
+        return pygame.transform.smoothscale(surface, (target_width, target_height)).convert_alpha()
+
+    result = pygame.Surface((target_width, target_height), SRCALPHA)
+
+    center_src_width = max(1, source_width - 2 * src_corner)
+    center_src_height = max(1, source_height - 2 * src_corner)
+    center_dest_width = max(1, target_width - 2 * dest_corner)
+    center_dest_height = max(1, target_height - 2 * dest_corner)
+
+    src_rects = {
+        "top_left": pygame.Rect(0, 0, src_corner, src_corner),
+        "top": pygame.Rect(src_corner, 0, center_src_width, src_corner),
+        "top_right": pygame.Rect(source_width - src_corner, 0, src_corner, src_corner),
+        "left": pygame.Rect(0, src_corner, src_corner, center_src_height),
+        "center": pygame.Rect(src_corner, src_corner, center_src_width, center_src_height),
+        "right": pygame.Rect(source_width - src_corner, src_corner, src_corner, center_src_height),
+        "bottom_left": pygame.Rect(0, source_height - src_corner, src_corner, src_corner),
+        "bottom": pygame.Rect(src_corner, source_height - src_corner, center_src_width, src_corner),
+        "bottom_right": pygame.Rect(source_width - src_corner, source_height - src_corner, src_corner, src_corner),
+    }
+
+    dest_rects = {
+        "top_left": pygame.Rect(0, 0, dest_corner, dest_corner),
+        "top": pygame.Rect(dest_corner, 0, center_dest_width, dest_corner),
+        "top_right": pygame.Rect(target_width - dest_corner, 0, dest_corner, dest_corner),
+        "left": pygame.Rect(0, dest_corner, dest_corner, center_dest_height),
+        "center": pygame.Rect(dest_corner, dest_corner, center_dest_width, center_dest_height),
+        "right": pygame.Rect(target_width - dest_corner, dest_corner, dest_corner, center_dest_height),
+        "bottom_left": pygame.Rect(0, target_height - dest_corner, dest_corner, dest_corner),
+        "bottom": pygame.Rect(dest_corner, target_height - dest_corner, center_dest_width, dest_corner),
+        "bottom_right": pygame.Rect(target_width - dest_corner, target_height - dest_corner, dest_corner, dest_corner),
+    }
+
+    for key, src_rect in src_rects.items():
+        piece = surface.subsurface(src_rect)
+        dest_rect = dest_rects[key]
+        if piece.get_size() != dest_rect.size:
+            piece = pygame.transform.smoothscale(piece, dest_rect.size)
+        result.blit(piece, dest_rect.topleft)
+
+    return result.convert_alpha()
+
+
 class UIAnchor:
     def __init__(self, base_pos: Vector2):
         """
@@ -381,23 +473,47 @@ class UIButton(pygame.sprite.Sprite):
 
 
         self.text_align = text_align
+        self._bg_default_surface = self._normalize_background(self.bg_color)
+        self._bg_hover_surface = self._normalize_background(self.bg_hover_color)
+        self._bg_click_surface = self._normalize_background(self.bg_click_color)
 
         self.image = pygame.Surface(size, SRCALPHA)
         self.rect = self.image.get_rect(**{anchor: pos})
 
         # Color as default
-        self.image.fill(self.bg_color)  # Fill the bg color
         self.text: UIText = None
         # Adding the text
         if isinstance(self.content, str):
-            self.text = UIText(self.content, font_path, font_size, (0, 0), max_width=self.size[0],
-                               anchor="topleft", align=self.text_align)
+            text_anchor = "center" if self.text_align == "center" else "midleft"
+            text_pos = (self.size[0] / 2, self.size[1] / 2) if self.text_align == "center" else (12, self.size[1] / 2)
+            text_max_width = int(self.size[0] - 24)
+            self.text = UIText(self.content, font_path, font_size, text_pos, max_width=text_max_width,
+                               anchor=text_anchor, align=self.text_align)
 
         self.collider_rect = self.rect.copy()
         if global_pos:
             self.collider_rect.__setattr__(anchor, global_pos)
         self.was_pressed = False
+        self._render_state(self._bg_default_surface, self.text_color)
         pygame.sprite.Sprite.__init__(self)
+
+    def _normalize_background(self, background):
+        if isinstance(background, pygame.Surface):
+            return scale_surface_9_slice(background, (int(self.size.x), int(self.size.y)))
+        return background
+
+    def _render_state(self, background, text_color):
+        self.image.fill((0, 0, 0, 0))
+        if isinstance(background, pygame.Surface):
+            self.image.blit(background, (0, 0))
+        else:
+            self.image.fill(background)
+
+        if isinstance(self.content, str):
+            self.text.set_color(text_color)
+            self.text.draw(self.image)
+        else:
+            self.image.blit(self.content, (0, 0))
 
     def update(self, event, *args, **kwargs):
         """
@@ -405,30 +521,22 @@ class UIButton(pygame.sprite.Sprite):
         :param event: The pygame event.
         """
         if self.is_hovered():
-            is_clicked = self.is_mouse_clicked(event)
-
-            if self.callback_pressed is not None and not is_clicked and self.was_pressed:
-                self.callback_pressed(*self.callback_args)
-
-            if is_clicked:
+            if self.is_mouse_clicked(event):
                 self.was_pressed = True
-                self.image.fill(self.bg_click_color)
-                if isinstance(self.content, str):
-                    self.text.set_color(self.text_click_color)
+                self._render_state(self._bg_click_surface, self.text_click_color)
+                play_ui_button_sound()
+            elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.was_pressed:
+                self.was_pressed = False
+                self._render_state(self._bg_hover_surface, self.text_hover_color)
+                if self.callback_pressed is not None:
+                    self.callback_pressed(*self.callback_args)
             else:
-                if self.was_pressed:
-                    self.was_pressed = False
-                self.image.fill(self.bg_hover_color)
-                if isinstance(self.content, str):
-                    self.text.set_color(self.text_hover_color)
+                self._render_state(self._bg_hover_surface if self.was_pressed else self._bg_hover_surface,
+                                   self.text_hover_color)
         else:
-            self.image.fill(self.bg_color)
-            if isinstance(self.content, str):
-                self.text.set_color(self.text_color)
-        if isinstance(self.content, str):
-            self.text.draw(self.image)
-        else:
-            self.image.blit(self.content, (0, 0))
+            if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                self.was_pressed = False
+            self._render_state(self._bg_default_surface, self.text_color)
 
     def is_btn_pressed(self, event):
         """
@@ -456,12 +564,88 @@ class UIButton(pygame.sprite.Sprite):
         return self.collider_rect.collidepoint(mouse_pos)
 
 
+class UISlider(pygame.sprite.Sprite):
+    def __init__(self, pos: tuple | Vector2, size: tuple | Vector2, label: str, value: float,
+                 font_path: str, font_size: int, callback_changed=None, callback_args=None,
+                 anchor="center"):
+        """
+        Simple horizontal slider that stores values from 0.0 to 1.0.
+        The slider is drawn above the text so the percentage stays readable.
+        """
+        super().__init__()
+        if callback_args is None:
+            callback_args = []
+
+        self.label = label
+        self.value = max(0.0, min(1.0, value))
+        self.font = pygame.font.Font(font_path, font_size)
+        self.callback_changed = callback_changed
+        self.callback_args = callback_args
+        self.dragging = False
+        self.image = pygame.Surface(size, SRCALPHA)
+        self.rect = self.image.get_rect(**{anchor: pos})
+
+        self.track_rect = pygame.Rect(0, 0, int(self.rect.width * 0.78), 10)
+        self.track_rect.center = (self.rect.width // 2, 22)
+        self.knob_radius = 16
+        self._render()
+
+    def _render(self):
+        # Rebuild the surface whenever the value changes so Sprite groups can draw it directly.
+        self.image.fill((0, 0, 0, 0))
+
+        track_rect = self.track_rect
+        pygame.draw.rect(self.image, (35, 45, 66), track_rect, border_radius=5)
+
+        filled_rect = track_rect.copy()
+        filled_rect.width = int(track_rect.width * self.value)
+        pygame.draw.rect(self.image, (215, 222, 235), filled_rect, border_radius=5)
+
+        knob_x = track_rect.left + int(track_rect.width * self.value)
+        pygame.draw.circle(self.image, (245, 248, 255), (knob_x, track_rect.centery), self.knob_radius)
+        pygame.draw.circle(self.image, (18, 26, 42), (knob_x, track_rect.centery), self.knob_radius, 2)
+
+        percent = int(round(self.value * 100))
+        text_surface = self.font.render(f"{self.label}: {percent}%", True, "white")
+        text_rect = text_surface.get_rect(center=(self.rect.width // 2, 58))
+        self.image.blit(text_surface, text_rect)
+
+    def _set_value_from_mouse(self):
+        # Convert the mouse x-position into a clamped 0.0 to 1.0 slider value.
+        mouse_x = pygame.mouse.get_pos()[0] - self.rect.left
+        relative_x = max(0, min(self.track_rect.width, mouse_x - self.track_rect.left))
+        new_value = relative_x / self.track_rect.width
+        self.set_value(new_value)
+
+    def set_value(self, value: float):
+        # Notify the owning menu only when the slider value actually changes.
+        new_value = max(0.0, min(1.0, value))
+        if abs(new_value - self.value) < 0.001:
+            return
+
+        self.value = new_value
+        self._render()
+        if self.callback_changed:
+            self.callback_changed(self.value, *self.callback_args)
+
+    def update(self, event, *args, **kwargs):
+        # Mouse down starts dragging when it lands anywhere on the slider component.
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and self.rect.collidepoint(event.pos):
+            self.dragging = True
+            self._set_value_from_mouse()
+        elif event.type == pygame.MOUSEMOTION and self.dragging:
+            self._set_value_from_mouse()
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            self.dragging = False
+
+
 class UIInputField(pygame.sprite.Sprite):
     def __init__(self, font_path: str, font_size: str |int, pos: Vector2, size: tuple[int, int] | Vector2, default_text="", is_multiline=False,
                  text_color="black",
                  bg_text="Enter something...", bg_color="white",
                  bg_text_color="grey", cursor_color="white", border_color="red", anchor="center",
-                 confirmation_callback=None):
+                 confirmation_callback=None, max_length: int | None = None, cursor_at_end: bool = False,
+                 cursor_width: int = 1):
         """
         Initializes an instance of a text input field with customizable appearance and behavior.
 
@@ -480,6 +664,9 @@ class UIInputField(pygame.sprite.Sprite):
             border_color (str): The color of the input field's border. Defaults to "red".
             anchor (str): The position of the input field's rect anchor. Defaults to "center".
             confirmation_callback: The callback function to execute on text confirmation. Defaults to None.
+            max_length (int | None): Maximum number of characters allowed. Defaults to None.
+            cursor_at_end (bool): Keep the cursor at the end of the text. Defaults to False.
+            cursor_width (int): Width of the cursor line. Defaults to 1.
         """
 
         pygame.sprite.Sprite.__init__(self)
@@ -488,16 +675,19 @@ class UIInputField(pygame.sprite.Sprite):
         self.border_color = border_color
         self.confirmation_callback = confirmation_callback
         self.cursor_color = cursor_color
+        self.cursor_width = max(1, int(cursor_width))
         self.bg_text_color = bg_text_color
         self.bg_color = bg_color
         self.bg_text = bg_text
         self.text_color = text_color
-        self.text = default_text
+        self.max_length = max_length if max_length and max_length > 0 else None
+        self.text = default_text if self.max_length is None else default_text[:self.max_length]
+        self.cursor_at_end = cursor_at_end
 
-        self.image = pygame.Surface(size)
+        self.image = pygame.Surface(size, SRCALPHA)
         self.rect: pygame.Rect = self.image.get_rect(**{anchor: pos})
 
-        self.ui_bg_text = UIText(self.bg_text, font_path, font_size, (0, self.rect.height // 2), anchor="midleft")
+        self.ui_bg_text = UIText(self.bg_text, font_path, font_size, (16, self.rect.height // 2), anchor="midleft")
         self.ui_bg_text.set_color(text_color)
         self.is_editing = False
         self.cursor = len(self.text)
@@ -510,11 +700,28 @@ class UIInputField(pygame.sprite.Sprite):
         mouse_pos = pygame.mouse.get_pos()
         return self.rect.collidepoint(mouse_pos)
 
+    def _insert_text_at_cursor(self, text: str):
+        # Insert pasted/typed text without bypassing max_length or cursor placement.
+        if text == "":
+            return
+        if not self.is_multiline:
+            text = text.replace("\r", "").replace("\n", "")
+
+        if self.max_length is not None:
+            available_chars = self.max_length - len(self.text)
+            if available_chars <= 0:
+                return
+            text = text[:available_chars]
+
+        self.text = self.text[:self.cursor] + text + self.text[self.cursor:]
+        self.cursor += len(text)
+
     def update(self, event: pygame.event.Event):
         """
         Update the text input field based on the provided pygame event.
         :param event: The pygame event.
         """
+        # Click inside -> start editing; click outside -> stop editing.
         if self.is_hovered() and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self.is_editing = True
             self.cursor = len(self.text)
@@ -522,6 +729,7 @@ class UIInputField(pygame.sprite.Sprite):
         if not self.is_hovered() and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self.is_editing = False
 
+        # Render either live text or placeholder.
         if self.text != "":
             self.ui_bg_text.set_text(self.text)
             self.ui_bg_text.set_color(self.text_color)
@@ -533,24 +741,38 @@ class UIInputField(pygame.sprite.Sprite):
             # SHOW THE CURSOR
 
             if event.type == pygame.KEYDOWN:
+                is_control_pressed = bool(event.mod & (pygame.KMOD_CTRL | pygame.KMOD_META))
                 # Decrement the cursor of one
                 if event.key == pygame.K_LEFT:
-                    if self.cursor != 0:
+                    if not self.cursor_at_end and self.cursor != 0:
                         self.cursor -= 1
                 # Increment the cursor of one
                 elif event.key == pygame.K_RIGHT:
-                    if self.cursor != len(self.text):
+                    if not self.cursor_at_end and self.cursor != len(self.text):
                         self.cursor += 1
                 elif event.key == pygame.K_RETURN:  # if enter key pressed
+                    # Used by Join/Host pseudo fields to trigger same action as "Set".
                     if self.confirmation_callback is not None:
                         self.confirmation_callback()
                 elif event.key == pygame.K_BACKSPACE:  # Remove
                     if self.cursor > 0:
                         self.text = self.text[:self.cursor - 1] + self.text[self.cursor:]
                         self.cursor -= 1
+                elif is_control_pressed and event.key == pygame.K_v:
+                    # Ctrl+V pastes clipboard text into focused fields such as Join IP.
+                    self._insert_text_at_cursor(get_text_from_clipboard())
                 else:  # else add the character!
-                    self.text = self.text[:self.cursor] + event.unicode + self.text[self.cursor:]
-                    self.cursor += 1
+                    if event.unicode and not is_control_pressed:
+                        self._insert_text_at_cursor(event.unicode)
+
+        # Clamp content length for fields such as Join/Host pseudo (10 chars).
+        if self.max_length is not None and len(self.text) > self.max_length:
+            self.text = self.text[:self.max_length]
+        # Optionally force trailing cursor (e.g. "Player 1|").
+        if self.cursor_at_end:
+            self.cursor = len(self.text)
+        else:
+            self.cursor = min(self.cursor, len(self.text))
 
     def draw(self, surface: pygame.Surface):
         """
@@ -558,10 +780,16 @@ class UIInputField(pygame.sprite.Sprite):
         :param surface: The surface on which to draw the text input field.
         """
         self.image.fill(self.bg_color)
-        pygame.draw.rect(self.image, self.border_color, self.rect)
+        pygame.draw.rect(self.image, self.border_color, self.image.get_rect(), width=2)
         self.ui_bg_text.draw(self.image)
-        char_size = self.ui_bg_text.font.size("".join(self.text[:self.cursor]))
-        pygame.draw.line(self.image, "black", (char_size[0], 0), (char_size[0], char_size[1]))
+        if self.is_editing:
+            char_size = self.ui_bg_text.font.size("".join(self.text[:self.cursor]))
+            pygame.draw.line(
+                self.image, self.cursor_color,
+                (char_size[0] + 16, 6),
+                (char_size[0] + 16, self.rect.height - 6),
+                self.cursor_width
+            )
         surface.blit(self.image, self.rect)
 
 

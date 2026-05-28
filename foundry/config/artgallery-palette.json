@@ -1,0 +1,27 @@
+{
+  "size": 64,
+  "dir_path": "./assets/textures/tiles/new",
+  "tiles": [
+    {"file": "night-wood-planks.png", "orient": 90},
+    {"file": "crazy-stone.png", "orient": 0},
+    {"file": "wall-crazy-stone.png", "orient": 0},
+    {"file": "corner-wall-crazy-stone.png", "orient": 0},
+    {"file": "blood-carpet.png", "orient": 0},
+    {"file": "Void.png", "orient": 0},
+    {"file": "ag-floor1.png", "orient": 0},
+    {"file": "ag-floor2.png", "orient": 0},
+    {"file": "ag-wall.png", "orient": 0},
+    {"file": "carpet1.png", "orient": 0},
+    {"file": "carpet2.png", "orient": 0},
+    {"file": "painting1.png", "orient": 0},
+    {"file": "painting2.png", "orient": 0},
+    {"file": "painting3.png", "orient": 0},
+    {"file": "painting4.png", "orient": 0},
+    {"file": "painting5.png", "orient": 0},
+    {"file": "painting6.png", "orient": 0},
+    {"file": "painting7.png", "orient": 0},
+    {"file": "void.png", "orient": 0},
+    {"file": "boarder.png", "orient": 0},
+    {"file": "boarder2.png", "orient": 0}
+  ]
+}

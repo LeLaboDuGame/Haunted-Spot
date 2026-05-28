@@ -1,12 +1,13 @@
 import base64
 import json
 import os
+import random
 
 import pygame
 from pygame import Rect, Surface
 from pygame.math import Vector2
-
-from src.config import TILESIZE
+from pyreverb.reverb import ReverbManager, ReverbSide
+from src.config import TILE_SIZES
 
 DOOR_THRESHOLD = 2  # how many tiles from the edge count as a door zone
 
@@ -119,7 +120,8 @@ class Room:
             colliders: list[Collider],
             scale_by: float = 1.0,
             grid_width: int = 0,
-            grid_height: int = 0
+            grid_height: int = 0,
+            labels: list[str] = [],
     ):
         """
         Room constructor.
@@ -139,8 +141,14 @@ class Room:
 
         # Base (unscaled) data
         self.base_surface = surface
+        # Load labels
+        self.labels = labels
+        if ReverbManager.REVERB_SIDE == ReverbSide.CLIENT:
+            self.load_labels(surface)
+
         self.base_colliders = colliders
         self.room_rect: Rect = None
+
 
         # Runtime attributes
         self.scale_by = scale_by
@@ -150,6 +158,24 @@ class Room:
 
         # Apply initial scale
         self._apply_scale()
+
+    def load_labels(self, surface: pygame.Surface):
+        """
+        Load labels images
+        """
+
+        # STATIC ITEM PATH
+        STATIC_ITEM_PATH = "assets/textures/items/static/"
+
+        for label in self.labels:
+            if "|" not in label["name"]:
+                # Load the image
+                image = pygame.image.load(STATIC_ITEM_PATH + label["name"]).convert_alpha()
+                image = pygame.transform.scale_by(image, 2)
+
+                # Draw image on surface
+                surface.blit(image, (label["x"], label["y"]))
+
 
     def _apply_scale(self):
         """
@@ -168,7 +194,7 @@ class Room:
                 collider.scale(self.scale_by)
             )
 
-        self.room_rect = Rect(*self.position, self.grid_width * TILESIZE, self.grid_height * TILESIZE)
+        self.room_rect = Rect(*self.position, self.grid_width * TILE_SIZES, self.grid_height * TILE_SIZES)
 
     def set_position(self, x: int, y: int):
         """
@@ -279,8 +305,8 @@ class RoomManager:
             image_data = base64.b64decode(content["image"])
 
         # Load room image
-        width = len(grid[0]) * TILESIZE
-        height = len(grid) * TILESIZE
+        width = len(grid[0]) * TILE_SIZES
+        height = len(grid) * TILE_SIZES
         image_surface: pygame.Surface = None
         if not only_rect:
             image_surface = pygame.image.frombytes(image_data, (width, height), "RGBA").convert_alpha()
@@ -293,10 +319,10 @@ class RoomManager:
                     colliders.append(
                         Collider(
                             Rect(
-                                x * TILESIZE,
-                                y * TILESIZE,
-                                TILESIZE,
-                                TILESIZE
+                                x * TILE_SIZES,
+                                y * TILE_SIZES,
+                                TILE_SIZES,
+                                TILE_SIZES
                             ),
                             1,
                             Vector2(0, 0),
@@ -308,10 +334,10 @@ class RoomManager:
                     colliders.append(
                         DoorCollider(
                             Rect(
-                                x * TILESIZE,
-                                y * TILESIZE,
-                                TILESIZE,
-                                TILESIZE
+                                x * TILE_SIZES,
+                                y * TILE_SIZES,
+                                TILE_SIZES,
+                                TILE_SIZES
                             ),
                             2,
                             Vector2(0, 0),
@@ -322,13 +348,14 @@ class RoomManager:
                 # TODO: add the col_id == 3 to be able to set a spawn point for the room.
 
         return Room(
-            x=pos_in_tiles.x * TILESIZE,
-            y=pos_in_tiles.y * TILESIZE,
+            x=pos_in_tiles.x * TILE_SIZES,
+            y=pos_in_tiles.y * TILE_SIZES,
             surface=image_surface,
             colliders=colliders,
             scale_by=scale,
             grid_width=len(grid[0]),
-            grid_height=len(grid)
+            grid_height=len(grid),
+            labels=content["labels"]
         )
 
     def add_room(self, actual_room: Room, room_x: int, room_y: int):
@@ -352,14 +379,24 @@ class RoomManager:
             for door in doors:
                 neighbor_key = None
 
-                if door.tile_x <= DOOR_THRESHOLD:
-                    neighbor_key = (rx - 1, ry)
-                elif door.tile_x >= room.grid_width - 1 - DOOR_THRESHOLD:
-                    neighbor_key = (rx + 1, ry)
-                elif door.tile_y <= DOOR_THRESHOLD:
+                dist_left = door.tile_x
+                dist_right = room.grid_width - 1 - door.tile_x
+                dist_top = door.tile_y
+                dist_bottom = room.grid_height - 1 - door.tile_y
+
+                min_dist = min(dist_left, dist_right, dist_top, dist_bottom)
+
+                if min_dist > DOOR_THRESHOLD:
+                    continue
+
+                if min_dist == dist_top:
                     neighbor_key = (rx, ry - 1)
-                elif door.tile_y >= room.grid_height - 1 - DOOR_THRESHOLD:
+                elif min_dist == dist_bottom:
                     neighbor_key = (rx, ry + 1)
+                elif min_dist == dist_left:
+                    neighbor_key = (rx - 1, ry)
+                elif min_dist == dist_right:
+                    neighbor_key = (rx + 1, ry)
 
                 if neighbor_key and neighbor_key in self.rooms:
                     door.link((rx, ry), neighbor_key)
@@ -380,6 +417,55 @@ class RoomManager:
         self.place_rooms_grid()
         self._link_door_colliders()
 
+    def get_random_room(self) -> tuple[tuple[int, int], Room]:
+        """
+        Get a random room.
+        :return: A tuple of (room_key, room)
+        """
+        key = random.choice(list(self.rooms.keys()))
+        return key, self.rooms[key]
+
+    def get_random_pos_in_room(
+            self,
+            room_key: tuple[int, int],
+            avoid_colliders: bool = True,
+            fit_size: tuple[int, int] | None = None
+    ) -> Vector2 | None:
+        """
+        Get a random world position inside a room.
+        :param room_key: The key of the room to get a position in
+        :param avoid_colliders: If True, the position will be on a non-collider field
+        :param fit_size: If provided as (width, height), the position will fit a rectangle of that size without
+                            overlapping any collider. Implies avoid_colliders.
+        :return: A world position Vector2, or None if no valid position was found after many attempts
+        """
+        room = self.rooms.get(room_key)
+        if room is None:
+            return None
+
+        check_colliders = avoid_colliders or fit_size is not None
+        w, h = fit_size if fit_size else (TILE_SIZES, TILE_SIZES)
+
+        room_x = int(room.position.x)
+        room_y = int(room.position.y)
+        room_w = room.grid_width * TILE_SIZES
+        room_h = room.grid_height * TILE_SIZES
+
+        max_attempts = 200 # You can adapt this if it's not good, it's the time we try to get a random position
+        for _ in range(max_attempts):
+            x = random.randint(room_x, room_x + room_w - w)
+            y = random.randint(room_y, room_y + room_h - h)
+
+            if check_colliders:
+                candidate_rect = Rect(x, y, w, h)
+                wall_colliders = room.get_colliders_rect(1)
+                if any(candidate_rect.colliderect(c) for c in wall_colliders):
+                    continue
+
+            return Vector2(x, y)
+
+        return None  # Could not find a valid position after max_attempts times
+
 
 ROOM_MANAGER: RoomManager = RoomManager()
 
@@ -388,7 +474,7 @@ def load_room_manager(only_rect: bool = False):
     global ROOM_MANAGER
 
     print("Loading rooms...")
-    rooms_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../assets/rooms/")
+    rooms_dir = os.path.join("./assets/rooms/")
     for file_name in os.listdir(rooms_dir):
         if file_name.endswith(".fdy"):
             name = file_name.replace(".fdy", "")

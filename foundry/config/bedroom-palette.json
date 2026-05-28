@@ -1,0 +1,19 @@
+{
+  "size": 64,
+  "dir_path": "./assets/textures/tiles/bedrooms",
+  "tiles": [
+    {"file": "aaa.png", "orient": 0},
+    {"file": "aaa-middle.png", "orient": 0},
+    {"file": "aaa-side.png", "orient": 0},
+    {"file": "ag-wall-red.png", "orient": 0},
+    {"file": "F0 copy 7.png", "orient": 0},
+    {"file": "quirky.png", "orient": 0},
+    {"file": "rocktile.png", "orient": 0},
+    {"file": "stripe.png", "orient": 0},
+    {"file": "window1.png", "orient": 0},
+    {"file": "window2.png", "orient": 0},
+    {"file": "void.png", "orient": 0},
+    {"file": "boarder.png", "orient": 0},
+    {"file": "boarder2.png", "orient": 0}
+  ]
+}

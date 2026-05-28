@@ -1,0 +1,29 @@
+Index: foundry/config/palette-artgallery.json
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/foundry/config/palette-artgallery.json b/foundry/config/palette-artgallery.json
+new file mode 100644
+--- /dev/null	(date 1778869182760)
++++ b/foundry/config/palette-artgallery.json	(date 1778869182760)
+@@ -0,0 +1,19 @@
++{
++  "size": 32,
++  "dir_path": "../assets/textures/tiles",
++  "tiles": [
++    {"file": "ag-floor1.png", "orient": 0},
++    {"file": "ag-floor2.png", "orient": 0},
++    {"file": "ag-wall.png", "orient": 0},
++    {"file": "carpet1.png", "orient": 0},
++    {"file": "carpet2.png", "orient": 0},
++    {"file": "pole.png", "orient": 0},
++    {"file": "painting1.png", "orient": 0},
++    {"file": "painting2.png", "orient": 0},
++    {"file": "painting3.png", "orient": 0},
++    {"file": "painting4.png", "orient": 0},
++    {"file": "painting5.png", "orient": 0},
++    {"file": "Void.png", "orient": 0}
++  ]
++}
++

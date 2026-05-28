@@ -1,5 +1,5 @@
 {
-  "dir_path": "../assets/textures/tiles",
+  "dir_path": "./assets/textures/tiles",
   "size": 16,
   "tiles": [
     {
@@ -28,6 +28,9 @@
     },{
       "file": "AngledWoodFloorColorFilter.png",
       "orient": 0
-    }
+    },
+    {"file": "void.png", "orient": 0},
+    {"file": "boarder.png", "orient": 0},
+    {"file": "boarder2.png", "orient": 0}
   ]
 }
