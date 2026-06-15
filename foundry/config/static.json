@@ -46,6 +46,7 @@
     {"file": "s-mirror.png", "orient": 0},
     {"file": "sink.png", "orient": 0},
     {"file": "toiletseat.png", "orient": 0},
-    {"file": "white.png", "orient": 0}
+    {"file": "white.png", "orient": 0},
+    {"file": "stairs.png", "orient": 0}
   ]
 }

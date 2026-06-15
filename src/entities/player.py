@@ -58,6 +58,7 @@ class Player(ReverbObject):
         self.facing = "front"
         self.is_moving = False
         self.allow_movement = True
+        self.is_interacting = False # Client-side interaction flag
 
         # Load animations into the animator
         self.image = pygame.Surface(self.character_size)
@@ -434,6 +435,9 @@ class Player(ReverbObject):
         """
         # Check if the player is the owner and if pygame is initialized
         if pygame.get_init() and self.is_alive and self.is_owner():
+            if self.is_interacting:
+                return
+
             changed_pos = Vector2(0, 0)
             if keys[pygame.key.key_code(SETTINGS.key_binds["left"])]:
                 changed_pos.x -= PLAYER_SPEED
@@ -481,13 +485,35 @@ class Player(ReverbObject):
         # Dash is charge-limited, so it only needs the optimized audible-player send path.
         GameplaySoundManager.play_sound_in_room(self, DASH_SOUND_NAME)
 
+    def server_stop_interaction(self):
+        """Server-side: notify current nearby item that interaction stopped."""
+        room_key = tuple(self.current_room_key.value)
+        nearby_item = ITEM_MANAGER.get_nearby_item(self.rect, room_key)
+        if nearby_item is not None and hasattr(nearby_item, "stop_interact"):
+            nearby_item.stop_interact(self)
+
     def on_try_interact(self, keys: dict[int, bool]):
-        """Check  for interact key pressed"""
+        """Check for interact key pressed/held"""
         if not self.is_owner():
             return
+
         interact_pressed = keys[pygame.key.key_code(SETTINGS.key_binds["interact"])]
-        if interact_pressed and not self._interact_was_pressed:
+        room_key = self.current_room_key.value
+        nearby_item = ITEM_MANAGER.get_nearby_item(self.rect, tuple(room_key))
+
+        if interact_pressed:
+            if nearby_item is not None and not nearby_item.pickable:
+                # Call on client for immediate hold/feedback
+                is_busy = nearby_item.on_interacted(self)
+                self.is_interacting = bool(is_busy)
+            
+            # Authoritative server call
             self.compute_server(self.server_interaction)
+        else:
+            if self.is_interacting:
+                self.is_interacting = False
+                self.compute_server(self.server_stop_interaction)
+
         self._interact_was_pressed = interact_pressed
 
     def debug_draw(self, screen, camera):

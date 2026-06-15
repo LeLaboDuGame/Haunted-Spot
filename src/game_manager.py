@@ -15,6 +15,7 @@ from src.items.garlic_necklace_item import build_garlic_necklace_item
 from src.items.heal_item import build_heal_item
 from src.items.items import ROItem
 from src.items.saltcellar_item import build_saltcellar_item
+from src.items.stairs_item import spawn_stairs
 from src.room import ROOM_MANAGER
 from src.utils.timer import Timer
 
@@ -53,6 +54,10 @@ class GameManager:
             room, _ = ROOM_MANAGER.get_random_room()
             pos = ROOM_MANAGER.get_random_pos_in_room(room)
             ReverbManager.add_new_reverb_object(drop(pos_x=pos.x, pos_y=pos.y, room_key=room))
+        
+        print_game_manger("Spawning stairs...")
+        spawn_stairs()
+
         threading.Thread(target=self.loop, daemon=True).start()
 
     def stop(self):
