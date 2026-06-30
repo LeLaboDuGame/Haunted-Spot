@@ -15,6 +15,7 @@ from src.entities.vampire import Vampire
 from src.game_manager import GameManager
 from src.items.statics.hide_item import build_hide_item
 from src.room import ROOM_MANAGER, load_room_manager
+from src.items.stairs import StairsROItem
 
 if TYPE_CHECKING:
     from src.entities.player import Player
@@ -403,7 +404,6 @@ def on_start_game(clt: socket.socket):
         )
         return
 
-
     ServerParam.selected_vampire_pseudo = vampires[0]
     print_server_game(f"Vampire selected: {ServerParam.selected_vampire_pseudo}")
 
@@ -476,6 +476,35 @@ def on_game_start():
         hidden_ro = build_hide_item("assets/textures/items/static/closedcoffin.png", pos.x, pos.y, room)
         ReverbManager.add_new_reverb_object(hidden_ro)
 
+    # Spawn stairs
+    print_server_game("Spawning stairs...")
+
+    # Stairs 1: Floor 1 -> Floor 2
+    # Room (0, 1) is at offset (0, -12) tiles. World = (0, -768). Size = 16x12.
+    # We place it at (512, -384) which is the center.
+    stairs_f1 = StairsROItem(
+        image_path="assets/textures/items/stairs.png",
+        pos_x=512,
+        pos_y=-384,
+        room_key=(0, 1),
+        destination_room_key=(0, -10),
+        destination_pos=(512, 384)
+    )
+    ReverbManager.add_new_reverb_object(stairs_f1)
+
+    # Stairs 2: Floor 2 -> Floor 1
+    # Room (0, -10) is at offset (0, 0) tiles. World = (0, 0). Size = 16x12.
+    # We place it at (512, 384) which is the center.
+    stairs_f2 = StairsROItem(
+        image_path="assets/textures/items/stairs.png",
+        pos_x=512,
+        pos_y=384,
+        room_key=(0, -10),
+        destination_room_key=(0, 1),
+        destination_pos=(512, -384)
+    )
+    ReverbManager.add_new_reverb_object(stairs_f2)
+
     # Spawn a player for each client
     print_server_game("Spawning players...")
     players: list["Player"] = []
@@ -531,8 +560,6 @@ def on_game_start():
     time.sleep(1)
     ServerParam.is_game_initialized = True
     print_server_game("Game init!")
-
-
 
 
 if __name__ == "__main__":
