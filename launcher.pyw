@@ -6,6 +6,7 @@ import subprocess
 import webbrowser
 # ----- ADD PATH -----
 import sys
+import time
 from warnings import warn
 
 import pygame.image
@@ -114,14 +115,14 @@ def try_to_connect(clt: Client, try_before_timeout: int = 5):
             if clt.connect():
                 print("CONNECTED TO SERVER")
                 return
-        pygame.event.post(pygame.event.Event(pygame.USEREVENT, {"type": "CLIENT_CONNECTION_TIMEOUT"}))
+        pygame.event.post(pygame.event.Event(pygame.USEREVENT, attr={"type": "CLIENT_CONNECTION_TIMEOUT"}))
     else:
         for i in range(int(try_before_timeout)):
             time.sleep(1)
             if clt.connect():
                 print("CONNECTED TO SERVER")
                 return
-        pygame.event.post(pygame.event.Event(pygame.USEREVENT, {"type": "CLIENT_CONNECTION_TIMEOUT"}))
+        pygame.event.post(pygame.event.Event(pygame.USEREVENT, attr={"type": "CLIENT_CONNECTION_TIMEOUT"}))
 
 
 def get_multiplayer_host_ip() -> str:
@@ -1357,8 +1358,21 @@ class HostMenu(Menu):
             self.serv_process = start_distant("./src/server.py", self.host_admin_key)
         else:
             base_dir = os.path.dirname(sys.executable)
-            self.serv_process = subprocess.Popen([".venv/Scripts/python.exe", "-m", "src.server", self.host_admin_key],
-                                                 creationflags=subprocess.CREATE_NEW_CONSOLE, cwd=base_dir)
+            # Use the .venv/Scripts/python.exe created by build.ps1
+            python_exe = os.path.join(base_dir, ".venv", "Scripts", "python.exe")
+            
+            if os.path.exists(python_exe):
+                self.serv_process = subprocess.Popen([python_exe, "-m", "src.server", self.host_admin_key],
+                                                     creationflags=subprocess.CREATE_NEW_CONSOLE, cwd=base_dir)
+            else:
+                # Last resort fallback
+                python_exe_internal = os.path.join(base_dir, "_internal", "python.exe")
+                if os.path.exists(python_exe_internal):
+                     self.serv_process = subprocess.Popen([python_exe_internal, "-m", "src.server", self.host_admin_key],
+                                                     creationflags=subprocess.CREATE_NEW_CONSOLE, cwd=base_dir)
+                else:
+                    server_path = os.path.join(base_dir, "src", "server.py")
+                    self.serv_process = start_distant(server_path, self.host_admin_key)
 
         # threading.Thread(target=lambda : (time.sleep(0.5), self.client.connect()), daemon=True).start()
 

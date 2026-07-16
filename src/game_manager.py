@@ -15,7 +15,6 @@ from src.items.garlic_necklace_item import build_garlic_necklace_item
 from src.items.heal_item import build_heal_item
 from src.items.items import ROItem
 from src.items.saltcellar_item import build_saltcellar_item
-from src.items.stairs_item import spawn_stairs
 from src.room import ROOM_MANAGER
 from src.utils.timer import Timer
 
@@ -54,9 +53,6 @@ class GameManager:
             room, _ = ROOM_MANAGER.get_random_room()
             pos = ROOM_MANAGER.get_random_pos_in_room(room)
             ReverbManager.add_new_reverb_object(drop(pos_x=pos.x, pos_y=pos.y, room_key=room))
-        
-        print_game_manger("Spawning stairs...")
-        spawn_stairs()
 
         threading.Thread(target=self.loop, daemon=True).start()
 
@@ -66,7 +62,6 @@ class GameManager:
         """
         self.is_running = False
         print_game_manger("Stopping the GameManager...")
-        time.sleep(1)
 
     def loop(self):
         """
@@ -74,18 +69,24 @@ class GameManager:
         """
 
         while self.is_running:
+            if not ReverbManager.REVERB_CONNECTION:
+                time.sleep(1 / 30)
+                continue
+
             if self.timer.get_elapsed_time() >= GAME_LENGTH:
                 # send a packet to say that Humans win the game!
                 ReverbManager.REVERB_CONNECTION.send_to_all("game_over_result", "human")
                 self.stop()
 
             all_player_dead = True
+            any_human = False
             for player in self.players:
                 if isinstance(player, Human):
+                    any_human = True
                     if not player.is_dead:
                         all_player_dead = False
                         break
-            if all_player_dead:
+            if any_human and all_player_dead:
                 # send a packet to say that the Vampire win the game!
                 ReverbManager.REVERB_CONNECTION.send_to_all("game_over_result", "vampire")
                 self.stop()
@@ -99,7 +100,9 @@ class GameManager:
         """
         # Spawn a ghost on a death of human
         print_game_manger(f"A player die, spawning a ghost!")
-        pos = human.pos.value
+        pos = list(human.pos.value)
+        room = human.current_room_key.value
 
         ghost = Ghost(pos, belonging_membership=0)
+        ghost.current_room_key.value = room
         ReverbManager.add_new_reverb_object(ghost)
