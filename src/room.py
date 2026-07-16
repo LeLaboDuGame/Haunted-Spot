@@ -143,6 +143,8 @@ class Room:
         self.base_surface = surface
         # Load labels
         self.labels = labels
+        # filter out stairs labels if we don't want them drawn as static items
+        self.labels_to_draw = [label for label in labels if not label["name"].startswith("stairs:")]
         if ReverbManager.REVERB_SIDE == ReverbSide.CLIENT:
             self.load_labels(surface)
 
@@ -167,7 +169,7 @@ class Room:
         # STATIC ITEM PATH
         STATIC_ITEM_PATH = "assets/textures/items/static/"
 
-        for label in self.labels:
+        for label in self.labels_to_draw:
             if "|" not in label["name"]:
                 # Load the image
                 image = pygame.image.load(STATIC_ITEM_PATH + label["name"]).convert_alpha()
@@ -340,6 +342,21 @@ class RoomManager:
                                 TILE_SIZES
                             ),
                             2,
+                            Vector2(0, 0),
+                            x,
+                            y
+                        )
+                    )
+                elif value == 3:
+                    colliders.append(
+                        Collider(
+                            Rect(
+                                x * TILE_SIZES,
+                                y * TILE_SIZES,
+                                TILE_SIZES,
+                                TILE_SIZES
+                            ),
+                            3,
                             Vector2(0, 0),
                             x,
                             y

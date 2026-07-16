@@ -899,14 +899,14 @@ class MenuManager:
         self.current_menu: Menu = None
         self.current_name = None
         self.open_menus = []
-        self.default_menu = None
+        self.default_name = None
 
-    def set_default(self, menu):
+    def set_default(self, name):
         """
         Set the default menu. This menu will be opened when there is no menu opened.
-        :param menu: The default menu.
+        :param name: The name of the default menu.
         """
-        self.default_menu = menu
+        self.default_name = name
 
     def add_menu(self, name, menu: Menu):
         """
@@ -922,9 +922,11 @@ class MenuManager:
         :param name: The name of the menu to set.
         :param append: If True, the menu will be appended to the list of opened menus. If False, the list will be cleared before adding the new menu.
         """
-        if self.default_menu is None:
+        if self.default_name is None:
             raise Exception("You should pass a default menu before setting a menu!")
         else:
+            if self.current_menu:
+                self.current_menu.on_quitting()
             self.current_menu = self.menus[name]
             self.current_menu.on_opening()
             self.current_name = name
@@ -935,10 +937,14 @@ class MenuManager:
         """
         Quit the current menu and go back to the previous menu.
         """
-        if self.current_menu != self.default_menu:
-            self.current_menu.on_quitting()
-            self.open_menus.pop(len(self.open_menus) - 1)
-            self.set_menu(self.open_menus[-1], append=False)
+        if self.current_name != self.default_name:
+            if self.current_menu:
+                self.current_menu.on_quitting()
+            self.open_menus.pop()
+            if self.open_menus:
+                self.set_menu(self.open_menus[-1], append=False)
+            else:
+                self.set_menu(self.default_name, append=True)
 
     def handle_event(self, event):
         """

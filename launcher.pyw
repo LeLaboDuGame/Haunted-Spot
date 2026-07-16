@@ -6,6 +6,7 @@ import subprocess
 import webbrowser
 # ----- ADD PATH -----
 import sys
+import time
 from warnings import warn
 
 import pygame.image
@@ -114,14 +115,14 @@ def try_to_connect(clt: Client, try_before_timeout: int = 5):
             if clt.connect():
                 print("CONNECTED TO SERVER")
                 return
-        pygame.event.post(pygame.event.Event(pygame.USEREVENT, {"type": "CLIENT_CONNECTION_TIMEOUT"}))
+        pygame.event.post(pygame.event.Event(pygame.USEREVENT, attr={"type": "CLIENT_CONNECTION_TIMEOUT"}))
     else:
         for i in range(int(try_before_timeout)):
             time.sleep(1)
             if clt.connect():
                 print("CONNECTED TO SERVER")
                 return
-        pygame.event.post(pygame.event.Event(pygame.USEREVENT, {"type": "CLIENT_CONNECTION_TIMEOUT"}))
+        pygame.event.post(pygame.event.Event(pygame.USEREVENT, attr={"type": "CLIENT_CONNECTION_TIMEOUT"}))
 
 
 def get_multiplayer_host_ip() -> str:
@@ -1353,12 +1354,26 @@ class HostMenu(Menu):
 
         IS_EXE = getattr(sys, "frozen", False)  # Check if this is the build version
         if not IS_EXE:
-            print(sys.executable)
-            self.serv_process = start_distant("./src/server.py", self.host_admin_key)
+            # Use the same python as the launcher to start the server
+            self.serv_process = subprocess.Popen([sys.executable, "-m", "src.server", self.host_admin_key],
+                                                 creationflags=subprocess.CREATE_NEW_CONSOLE)
         else:
             base_dir = os.path.dirname(sys.executable)
-            self.serv_process = subprocess.Popen([".venv/Scripts/python.exe", "-m", "src.server", self.host_admin_key],
-                                                 creationflags=subprocess.CREATE_NEW_CONSOLE, cwd=base_dir)
+            # Use the .venv/Scripts/python.exe created by build.ps1
+            python_exe = os.path.join(base_dir, ".venv", "Scripts", "python.exe")
+            
+            if os.path.exists(python_exe):
+                self.serv_process = subprocess.Popen([python_exe, "-m", "src.server", self.host_admin_key],
+                                                     creationflags=subprocess.CREATE_NEW_CONSOLE, cwd=base_dir)
+            else:
+                # Last resort fallback
+                python_exe_internal = os.path.join(base_dir, "_internal", "python.exe")
+                if os.path.exists(python_exe_internal):
+                     self.serv_process = subprocess.Popen([python_exe_internal, "-m", "src.server", self.host_admin_key],
+                                                     creationflags=subprocess.CREATE_NEW_CONSOLE, cwd=base_dir)
+                else:
+                    server_path = os.path.join(base_dir, "src", "server.py")
+                    self.serv_process = start_distant(server_path, self.host_admin_key)
 
         # threading.Thread(target=lambda : (time.sleep(0.5), self.client.connect()), daemon=True).start()
 
@@ -1371,13 +1386,13 @@ class HostMenu(Menu):
         # Full host cleanup: disconnect client, stop server, clear local state.
         ReverbManager.IS_HOST = False
         self.client.disconnect()
-        try:
-            self.serv_process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            warn("THE SERVER FAILED TO EXIT ON HIS OWN! KILLING THE SERVER...")
-            stop_subprocess(self.serv_process)
-
-        self.serv_process = None
+        if self.serv_process:
+            try:
+                self.serv_process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                warn("THE SERVER FAILED TO EXIT ON HIS OWN! KILLING THE SERVER...")
+                stop_subprocess(self.serv_process)
+            self.serv_process = None
         self.connecting_status_text.set_text("")
         self.local_pseudo = ""
         self.host_admin_key = ""
@@ -1443,7 +1458,7 @@ class HostMenu(Menu):
         self.player_select_buttons.update(event)
         self.player_character_buttons.update(event)
 
-        if event.type == "CLIENT_CONNECTION_TIMEOUT":
+        if event.type == pygame.USEREVENT and hasattr(event, "attr") and event.attr.get("type") == "CLIENT_CONNECTION_TIMEOUT":
             Launcher.print_launcher("The server reach is maximum tried !")
             self.connecting_status_text.set_text_and_color("TIMEOUT: The client reach is maximum tried !",
                                                            (240, 95, 95))
@@ -1784,8 +1799,6 @@ class Launcher:
         self.color_style = None
         self.pending_main_menu_error = ""
 
-        self.menu_manager = MenuManager()
-
         Launcher.print_launcher("Launcher is init!")
 
     @staticmethod
@@ -1820,7 +1833,6 @@ class Launcher:
             self.pending_main_menu_error = main_menu_error
             Launcher.launch_the_game = False
             Launcher.is_launched = False
-            self.menu_manager = MenuManager()
 
     def loading_screen(self, screen: pygame.surface.Surface, text: str = "Loading..."):
         screen.fill("black")
@@ -1843,9 +1855,8 @@ class Launcher:
         # Open the loading screen
         self.loading_screen(self.screen)
 
-        # Loading menus
         self.menu_manager = MenuManager()
-        self.print_launcher("Loading menus...")
+        Launcher.print_launcher("Loading menus...")
         main_menu_error = self.pending_main_menu_error
         self.pending_main_menu_error = ""
         self.menu_manager.add_menu("main", MainMenu(self.menu_manager, self.screen.get_rect(), main_menu_error))
@@ -1855,7 +1866,7 @@ class Launcher:
         self.menu_manager.add_menu("join", JoinMenu(self.menu_manager, self.screen.get_rect()))
         self.menu_manager.add_menu("host", HostMenu(self.menu_manager, self.screen.get_rect()))
         self.menu_manager.add_menu("play", PlayMenu(self.menu_manager, self.screen.get_rect()))
-        self.print_launcher("Menus loaded!")
+        Launcher.print_launcher("Menus loaded!")
 
         self.menu_manager.set_default("main")
         self.menu_manager.set_menu("main")
