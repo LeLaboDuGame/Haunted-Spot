@@ -492,7 +492,7 @@ def on_game_start():
         if is_vampire:
             print_server_game(f"{pseudo} is the VAMPIRE 🧛")
             player_to_load = Vampire(
-                pos=list(pos),
+                pos=[pos.x, pos.y],
                 current_room_key=room,
                 player_character_indice=ServerParam.player_character_indices[pseudo],
                 belonging_membership=belonging_membership
@@ -501,7 +501,7 @@ def on_game_start():
             print_server_game(f"{pseudo} is not VAMPIRE!")
 
             player_to_load = Human(
-                pos=list(pos),
+                pos=[pos.x, pos.y],
                 current_room_key=room,
                 player_character_indice=ServerParam.player_character_indices[pseudo],
                 belonging_membership=belonging_membership
@@ -560,7 +560,8 @@ if __name__ == "__main__":
                     break
             ReverbManager.server_sync()  # Sync the server with the clients
         serv.stop_server()
-        ServerParam.game_manager.stop()
+        if ServerParam.game_manager:
+            ServerParam.game_manager.stop()
     except BaseException as e:
         print_server_game(f"An error occurred on the server: \n\n{e}")
         raise e
