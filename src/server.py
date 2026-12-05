@@ -16,6 +16,8 @@ from src.game_manager import GameManager
 from src.items.statics.hide_item import build_hide_item
 from src.room import ROOM_MANAGER, load_room_manager
 from src.items.stairs import StairsROItem
+from src.items.saltcellar_item import SaltROItem
+from src.utils.sync_lock import install_thread_safe_sync_vars
 
 if TYPE_CHECKING:
     from src.entities.player import Player
@@ -466,6 +468,17 @@ def on_game_start():
         return
 
     load_room_manager(only_rect=True)  # Only load rect, as this is the server we don't care about images
+    from src.items.items import ROItem
+    from src.entities.player import Player
+    from src.entities.ghost import Ghost
+
+    ReverbManager.add_type_if_dont_exit(ROItem)
+    ReverbManager.add_type_if_dont_exit(Player)
+    ReverbManager.add_type_if_dont_exit(Human)
+    ReverbManager.add_type_if_dont_exit(Vampire)
+    ReverbManager.add_type_if_dont_exit(Ghost)
+    ReverbManager.add_type_if_dont_exit(StairsROItem)
+    ReverbManager.add_type_if_dont_exit(SaltROItem)
 
     # Instantiate labels
 
@@ -479,31 +492,44 @@ def on_game_start():
     # Spawn stairs
     print_server_game("Spawning stairs...")
 
-    # Stairs 1: Floor 1 -> Floor 2
-    # Room (0, 1) is at offset (0, -12) tiles. World = (0, -768). Size = 16x12.
-    # We place it at (512, -384) which is the center.
-    stairs_f1 = StairsROItem(
-        image_path="assets/textures/items/stairs.png",
-        pos_x=512,
-        pos_y=-384,
-        room_key=(0, 1),
-        destination_room_key=(0, -10),
-        destination_pos=(512, 384)
-    )
-    ReverbManager.add_new_reverb_object(stairs_f1)
+    # Each staircase is drawn centred on a spot of its room, and leads to the spot of the other one.
+    # The positions are read from the loaded rooms instead of hard-coded pixels, because floor 2 is shifted
+    # in world space at load time (see FLOOR_WORLD_OFFSET_TILES in room.py).
+    # Arriving on top of the other staircase is fine: interact only triggers on a NEW key press
+    # (Player.on_try_interact), so the player is not bounced straight back.
+    stairs_image = "assets/textures/items/static/stairs.png"
 
-    # Stairs 2: Floor 2 -> Floor 1
-    # Room (0, -10) is at offset (0, 0) tiles. World = (0, 0). Size = 16x12.
-    # We place it at (512, 384) which is the center.
-    stairs_f2 = StairsROItem(
-        image_path="assets/textures/items/stairs.png",
-        pos_x=512,
-        pos_y=384,
-        room_key=(0, -10),
-        destination_room_key=(0, 1),
-        destination_pos=(512, -384)
-    )
-    ReverbManager.add_new_reverb_object(stairs_f2)
+    def room_spot(room_key: tuple[int, int], tile: tuple[float, float] | None = None) -> tuple[int, int]:
+        """World pixel of a tile in a room (tile centre), or the room centre when tile is None."""
+        room = ROOM_MANAGER.rooms[room_key]
+        if tile is None:
+            return room.room_rect.center
+        return (int(room.position.x + tile[0] * TILE_SIZES), int(room.position.y + tile[1] * TILE_SIZES))
+
+    def spawn_stairs_pair(room_a: tuple[int, int], spot_a: tuple[int, int],
+                          room_b: tuple[int, int], spot_b: tuple[int, int]):
+        """Spawn two staircases that lead to each other. spot_* are the world pixels the sprites are centred on."""
+        for room, spot, dest_room, dest_spot in ((room_a, spot_a, room_b, spot_b), (room_b, spot_b, room_a, spot_a)):
+            stairs = StairsROItem(
+                image_path=stairs_image,
+                # ROItem draws its sprite from its top-left corner: shift by half a tile so it is centred on spot.
+                pos_x=spot[0] - TILE_SIZES // 2,
+                pos_y=spot[1] - TILE_SIZES // 2,
+                room_key=room,
+                destination_room_key=dest_room,
+                destination_pos=dest_spot
+            )
+            ReverbManager.add_new_reverb_object(stairs)
+
+    # Main stairs: "Hall for second floor" (0, 1) <-> "Second floor Big room for stair" (0, -10)
+    spawn_stairs_pair((0, 1), room_spot((0, 1)), (0, -10), room_spot((0, -10)))
+
+    # Little stairs (see assets/rooms/size notes):
+    # "the small room for little stairs" (1, 1) <-> "Second floor small room for stairs" (3, -10).
+    # On floor 2 the stairs sit on the spot marked in the room grid (tiles 11-12, rows 3-4).
+    spawn_stairs_pair((1, 1), room_spot((1, 1)), (3, -10), room_spot((3, -10), (12, 4)))
+
+    ReverbManager.server_sync()  # Force a sync for new objects
 
     # Spawn a player for each client
     print_server_game("Spawning players...")
@@ -548,6 +574,8 @@ def on_game_start():
             human.on_die.append(ServerParam.game_manager.on_human_die)
     print_server_game("Players spawned!")
 
+    ReverbManager.server_sync()  # Force a sync for new players
+
     # Starting the game_manager
     ServerParam.game_manager.start()
 
@@ -570,6 +598,9 @@ if __name__ == "__main__":
         ReverbManager.REVERB_SIDE = ReverbSide.SERVER
         serv = Server(port=ServerParam.PORT)
         install_thread_safe_server_send(serv)
+        # SyncVars are written from many server threads while server_sync() reads them: lock the change
+        # tracking, otherwise a "dictionary changed size during iteration" can kill the server mid-game.
+        install_thread_safe_sync_vars()
         ReverbManager.REVERB_CONNECTION = serv
         serv.start_server()
 

@@ -29,6 +29,7 @@ from src.settings import SETTINGS
 from src.ui import UIButton, scale_surface_9_slice, UIText, UISlider, Menu, MenuManager
 from src.utils.HUD import *
 from src.utils.timer import Timer
+from src.utils.sync_lock import install_ordered_client_sync
 from typing import TYPE_CHECKING
 from src.entities.player import Player
 
@@ -873,7 +874,27 @@ def on_stop_sound_loop(clt: socket.socket, loop_key: str):
 def start_game() -> tuple[str, str]:
     # Check if the game is in a good state to start
     # Check if the client exists
+    from src.items.items import ROItem
+    from src.entities.player import Player
+    from src.entities.human import Human
+    from src.entities.vampire import Vampire
+    from src.entities.ghost import Ghost
+    from src.items.saltcellar_item import SaltROItem
+    from src.items.stairs import StairsROItem
+
+    ReverbManager.add_type_if_dont_exit(ROItem)
+    ReverbManager.add_type_if_dont_exit(Player)
+    ReverbManager.add_type_if_dont_exit(Human)
+    ReverbManager.add_type_if_dont_exit(Vampire)
+    ReverbManager.add_type_if_dont_exit(Ghost)
     ReverbManager.add_type_if_dont_exit(SaltROItem)
+    ReverbManager.add_type_if_dont_exit(StairsROItem)
+
+    # Apply server_sync packets in arrival order. PyReverb otherwise applies each packet in its own thread,
+    # in random order, which could lose the creation of the players and leave this client on a black screen.
+    # See src/utils/sync_lock.py. Installed before "game_ready" is sent, so it covers every game object.
+    install_ordered_client_sync()
+
     if ReverbManager.REVERB_CONNECTION is None:
         print_game("No connection to the server!")
         return "main_menu", "No connection to the server!"

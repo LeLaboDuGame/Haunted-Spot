@@ -6,7 +6,7 @@ from pyreverb.reverb import *
 
 from src.config import *
 from src.entities.human import Human
-from src.entities.player import Player
+from src.entities.player import Player, MOVEMENT_WALK, MOVEMENT_DASH, MOVEMENT_LUNGE
 from src.settings import SETTINGS
 from src.utils.animation import Animation
 from src.utils.timer import Timer
@@ -51,8 +51,14 @@ class Vampire(Player):
         self._slow_timer = Timer()
         self._slow_active = False
 
+        # --- Networked attack state ---
+        # `attacking` above is local to the vampire's own client. Other clients never see it, so they could
+        # never draw the bite. The owner reports start/end to the server, and this SyncVar shares it with everyone.
+        self.is_attacking = SyncVar(False)
+
         super().__init__(pos, current_room_key, player_character_indice, character_size=VAMPIRE_SIZE,
-                         belonging_membership=belonging_membership)
+                         belonging_membership=belonging_membership,
+                         additional_sync_vars={"is_attacking": self.is_attacking})
 
     # ------------------------------------------------------------------
     # INIT
@@ -127,11 +133,20 @@ class Vampire(Player):
         self.attack_rect = None
         self.attack_image = None
         self.attacking = True
+        # Tell the server the bite started, so the other clients can draw it (see is_attacking).
+        self.compute_server(self._server_set_attacking, True)
         SoundManager.play_sound_effect(VAMPIRE_ATTACK_VOICE_SOUND_NAME)
         self.compute_server(self._send_attack_voice_to_room)
 
     def _send_attack_voice_to_room(self):
         GameplaySoundManager.play_sound_in_room(self, VAMPIRE_ATTACK_VOICE_SOUND_NAME)
+
+    def _server_set_attacking(self, value: bool):
+        """
+        - Server side (called via compute_server by the owner's client)
+        SyncVars can only be written on the server, so the owner goes through this to publish its attack state.
+        """
+        self.is_attacking.value = bool(value)
 
     # ------------------------------------------------------------------
     # CLIENT — Attack update (called every tick while attacking)
@@ -140,7 +155,8 @@ class Vampire(Player):
     def update_attack(self):
         # Apply lunge velocity, decaying each tick
         if self.velocity.length() > self.lunge_min_speed:
-            self.compute_server(self.on_movement, tuple(self.velocity))
+            # Tag as a lunge: the server cannot see this client's `attacking` flag.
+            self.compute_server(self.on_movement, tuple(self.velocity), MOVEMENT_LUNGE)
             self.velocity *= self.lunge_decay
         else:
             self.velocity = Vector2(0, 0)
@@ -174,6 +190,8 @@ class Vampire(Player):
         if self._attack_done:
             self.attack_anim.stop()
             self.attacking = False
+            # Bite finished: stop drawing it on the other clients too.
+            self.compute_server(self._server_set_attacking, False)
             self.attack_rect = None
             self.attack_image = None
             self.velocity = Vector2(0, 0)
@@ -200,11 +218,17 @@ class Vampire(Player):
     # SERVER — Movement override (locks facing while attacking)
     # ------------------------------------------------------------------
 
-    def on_movement(self, changed_pos: tuple[int, int]):
+    def on_movement(self, changed_pos: tuple[int, int], movement_kind: str = MOVEMENT_WALK):
         """
         Handle vampire movement, applying speed multipliers for Last Stand and Slow effects.
         Locks facing direction while attacking or dashing.
+        :param movement_kind: MOVEMENT_WALK, MOVEMENT_DASH or MOVEMENT_LUNGE, sent by the client.
         """
+        # Same rule as Player.on_movement (e.g. while hiding). Checked here because the dash/lunge
+        # branch below does not go through Player.on_movement.
+        if not self.allow_movement:
+            return
+
         v = Vector2(*changed_pos)
 
         # Apply Last Stand speed boost
@@ -218,15 +242,17 @@ class Vampire(Player):
             else:
                 self._slow_active = False
 
-        # If attacking or dashing, we handle collisions manually to maintain state
-        if self.attacking or self.is_dashing:
+        # If attacking or dashing, we handle collisions manually to maintain state.
+        # This used to test `self.attacking or self.is_dashing`. Both are client-only flags and always False on
+        # the server, so this branch never ran. The client now sends the kind of movement explicitly.
+        if movement_kind in (MOVEMENT_DASH, MOVEMENT_LUNGE):
             self.block_collisions(Vector2(self.pos.value), v)
             self.update_rect()
             self.check_current_room()
             self.check_visible_room()
         else:
             # Otherwise, use the standard player movement logic
-            Player.on_movement(self, tuple(v))
+            Player.on_movement(self, tuple(v), movement_kind)
 
     # ------------------------------------------------------------------
     # SHARED — Helpers
@@ -259,7 +285,29 @@ class Vampire(Player):
     def update_client(self):
         # Attack cooldown is now Timer-based, nothing to tick
         if self.attacking:
+            # Owner's client: drives the real attack (lunge, hit checks, animation).
             self.update_attack()
+        elif not self.is_owner():
+            # Every other client: only mirrors the bite animation from the synced is_attacking.
+            self._update_remote_attack_visual()
+
+    def _update_remote_attack_visual(self):
+        """
+        - Client side, for clients that do NOT own this vampire
+        Play the bite animation while the server says the vampire is attacking, so that
+        GameRenderer.draw() (which draws `attack_image`) shows it to the humans too.
+        """
+        if self.attack_anim is None:
+            return
+
+        if self.is_attacking.value:
+            if not self.attack_anim.is_animating and self.attack_anim.is_stopped:
+                self.attack_anim.frame_index = 0  # always start the bite from its first frame
+                self.attack_anim.play()
+            self.attack_image = self.attack_anim.get_actual_frame()
+        elif self.attack_image is not None:
+            self.attack_anim.stop()
+            self.attack_image = None
 
     # ------------------------------------------------------------------
     # CLIENT — Debug rendering

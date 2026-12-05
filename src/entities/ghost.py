@@ -11,7 +11,7 @@ from src.utils.timer import Timer
 from src.entities.human import Human
 from src.music_and_sound import GameplaySoundManager, GHOST_VOICE_SOUND_NAME
 from src.utils.animation import Animator, Animation
-from src.room import ROOM_MANAGER
+from src.room import ROOM_MANAGER, get_floor
 
 GHOST_VOICE_MIN_DELAY = 5
 GHOST_VOICE_MAX_DELAY = 15
@@ -108,6 +108,7 @@ class Ghost(ReverbObject):
             },
             belonging_membership=belonging_membership
         )
+        self.init_args = [pos]
 
     # =========================
     # CLIENT INIT (VISUAL ONLY)
@@ -152,8 +153,11 @@ class Ghost(ReverbObject):
         if current_room and self.rect.colliderect(current_room.room_rect):
             return
 
-        # Full scan
+        # Full scan, limited to the ghost's floor: a ghost never changes floor (it has no stairs logic).
+        current_floor = get_floor(current_key)
         for key, room in ROOM_MANAGER.rooms.items():
+            if get_floor(key) != current_floor:
+                continue
             if self.rect.colliderect(room.room_rect):
                 self.current_room_key.value = key
                 return

@@ -39,7 +39,10 @@ class SaltROItem(ROItem):
             functionality: ItemFunctionality | None = None,
             interaction_radius: int = 64,
             belonging_membership: int = 0):
-        super().__init__(image_path, pos_x, pos_y, room_key, False, None, interaction_radius, belonging_membership)
+        super().__init__(image_path, pos_x, pos_y, room_key, pickable, functionality, interaction_radius, 1.0, belonging_membership)
+        # Same rule as ROItem: init_args go over the network as JSON, so never send the functionality object.
+        # Salt never has one anyway; the None keeps the argument order matching __init__.
+        self.init_args = [image_path, pos_x, pos_y, list(room_key), pickable, None, interaction_radius]
 
     def on_collide_with_player(self, player: "Player"):
         if isinstance(player, Vampire):

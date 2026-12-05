@@ -11,6 +11,30 @@ from src.config import TILE_SIZES
 
 DOOR_THRESHOLD = 2  # how many tiles from the edge count as a door zone
 
+# ========= FLOORS =========
+# Rooms are named "rx_ry_offsetX_offsetY.fdy". Second-floor rooms use room keys with ry <= -10
+# (see assets/rooms/size notes). Their offsets were authored in the same coordinate space as floor 1, so
+# both floors used to sit on top of each other in world coordinates. That broke everything rect-based:
+# room detection put players on the wrong floor, the vampire could bite through floors, ghosts could see
+# and touch players on the other floor.
+SECOND_FLOOR_MAX_RY = -10
+
+# Each floor is shifted by this many tiles when loaded, so floors can never overlap or collide in the world.
+# Players only ever see the rooms they are in (and the ones through a door), so the gap is never visible.
+# 1000 tiles = 64 000 px: far beyond any vision/attack radius, and still small enough for pygame Rects.
+FLOOR_WORLD_OFFSET_TILES = {
+    1: (0, 0),
+    2: (0, 1000),
+}
+
+
+def get_floor(room_key: tuple[int, int]) -> int:
+    """
+    Return the floor (1 or 2) a room key belongs to.
+    :param room_key: (rx, ry) room key
+    """
+    return 2 if room_key[1] <= SECOND_FLOOR_MAX_RY else 1
+
 
 class Collider:
     def __init__(self, rect: Rect, col_id: int, room_pos: Vector2, tile_x: int, tile_y: int):
@@ -391,11 +415,15 @@ class RoomManager:
         Should be called after all rooms are added and placed.
         """
 
-        for (rx, ry), room in self.rooms.items():
+        # The neighbour behind a door is found by POSITION, not by room-key arithmetic.
+        # The old code assumed "top door -> (rx, ry - 1)", but the room offsets put ry + 1 ABOVE (e.g. (0, 1) sits
+        # at y = -12 tiles), so every vertical door was linked the wrong way. Floor-2 keys also don't follow a
+        # neighbour grid at all (e.g. (-1, -11)'s right door leads to (0, -12)). 26 of 44 door groups were wrong.
+        # Players still got through because check_current_room() falls back to scanning every room, but they
+        # could not see the next room through the door, and on overlapping floors they landed on the wrong floor.
+        for room_key, room in self.rooms.items():
             doors: list[DoorCollider] = room.get_colliders(2)
             for door in doors:
-                neighbor_key = None
-
                 dist_left = door.tile_x
                 dist_right = room.grid_width - 1 - door.tile_x
                 dist_top = door.tile_y
@@ -406,17 +434,39 @@ class RoomManager:
                 if min_dist > DOOR_THRESHOLD:
                     continue
 
+                # Probe a point just OUTSIDE the room edge the door faces, in line with the door tile
+                # (world pixels). The room containing that point is the one behind the door.
+                door_center = Vector2(door.get_world_rect().center)
+                half_tile = TILE_SIZES // 2
                 if min_dist == dist_top:
-                    neighbor_key = (rx, ry - 1)
+                    probe = (door_center.x, room.room_rect.top - half_tile)
                 elif min_dist == dist_bottom:
-                    neighbor_key = (rx, ry + 1)
+                    probe = (door_center.x, room.room_rect.bottom + half_tile)
                 elif min_dist == dist_left:
-                    neighbor_key = (rx - 1, ry)
-                elif min_dist == dist_right:
-                    neighbor_key = (rx + 1, ry)
+                    probe = (room.room_rect.left - half_tile, door_center.y)
+                else:
+                    probe = (room.room_rect.right + half_tile, door_center.y)
 
-                if neighbor_key and neighbor_key in self.rooms:
-                    door.link((rx, ry), neighbor_key)
+                neighbor_key = self._find_room_at(probe, exclude=room_key, floor=get_floor(room_key))
+                if neighbor_key is not None:
+                    door.link(room_key, neighbor_key)
+
+    def _find_room_at(self, world_pos: tuple[float, float], exclude: tuple[int, int] | None = None,
+                      floor: int | None = None) -> tuple[int, int] | None:
+        """
+        Return the key of the room containing a world position, or None.
+        :param world_pos: (x, y) in world pixels
+        :param exclude: A room key to ignore (e.g. the room the door belongs to)
+        :param floor: If given, only rooms on this floor are considered (doors never lead to another floor)
+        """
+        for key, room in self.rooms.items():
+            if key == exclude:
+                continue
+            if floor is not None and get_floor(key) != floor:
+                continue
+            if room.room_rect.collidepoint(world_pos):
+                return key
+        return None
 
     def place_rooms_grid(self):
         """
@@ -496,6 +546,12 @@ def load_room_manager(only_rect: bool = False):
         if file_name.endswith(".fdy"):
             name = file_name.replace(".fdy", "")
             rx, ry, offset_x, offset_y = map(int, name.split("_"))
+
+            # Shift each floor into its own area of the world (see FLOOR_WORLD_OFFSET_TILES). The .fdy files and
+            # the Foundry editor keep the authored offsets; only the in-game world position changes.
+            floor_dx, floor_dy = FLOOR_WORLD_OFFSET_TILES[get_floor((rx, ry))]
+            offset_x += floor_dx
+            offset_y += floor_dy
 
             room = RoomManager.load_room_from_fdy(Vector2(offset_x, offset_y), file_name, scale=1.0, only_rect=only_rect)
             ROOM_MANAGER.add_room(room, rx, ry)

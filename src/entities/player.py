@@ -9,7 +9,7 @@ from pyreverb.reverb import *
 from src.config import *
 from src.game_state import GAME_STATE
 from src.items.items import ITEM_MANAGER
-from src.room import ROOM_MANAGER, DoorCollider
+from src.room import ROOM_MANAGER, DoorCollider, get_floor
 from src.settings import SETTINGS
 from src.utils.animation import Animator, Animation
 from src.music_and_sound import (
@@ -24,6 +24,13 @@ from src.music_and_sound import (
 
 FOOTSTEP_SOUND_LENGTH_SECONDS = 0.36
 FOOTSTEP_REMOTE_INTERVAL_SECONDS = FOOTSTEP_SOUND_LENGTH_SECONDS + FOOTSTEP_DELAY_AFTER_SOUND_MS / 1000
+
+# Kinds of movement a client can request from the server (sent as a plain string so it is JSON-serializable).
+# The server cannot read client-only flags like `is_dashing` / `attacking` (they are never synced and are
+# always False on the server), so the client tells the server what kind of movement each request is.
+MOVEMENT_WALK = "walk"    # normal key-based movement
+MOVEMENT_DASH = "dash"    # dash burst (Player.update_dash)
+MOVEMENT_LUNGE = "lunge"  # vampire bite lunge (Vampire.update_attack)
 from src.utils.timer import Timer
 
 if TYPE_CHECKING:
@@ -94,7 +101,7 @@ class Player(ReverbObject):
         self.last_stand_active = SyncVar(False)
         self.last_stand_reveal_active = SyncVar(False)
 
-        super().__init__(init_args=[pos, current_room_key, player_character_indice],
+        super().__init__(init_args=[pos, list(current_room_key), player_character_indice],
                          sync_vars={"pos": self.pos, "current_room_key": self.current_room_key,
                                     "visible_room_keys": self.visible_room_keys,
                                     "held_item_image_path": self.held_item_image_path,
@@ -288,7 +295,12 @@ class Player(ReverbObject):
                 self.current_room_key.value = key
                 return
 
+        # Last resort: scan every room, but only on the player's current floor. Changing floors happens only
+        # through the stairs, which set the room key explicitly. Walking must never "fall through" to the other floor.
+        current_floor = get_floor(current_key)
         for key, room in ROOM_MANAGER.rooms.items():
+            if get_floor(key) != current_floor:
+                continue
             if self.rect.colliderect(room.room_rect):
                 self.current_room_key.value = key
                 return
@@ -314,13 +326,14 @@ class Player(ReverbObject):
         self.last_stand_starting.value = False
         self.last_stand_active.value = True
 
-    def on_movement(self, changed_pos: tuple[int, int]):
+    def on_movement(self, changed_pos: tuple[int, int], movement_kind: str = MOVEMENT_WALK):
         """
         - Call only on the 'Server' side
         This server-side function will change the position of the player if the movement is allowed
 
         :param changed_pos: A tuple of the coordinates to add or remove to the player to make it move
                             depending on its input.
+        :param movement_kind: MOVEMENT_WALK, MOVEMENT_DASH or MOVEMENT_LUNGE, sent by the client.
         """
         # Check if movement are allowed
         if not self.allow_movement:
@@ -332,7 +345,9 @@ class Player(ReverbObject):
 
         self.check_current_room()
         self.check_visible_room()
-        if not self.is_dashing and Vector2(self.pos.value).distance_squared_to(start_pos) > 0:
+        # Only real walking makes footsteps (dash has its own sound). This used to check `self.is_dashing`,
+        # which is always False here on the server, so footsteps were also sent during dashes.
+        if movement_kind == MOVEMENT_WALK and Vector2(self.pos.value).distance_squared_to(start_pos) > 0:
             self._send_footstep_sound_to_others()
 
     def _on_check_key(self):
@@ -403,7 +418,8 @@ class Player(ReverbObject):
             decay = HUMAN_DASH_DECAY
 
         if self.dash_velocity.length() > min_speed:
-            self.compute_server(self.on_movement, tuple(self.dash_velocity))
+            # Tag the request as a dash: the server cannot see this client's `is_dashing` flag.
+            self.compute_server(self.on_movement, tuple(self.dash_velocity), MOVEMENT_DASH)
             self.dash_velocity *= decay
         else:
             self.dash_velocity = Vector2(0, 0)
@@ -457,18 +473,29 @@ class Player(ReverbObject):
     def server_interaction(self):
         """Server-side: attempt to interact with a nearby object."""
         room_key = tuple(self.current_room_key.value)
+        nearby_item = ITEM_MANAGER.get_nearby_item(self.rect, room_key)
 
-        # Use the held item
+        # Priority order for one press of the interact key:
+        #   1. Something used in place right next to the player (stairs, hiding spot).
+        #   2. The held item.
+        #   3. Picking up a nearby item (refused if the hands are full, see ROItem._do_pickup).
+        # Before, a held item always came first and the function returned even when the item could not be used
+        # (garlic necklace: never; heal: at full HP). The player was then stuck: no stairs, no hiding, no pickups.
+
+        # 1. Stairs / hiding spots
+        if nearby_item is not None and nearby_item.is_used_in_place:
+            nearby_item.on_interacted(self)
+            return
+
+        # 2. Use the held item
         if self.held_item is not None:
             if self.held_item.on_use(self):  # Check if the usage of the object is allowed
                 self.held_item = None  # Disappear after usage
                 self.held_item_image_path.value = ""
                 self.held_item_name.value = ""
-
             return
 
-        # Interact with or pick up a nearby ROItem
-        nearby_item = ITEM_MANAGER.get_nearby_item(self.rect, room_key)
+        # 3. Pick up a nearby item
         if nearby_item is not None:
             nearby_item.on_interacted(self)
 
@@ -501,7 +528,15 @@ class Player(ReverbObject):
         room_key = self.current_room_key.value
         nearby_item = ITEM_MANAGER.get_nearby_item(self.rect, tuple(room_key))
 
-        if interact_pressed:
+        # Trigger only on the frame the key goes DOWN (one interaction per press).
+        # This used to fire every frame while the key was held (~60 times per second), which:
+        #   - used an item the frame after picking it up,
+        #   - toggled hiding / carrying a teammate on and off every frame,
+        #   - bounced players up and down the stairs (each staircase lands on the other one).
+        # `_interact_was_pressed` was already tracked for this (also while paused) but never checked.
+        just_pressed = interact_pressed and not self._interact_was_pressed
+
+        if just_pressed:
             if nearby_item is not None and not nearby_item.pickable:
                 # Call on client for immediate hold/feedback
                 is_busy = nearby_item.on_interacted(self)
@@ -509,7 +544,7 @@ class Player(ReverbObject):
             
             # Authoritative server call
             self.compute_server(self.server_interaction)
-        else:
+        elif not interact_pressed:
             if self.is_interacting:
                 self.is_interacting = False
                 self.compute_server(self.server_stop_interaction)

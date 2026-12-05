@@ -20,7 +20,9 @@ class HideItemFunctionality(ItemFunctionality):
         self.timer: threading.Timer = None
         self.is_hiding = False
         self.ref = self.check_for_vampire_attack
-        super().__init__(item_name="Hide")
+        # A hiding spot is used where it stands and never goes into the player's hand. This gives it priority
+        # over a held item, and lets players hide while holding something.
+        super().__init__(item_name="Hide", goes_in_hand=False)
 
     def _hide(self, player: "Player"):
         if not player:
@@ -49,6 +51,12 @@ class HideItemFunctionality(ItemFunctionality):
         player.allow_movement = True
         player.is_visible.value = True
 
+        # Stop cancelling vampire damage once the player leaves the hiding spot.
+        # This handler used to stay registered forever, so the player stayed invulnerable after hiding once.
+        # Hiding again added a second copy, and with two copies each bite gave hp back (a vampire bite HEALED).
+        if isinstance(player, Human) and self.ref in player.on_damage:
+            player.on_damage.remove(self.ref)
+
     def on_pickup(self, player: "Player") -> bool:
         if not self.player_hide:
             self.print_item(f"[{self.item_name}] A player is hiding")
@@ -57,7 +65,9 @@ class HideItemFunctionality(ItemFunctionality):
                 super().on_pickup(player)
                 human: Human = player
                 self.ref = self.check_for_vampire_attack
-                human.on_damage.append(self.ref)
+                # Never register the handler twice (removed again in _unhide).
+                if self.ref not in human.on_damage:
+                    human.on_damage.append(self.ref)
         elif self.player_hide == player:
             self.print_item(f"[{self.item_name}] A player is not hiding anymore")
             self._unhide(player)

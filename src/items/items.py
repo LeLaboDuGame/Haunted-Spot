@@ -37,10 +37,16 @@ class ItemFunctionality:
             item_name: str = "item",
             pickup_sound: str | None = DEFAULT_PICKUP_SOUND,
             use_sound: str | None = None,
+            goes_in_hand: bool = True,
     ):
+        """
+        :param goes_in_hand: True for items the player carries (heal, salt, garlic...). False for things used
+                             where they stand that never go into the player's hand (e.g. hiding spots).
+        """
         self.item_name = item_name
         self.pickup_sound = pickup_sound
         self.use_sound = use_sound
+        self.goes_in_hand = goes_in_hand
 
     def on_pickup(self, player) -> bool:
         """
@@ -143,9 +149,13 @@ class ROItem(ReverbObject):
         ITEM_MANAGER._register(self)
 
         self.is_on_ground = SyncVar(True)
+        # init_args are sent to clients as JSON so they can rebuild this object, so they must be JSON-serializable.
+        # `functionality` is a Python object that only exists on the server (pickup/use logic), so clients receive
+        # None in its slot. Sending the object itself makes json.dumps raise and crashes server_sync().
+        self.init_args = [image_path, pos_x, pos_y, list(room_key), pickable, None, interaction_radius, scale]
 
         super().__init__(
-            init_args=[image_path, pos_x, pos_y, list(room_key), pickable, None, interaction_radius, scale],
+            init_args=self.init_args,
             sync_vars={"is_on_ground": self.is_on_ground},
             belonging_membership=belonging_membership,
         )
@@ -159,7 +169,8 @@ class ROItem(ReverbObject):
 
         while self.is_alive:
             for player in ReverbManager.get_all_ro_by_type(Player):
-                if player.current_room_key.value == self.room_key:
+                # tuple(): room keys can arrive as lists (JSON has no tuples) and [0, 1] != (0, 1) in Python.
+                if tuple(player.current_room_key.value) == self.room_key:
                     player_center: Vector2 = Vector2(*player.rect.center)
                     if player_center.distance_to((self.pos_x, self.pos_y)) <= self.interaction_radius:
                         self.on_collide_with_player(player)
@@ -187,6 +198,17 @@ class ROItem(ReverbObject):
 
     # Server-side interaction, called by player.on_try_interact in ITEM_MANAGER.get_nearby_item
 
+    @property
+    def is_used_in_place(self) -> bool:
+        """
+        - Server side (functionality only exists on the server)
+        True for things used where they stand (stairs, hiding spots), False for items that go into the hand.
+        Player.server_interaction gives these priority over the held item.
+        """
+        if not self.pickable:
+            return True
+        return self.functionality is not None and not self.functionality.goes_in_hand
+
     def on_interacted(self, player) -> None:
         """
         Server Side normally
@@ -209,6 +231,12 @@ class ROItem(ReverbObject):
         Handle pickup for pickable items.
         """
         if self.functionality is not None:
+            # Hands full: one held item at a time. Swapping is not allowed because the old item would be
+            # dropped without cleanup. The garlic necklace, for example, would keep protecting the player
+            # through its on_damage handler while no longer shown as held.
+            if self.functionality.goes_in_hand and player.held_item is not None:
+                return
+
             if self.functionality.on_pickup(player):
                 # Replaces any previously held item
                 player.held_item = self.functionality

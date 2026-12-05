@@ -6,8 +6,9 @@ from pygame import Vector2
 from pyreverb.reverb import ReverbManager, SyncVar
 
 from src.config import *
-from src.entities.player import Player
+from src.entities.player import Player, MOVEMENT_WALK, MOVEMENT_DASH
 from src.settings import SETTINGS
+from src.utils.sync_lock import SYNC_VARS_LOCK
 from src.utils.timer import Timer
 
 if TYPE_CHECKING:
@@ -110,13 +111,15 @@ class Human(Player):
     def on_interacted(self, interactor):
         if not self.is_phantom:
             return
+        # ReverbObjects are identified by `uid` (there is no `id` attribute), and carrier_id stores a uid
+        # everywhere else (server_interaction, is_carrying, _drop_phantom).
         if self.is_carried.value:
-            if self.carrier_id.value == interactor.id:
+            if self.carrier_id.value == interactor.uid:
                 self.is_carried.value = False
                 self.carrier_id.value = None
         else:
             self.is_carried.value = True
-            self.carrier_id.value = interactor.id
+            self.carrier_id.value = interactor.uid
 
     def _follow_carrier(self):
         """
@@ -133,7 +136,9 @@ class Human(Player):
         x = carrier.rect.centerx - self.rect.width // 2
         y = carrier.rect.y - self.rect.height - 4
         self.pos.value = (x, y)
-        self.current_room_key.value = carrier.current_room_key.value
+        # Copy as a tuple: server-side room keys are tuples, and a list here would break `==` comparisons
+        # against item room keys (e.g. ROItem collision checks).
+        self.current_room_key.value = tuple(carrier.current_room_key.value)
         self.update_rect()
 
     def server_interaction(self):
@@ -245,23 +250,30 @@ class Human(Player):
         if damage_voice_sound_name:
             GameplaySoundManager.play_sound_in_room(self, damage_voice_sound_name, include_self=True)
 
-        if self.hp.value - damage <= 0:
-            self._drop_phantom()
+        # Apply the damage and run the on_damage handlers as ONE step for the network.
+        # Some handlers cancel the hit by adding the hp back (hide item, garlic necklace). Without the lock,
+        # server_sync() (main thread) could pack `hp` between the "-= damage" and the "+= damage", and the
+        # client would briefly see the hit (blood effect, hp HUD drop) even though it was cancelled.
+        # SYNC_VARS_LOCK is reentrant, so the SyncVar writes inside this block still work normally.
+        with SYNC_VARS_LOCK:
+            if self.hp.value - damage <= 0:
+                self._drop_phantom()
 
-        self.hp.value -= damage
-        self._iframe_timer.reset_time()
-        self._boost_timer.reset_time()
+            self.hp.value -= damage
+            self._iframe_timer.reset_time()
+            self._boost_timer.reset_time()
 
-        if attacker is not None:
-            attacker.apply_slow()
+            if attacker is not None:
+                attacker.apply_slow()
 
-        for f in self.on_damage:
-            f(self, attacker, damage)
+            # Iterate over a copy: handlers may remove themselves (garlic necklace does).
+            for f in list(self.on_damage):
+                f(self, attacker, damage)
 
-        if self.hp.value <= 0:
-            self._drop_phantom()
-            for f in self.on_die:
-                f(self)
+            if self.hp.value <= 0:
+                self._drop_phantom()
+                for f in self.on_die:
+                    f(self)
 
         print(f"Human {self.player_character} took {damage} damage, hp={self.hp.value}")
 
@@ -269,7 +281,8 @@ class Human(Player):
     # SERVER — Movement override (speed boost injection)
     # ------------------------------------------------------------------
 
-    def on_movement(self, changed_pos: tuple[int, int]):
+    def on_movement(self, changed_pos: tuple[int, int], movement_kind: str = MOVEMENT_WALK):
+        # movement_kind is forwarded to Player.on_movement in every branch so footsteps stay correct.
 
         # Prevent moving while being carried
         if self.is_carried.value:
@@ -280,26 +293,28 @@ class Human(Player):
         # Slowed if dead
         if self.is_phantom:
             slowed = Vector2(*changed_pos) * PHANTOM_SPEED_MULT
-            super().on_movement(tuple(slowed))
+            super().on_movement(tuple(slowed), movement_kind)
             return
 
         # Slowed after ghost touch
         if self._slow_timer.get_elapsed_time() < HUMAN_SLOW_TIME:
             slowed = Vector2(*changed_pos) * HUMAN_SLOW_MULT
-            super().on_movement(tuple(slowed))
+            super().on_movement(tuple(slowed), movement_kind)
             return
 
-        # Speed boost after being attacked
-        if self._boost_timer.get_elapsed_time() < HUMAN_SPEED_BOOST_TIME and not self.is_dashing:
+        # Speed boost after being attacked (not applied to dashes).
+        # This used to check `self.is_dashing`, which only exists on the client and is always False on the
+        # server, so dashes were boosted too. The client now tags dash requests with MOVEMENT_DASH.
+        if self._boost_timer.get_elapsed_time() < HUMAN_SPEED_BOOST_TIME and movement_kind != MOVEMENT_DASH:
             boosted = Vector2(*changed_pos) * HUMAN_SPEED_BOOST_MULT
             if self.last_stand_active.value:
                 boosted *= HUMAN_LAST_STAND_SPEED_MULT
-            super().on_movement(tuple(boosted))
+            super().on_movement(tuple(boosted), movement_kind)
         else:
             final_pos = Vector2(*changed_pos)
             if self.last_stand_active.value:
                 final_pos *= HUMAN_LAST_STAND_SPEED_MULT
-            super().on_movement(tuple(final_pos))
+            super().on_movement(tuple(final_pos), movement_kind)
 
     def _tick_timers(self):
         """Server-side timer tick."""

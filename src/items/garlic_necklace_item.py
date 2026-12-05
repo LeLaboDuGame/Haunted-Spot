@@ -34,9 +34,18 @@ class GarlicNecklaceFunctionality(ItemFunctionality):
             # tp the vampire away
             vampire: "Vampire" = damager
             room, _ = ROOM_MANAGER.get_random_room()
-            pos = ROOM_MANAGER.get_random_pos_in_room(room)
-            vampire.current_room_key.value = room
-            vampire.pos.value = (pos.x, pos.y)
+            # fit_size: pick a spot where the whole vampire fits without overlapping a wall.
+            pos = ROOM_MANAGER.get_random_pos_in_room(room, fit_size=vampire.rect.size)
+            # get_random_pos_in_room returns None if no free spot is found. Skip the teleport then
+            # (the hit is still cancelled) instead of crashing on `pos.x`.
+            if pos is not None:
+                vampire.current_room_key.value = room
+                vampire.pos.value = (pos.x, pos.y)
+                # Refresh everything derived from the position, like the stairs do. Otherwise
+                # `visible_room_keys` still lists the old room, and the vampire's screen draws the
+                # wrong (black) room until they move.
+                vampire.update_rect()
+                vampire.check_visible_room()
 
             # destroy this item
             human.held_item = None
